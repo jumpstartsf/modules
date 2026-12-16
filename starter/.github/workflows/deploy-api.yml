@@ -1,4 +1,5 @@
-# Example service pipeline: copy to deploy-<service>.yml for each service under
+# Example service pipeline. It does nothing until services/api/Dockerfile
+# exists. Copy it to deploy-<service>.yml for each service under
 # services in jumpstart.yaml, and replace each <...>.
 #
 #   pull request   build the image, test and scan it (only when the PR touches
@@ -41,14 +42,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether the service exists yet (a new repo has no services/api, and
+  # this file ships with the starter) and, on a pull request, whether the PR
+  # touches it. Every other job waits on this one.
   changes:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
     outputs:
+      exists: ${{ steps.diff.outputs.exists }}
       changed: ${{ steps.diff.outputs.changed }}
     steps:
       - id: diff
@@ -56,8 +60,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          if ! gh api "repos/$REPO/contents/services/api/Dockerfile?ref=$REF" --silent 2>/dev/null; then
+            echo "No services/api/Dockerfile yet: nothing to build or deploy."
+            { echo "exists=false"; echo "changed=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$PR" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
           if grep -qE '^(services/api/|\.github/workflows/deploy-api\.yml$)' <<< "$files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -68,7 +80,7 @@ jobs:
   build:
     needs: changes
     if: >-
-      !cancelled() && (
+      !cancelled() && needs.changes.outputs.exists == 'true' && (
         (github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true') ||
         (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/container-build.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
@@ -121,7 +133,8 @@ jobs:
   # service at the tagged commit (or the newest commit before it that touched
   # the service). It must have succeeded.
   release:
-    if: github.ref_type == 'tag'
+    needs: changes
+    if: github.ref_type == 'tag' && needs.changes.outputs.exists == 'true'
     permissions:
       contents: read
       actions: read
