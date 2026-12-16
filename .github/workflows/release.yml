@@ -22,6 +22,9 @@ jobs:
   release:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     uses: jumpstartsf/reusable-workflows/.github/workflows/semver-release.yml@54cda3dfb6fbedadcbf078fdc574e66164ff2207 # main after reusable-workflows#7
+    # The key is a secret of the release environment, which the called job
+    # runs in; a reusable workflow sees environment secrets only with inherit.
+    secrets: inherit
     with:
       app_client_id: Iv23liaqgh9mNNEOQrsC # jumpstart-release (app 6256977); its key is in the release environment
       commit: ${{ github.event.workflow_run.head_sha }}
