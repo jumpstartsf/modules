@@ -1,6 +1,6 @@
-# Proposes updates to every action this repo uses, Jumpstart's reusable
-# workflows included: they're pinned to a commit (with its release in a
-# comment), so each upgrade arrives as a pull request you review.
+# Proposes updates to the actions this repo uses. Jumpstart's reusable
+# workflows are called @v1 and float across 1.x on their own; Dependabot
+# only proposes the move to a new major release (v2), which can break.
 version: 2
 updates:
   - package-ecosystem: github-actions

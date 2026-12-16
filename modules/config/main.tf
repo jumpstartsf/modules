@@ -837,7 +837,8 @@ locals {
   # and infra-<env> for each env that deploys from release tags (applies
   # that env's stacks from release tags). On each service repo: each
   # environment its services deploy to, and the release environment that
-  # holds the release app's key where services deploy from release tags.
+  # holds the release app's key where services deploy from release tags,
+  # or where the repo sets auto_release (it releases itself on each merge).
   # Each takes deploys from main only, or from release tags only, so no
   # branch or pull request reaches their credentials. Free has none on
   # private repos.
@@ -849,7 +850,7 @@ locals {
       ) : {},
       anytrue([
         for n, s in local.services_in : local.service_repo[n] == name && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)])
-      ]) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
+      ]) || try(r.auto_release, false) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
       { for env in distinct(flatten([for n, s in local.services_in : try(s.envs, local.env_names) if local.service_repo[n] == name])) : env => (
         local.deploys_from[env] == "release"
         ? {

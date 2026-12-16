@@ -14,10 +14,10 @@ permissions:
 
 jobs:
   modules:
-    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
+    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1
     with:
       exclude: starter
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:
-    uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
+    uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@v1

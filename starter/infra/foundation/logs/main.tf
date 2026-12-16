@@ -40,7 +40,7 @@ variable "oidc_token_file" {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -92,7 +92,7 @@ provider "aws" {
 }
 
 module "log_archive" {
-  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-log-archive?ref=v1.0.2"
+  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-log-archive?ref=v1"
   providers = {
     aws      = aws.log
     aws.mgmt = aws

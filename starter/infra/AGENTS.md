@@ -10,8 +10,9 @@ differ, this file wins in this repo.
   grants, environments, CIDRs, plan tiers and cost switches all live there.
 - The stacks under `foundation/` and `envs/` hold no client values. A
   hardcoded name, ID, domain or email in a stack is a bug.
-- Module code lives in the Jumpstart repo. Change a module there and release a
-  tag; here, only bump the `?ref=` tag.
+- Module code lives in the Jumpstart repo. Change a module there; each merge
+  is released and moves `v1`. Stacks here use `?ref=v1` and get it on their
+  next plan. Only a breaking release (`v2`) needs a change here.
 - Resources for one service go in `infra/services/<service>/<env>/`.
 - An environment's stacks carry its name from `environments` as a path
   segment (`envs/prod`, `services/api/prod`). That is how CI tells prod's
@@ -60,7 +61,7 @@ differ, this file wins in this repo.
 ## CI
 
 - The steps of every workflow live in Jumpstart's `reusable-workflows`
-  repo, pinned to a release commit that Dependabot bumps. Here, change only the inputs in
+  repo, called `@v1`, so each 1.x release arrives on its own. Here, change only the inputs in
   `.github/workflows/*.yml`; to change what a workflow does, change it in
   `reusable-workflows`.
 - A stack that reaches a member account gets a provider for that account
