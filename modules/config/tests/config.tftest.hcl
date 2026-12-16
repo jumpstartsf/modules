@@ -975,3 +975,87 @@ run "rejects_bad_monitoring_hub" {
   }
   expect_failures = [output.monitoring, output.monitoring_hub]
 }
+
+run "jumpstart_is_managed_with_no_engineer_access_by_default" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.jumpstart.mode == "managed" && !output.jumpstart.engineer_access && length(output.jumpstart.engineers) == 0
+    error_message = "Engineer access is opt-in."
+  }
+}
+
+run "engineers_hold_access_only_while_a_grant_runs" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/engineers.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.jumpstart.engineers) == "e@test.example,f@test.example" && join(",", output.jumpstart.active_engineers) == "e@test.example"
+    error_message = "An engineer is active only while one of their grants is unexpired."
+  }
+  assert {
+    condition     = !output.google.users["e@test.example"].suspended && output.google.users["f@test.example"].suspended
+    error_message = "A lapsed engineer's Google account is suspended."
+  }
+  assert {
+    condition     = contains(output.aws.groups["aws-dev-readonly"].members, "e@test.example") && !contains(output.aws.groups["aws-dev-readonly"].members, "f@test.example")
+    error_message = "The engineer's grant gives the access it names."
+  }
+  assert {
+    condition     = contains(output.google.groups["cf-shared-readonly"].members, "e@test.example")
+    error_message = "Engineer grants work in every system."
+  }
+  assert {
+    condition     = join(",", output.access.grants[0].approvers) == "admin" && join(",", output.access.grants[0].approver_logins) == "c-three"
+    error_message = "Only jumpstart.engineer_approvers approve an engineer's grant, whatever access_policy says."
+  }
+}
+
+run "engineer_access_off_suspends_every_engineer" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/engineers-off.yaml"
+  }
+
+  assert {
+    condition     = length(output.jumpstart.active_engineers) == 0 && output.google.users["e@test.example"].suspended
+    error_message = "Turning engineer access off suspends engineers, even with unexpired grants."
+  }
+  assert {
+    condition     = !contains(output.aws.groups["aws-dev-readonly"].members, "e@test.example") && !contains(output.google.groups["cf-shared-readonly"].members, "e@test.example")
+    error_message = "A suspended engineer's grants give nothing."
+  }
+}
+
+run "self_managed_is_valid" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/self-managed.yaml"
+  }
+
+  assert {
+    condition     = output.jumpstart.mode == "self-managed" && output.monitoring == null && length(output.jumpstart.active_engineers) == 0
+    error_message = "Self-managed gives Jumpstart nothing."
+  }
+}
+
+run "rejects_engineer_with_teams" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/engineer-with-teams.yaml"
+  }
+  expect_failures = [output.jumpstart, output.monitoring]
+}
+
+run "rejects_access_in_self_managed_mode" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/self-managed-bad.yaml"
+  }
+  expect_failures = [output.jumpstart, output.monitoring]
+}

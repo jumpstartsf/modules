@@ -29,6 +29,8 @@ differ, this file wins in this repo.
 | Extend a grant | Change `expires` on its line; never add a second line for the same person, system, scope and role |
 | Google admin role, GitHub owner, Cloudflare admin | A grant with `system: google`, `github` or `cloudflare` (the valid scopes and roles are in Jumpstart's `docs/access-requests.md`), or standing access under `access.<team>` |
 | Let Jumpstart monitor AWS, or stop it | The `monitoring` block, with the values Jumpstart sends; `enabled: false` revokes everything on the next apply. `read_logs: false` keeps Jumpstart out of log lines. See Jumpstart's `docs/monitoring.md` |
+| Let Jumpstart engineers in for an incident, or stop it | `jumpstart.engineer_access`. An engineer is a `people` line with `jumpstart: true` and no teams, added in its own PR; their grants then come in a second PR, which only `jumpstart.engineer_approvers` can approve. `false` suspends every engineer on the next apply |
+| Keep Jumpstart out entirely | `jumpstart.mode: self-managed`. The plan then refuses monitoring and engineer access, and the nightly report writes nothing |
 | New environment | An entry under `environments` with a CIDR that overlaps nothing; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that |
 
 ## Never

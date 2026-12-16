@@ -1,0 +1,10 @@
+# Modules and workflows only: no Jumpstart access of any kind.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin] }
+  - { email: e@test.example, given_name: E, family_name: Five, jumpstart: true }
+jumpstart: { mode: self-managed }
+grants:
+  - { person: e@test.example, scope: dev, role: readonly, expires: "2099-01-01", ticket: INC-1 }
+access_policy:
+  - { system: "*", scope: "*", role: "*", approvers: [admin], max_days: 36500 }
