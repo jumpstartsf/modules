@@ -1236,3 +1236,23 @@ run "bad_tunnels" {
   }
   expect_failures = [output.client]
 }
+
+run "auto_release" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/auto-release.yaml"
+  }
+
+  assert {
+    condition     = jsonencode(keys(output.github.repos["workflows"].environments)) == jsonencode(["release"]) && jsonencode([output.github.repos["workflows"].environments["release"].branches, output.github.repos["workflows"].environments["release"].tags]) == jsonencode([["main"], []])
+    error_message = "A repo with auto_release gets the release environment, from main only."
+  }
+  assert {
+    condition     = length(output.github.repos["docs"].environments) == 0
+    error_message = "A repo without auto_release gets no release environment."
+  }
+  assert {
+    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.tag_ruleset.bypass_app_ids) == "[12345]"
+    error_message = "With release_app_id set, only the release app creates or moves v* tags."
+  }
+}

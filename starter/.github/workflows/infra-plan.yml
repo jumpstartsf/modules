@@ -1,8 +1,8 @@
 # Plans every infra stack on each pull request that touches infra/, and scans
 # the Terraform and the repo for secrets. The workflow itself lives in
 # Jumpstart's reusable-workflows repo; this file only passes this client's
-# values. It's pinned to a release commit; Dependabot proposes each new
-# release, security fixes included, as a pull request. Prod's stacks are planned too, against prod as it
+# values. It's called @v1, so each 1.x release, security fixes included,
+# applies on the next run with nothing to bump. Prod's stacks are planned too, against prod as it
 # stands; they apply at the next release.
 #
 # The account and region come from the repository variables
@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   plan:
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@v1
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}

@@ -1,0 +1,17 @@
+# A public repo that releases itself on every merge (Jumpstart's modules and
+# reusable-workflows) gets the release environment for the release app's key.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+network: { mode: vpc }
+github:
+  org: test
+  plan: free
+  unenforced_main_ok: true
+  release_app_id: "12345"
+  repos:
+    app: { visibility: private }
+    workflows: { visibility: public, auto_release: true }
+    docs: { visibility: public }
+ci: { repo: app }
