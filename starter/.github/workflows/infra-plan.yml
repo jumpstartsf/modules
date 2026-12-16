@@ -20,10 +20,13 @@ permissions:
   id-token: write        # GitHub OIDC sign-in to AWS and Google; no stored keys
   pull-requests: write   # one plan comment per stack
 
-# A new push to the PR cancels the plan of the previous one.
+# One plan per PR at a time. A new push waits for the running plan instead of
+# cancelling it: a plan cancelled while it holds a stack's state lock leaves
+# the lock behind, and every later plan of that stack waits it out and fails.
+# A push made while one is already waiting replaces the waiting one.
 concurrency:
   group: infra-plan-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   plan:
