@@ -79,11 +79,14 @@ resource "github_organization_settings" "this" {
 
 # GitHub's API can't require two-factor authentication, so the plan warns
 # until someone turns it on under the org's Authentication security settings.
-check "two_factor_required" {
-  data "github_organization" "this" {
-    name = local.gh.org
-  }
+# A top-level data source, not one nested in the check: Terraform plans a read
+# of a nested one on every run, which -detailed-exitcode counts as a change,
+# so the nightly drift check would always fail.
+data "github_organization" "this" {
+  name = local.gh.org
+}
 
+check "two_factor_required" {
   assert {
     condition     = !local.gh.org_settings.two_factor_required || data.github_organization.this.two_factor_requirement_enabled
     error_message = "Two-factor authentication isn't required in the ${local.gh.org} org. Turn it on under Settings > Authentication security; members without it are removed."
