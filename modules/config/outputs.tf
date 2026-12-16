@@ -246,7 +246,7 @@ output "apps" {
     services  = local.services
     databases = local.databases
     # Static sites on Cloudflare Pages, by name.
-    sites = local.sites
+    sites = local.sites_out
   }
 }
 
