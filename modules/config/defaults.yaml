@@ -431,7 +431,9 @@ github:
   owners: [admin]                  # teams whose members are organization owners
   # Repos Terraform creates and controls: repo -> { visibility, description,
   # topics, teams: { <team>: <permission> } to override the access matrix,
-  # required_checks: [<check name>] }. Teams get their access-matrix
+  # required_checks: [<check name>], auto_release: true for a repo whose
+  # release.yml tags every merge with the release app, which gives it the
+  # main-only release environment for the app's key }. Teams get their access-matrix
   # permission on every repo listed here; grants add single people.
   repos: {}
   # GitHub Free enforces rulesets on public repos only, so on Free nothing
@@ -462,8 +464,9 @@ github:
   # Release tags: nobody can move or delete one once pushed, on every repo in
   # the org. Once release_app_id is set, only that app (the release workflow)
   # may create them, so prod deploys only what a reviewed release PR named.
-  # A workflow that moves a tag on purpose (reusable-workflows' latest)
-  # bypasses with its GitHub App: bypass_app_ids.
+  # The release app also moves major tags (v1) in repos that release
+  # themselves on every merge (repos.<name>.auto_release). Other apps that
+  # must move a tag on purpose bypass with bypass_app_ids.
   tag_ruleset:
     patterns: ["v*"]
     restrict_creation: null        # null: true once release_app_id is set

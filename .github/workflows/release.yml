@@ -1,0 +1,28 @@
+# Release every commit on main that passed CI: tag vX.Y.Z, publish the
+# GitHub release and move v1 (reusable-workflows' semver-release.yml).
+# Stacks use ?ref=v1, so they get it on their next plan. A PR titled feat:
+# is a minor release, feat!: or a BREAKING CHANGE: line a major one (v2),
+# anything else a patch. Say [skip release] in a commit to hold it back.
+name: release
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Skipped until the release app is set up (RELEASE_APP_CLIENT_ID).
+    if: vars.RELEASE_APP_CLIENT_ID != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    uses: jumpstartsf/reusable-workflows/.github/workflows/semver-release.yml@54cda3dfb6fbedadcbf078fdc574e66164ff2207 # main after reusable-workflows#7
+    with:
+      app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+      commit: ${{ github.event.workflow_run.head_sha }}
