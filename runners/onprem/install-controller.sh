@@ -78,6 +78,11 @@ plist dev.jumpstart.runner-bridge /usr/bin/python3 "$home/bridge.py" --config "$
 
 echo
 echo "Controller: $url (certificate: $cert)"
+# The Cloudflare tunnel checks the origin against this certificate and the
+# name it carries (originServerName), so print both for its config.
+cert_name=$(openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | sed -n 's/.*DNS:\([^,]*\).*/\1/p' | head -1)
+[ -n "$cert_name" ] || cert_name=$(openssl x509 -in "$cert" -noout -subject -nameopt multiline | sed -n 's/^ *commonName *= *//p')
+echo "Certificate name (the tunnel's originServerName): $cert_name"
 echo "Add each machine as a worker. Make a token here with:"
 echo "  orchard get bootstrap-token <worker name>"
 echo "then on the machine run install-worker.sh $url <token> (copy $cert to it too)."
