@@ -53,6 +53,8 @@ jobs:
       aws_region: ${{ vars.AWS_REGION }}
       skip_envs: prod
       fail_on_changes: true
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
       comment_on_pr: false
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
@@ -75,7 +77,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          # gh api prints the error body on a 404 (no release yet), so keep
+          # its output only when the call succeeds and it looks like a tag.
+          if ! tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null) \
+            || ! [[ "$tag" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            tag=""
+          fi
           echo "Latest release: ${tag:-none}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
