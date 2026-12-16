@@ -139,6 +139,13 @@ resource "github_team_members" "this" {
 # ---- Repos -------------------------------------------------------------------
 # Squash merge only, the PR title and body as the commit, branches deleted on
 # merge. Removing a repo from config archives it on GitHub; it is never deleted.
+#
+# GitHub returns a repo's merge settings only to a caller with contents write,
+# so the read-only app that plans pull requests and the nightly drift check
+# reads them all as off and would report drift every time. Terraform sets them
+# when it creates a repo and doesn't diff them after that; the
+# merge_settings check below compares them on every plan and apply that can
+# see them, which is any run with the write app.
 
 resource "github_repository" "this" {
   for_each = local.gh.repos
@@ -163,6 +170,39 @@ resource "github_repository" "this" {
   delete_branch_on_merge      = local.gh.merge.delete_branch_on_merge
 
   archive_on_destroy = true
+
+  lifecycle {
+    ignore_changes = [
+      allow_squash_merge, allow_merge_commit, allow_rebase_merge, allow_auto_merge,
+      allow_update_branch, squash_merge_commit_title, squash_merge_commit_message,
+      merge_commit_title, merge_commit_message, delete_branch_on_merge,
+    ]
+  }
+}
+
+locals {
+  # GitHub keeps at least one merge method on, so all three reading off means
+  # these credentials can't see the merge settings: skip that repo.
+  merge_settings_drift = sort([
+    for k, r in github_repository.this : k
+    if(r.allow_squash_merge || r.allow_merge_commit || r.allow_rebase_merge) && (
+      !r.allow_squash_merge
+      || r.allow_merge_commit != !local.gh.merge.squash_only
+      || r.allow_rebase_merge != !local.gh.merge.squash_only
+      || r.allow_auto_merge
+      || !r.allow_update_branch
+      || r.squash_merge_commit_title != local.gh.merge.commit_title
+      || r.squash_merge_commit_message != local.gh.merge.commit_message
+      || r.delete_branch_on_merge != local.gh.merge.delete_branch_on_merge
+    )
+  ])
+}
+
+check "merge_settings" {
+  assert {
+    condition     = length(local.merge_settings_drift) == 0
+    error_message = "Merge settings in ${join(", ", local.merge_settings_drift)} were changed by hand and no longer match the config. Terraform doesn't change them after it creates a repo: set them back under the repo's Settings > General > Pull Requests."
+  }
 }
 
 # Who can reach each repo: the teams at their access-matrix permission, and
