@@ -28,6 +28,16 @@ provider "aws" {
   }
 }
 
+# The setup guide's AWS script creates the Organization before CI can run
+# (and turns on StackSets' trusted access, which Terraform can't): adopt it.
+# Once it's in state, this import does nothing.
+data "aws_organizations_organization" "existing" {}
+
+import {
+  to = module.organization.aws_organizations_organization.this
+  id = data.aws_organizations_organization.existing.id
+}
+
 module "organization" {
   source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-organization?ref=v1.0.2"
   aws    = module.config.aws
