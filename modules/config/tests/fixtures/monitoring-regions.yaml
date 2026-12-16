@@ -1,0 +1,18 @@
+# Monitoring a client that runs in two regions: a sink in each, alerts from both.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2, eu-west-1] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  sink_arn: arn:aws:oam:us-west-2:999999999999:sink/abc-123
+  sink_arns:
+    eu-west-1: arn:aws:oam:eu-west-1:999999999999:sink/def-456
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus

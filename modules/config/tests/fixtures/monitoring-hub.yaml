@@ -24,3 +24,8 @@ monitoring_hub:
     globex: { org_id: o-globex00001, external_id: jumpstart-globex-0001 }
   # A team group and an outside pager address.
   alert_emails: [team-ops@jumpstart.example, Pager@Oncall.example]
+  # The console reads through OIDC and gets every client event pushed.
+  console:
+    enabled: true
+    issuer: https://console.jumpstart.example/api/public/oidc/
+    ingest_url: https://console.jumpstart.example/api/public/ingest/sns

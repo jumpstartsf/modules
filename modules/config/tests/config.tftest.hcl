@@ -1000,6 +1000,58 @@ run "rejects_bad_monitoring" {
   expect_failures = [output.monitoring, output.monitoring_hub]
 }
 
+run "monitoring_in_every_region" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-regions.yaml"
+  }
+
+  assert {
+    condition     = join(",", sort(keys(output.monitoring.sinks))) == "eu-west-1,us-west-2" && output.monitoring.sinks["eu-west-1"] == "arn:aws:oam:eu-west-1:999999999999:sink/def-456"
+    error_message = "Each region links to the sink in that region."
+  }
+  assert {
+    condition     = join(",", output.monitoring.regions) == "eu-west-1,us-west-2" && output.monitoring.primary_region == "us-west-2"
+    error_message = "Alerts are forwarded from every allowed region; roles stay in the primary."
+  }
+}
+
+run "rejects_bad_region_sinks" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-regions-bad.yaml"
+  }
+  expect_failures = [output.monitoring, output.monitoring_hub]
+}
+
+run "monitoring_hub_console" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-hub.yaml"
+  }
+
+  assert {
+    condition     = output.monitoring_hub.console.issuer == "https://console.jumpstart.example/api/public/oidc" && output.monitoring_hub.console.audience == "sts.amazonaws.com"
+    error_message = "The console's issuer loses its trailing slash, to match the tokens' iss claim; the audience defaults to STS."
+  }
+  assert {
+    condition     = output.monitoring_hub.console_role == "aws-security-monitoring-console-role" && output.monitoring_hub.console_topic == "aws-security-monitoring-console-sns"
+    error_message = "Console names follow aws-<env>-<name>-<type>."
+  }
+}
+
+run "primary_sink_only_by_default" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = join(",", keys(output.monitoring.sinks)) == "us-west-2"
+    error_message = "A client with only sink_arn links its primary region alone."
+  }
+}
+
 run "rejects_bad_monitoring_hub" {
   command = plan
   variables {

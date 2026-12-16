@@ -9,6 +9,13 @@
 # <project>.pages.dev and the custom host. The app's policy lets in the
 # listed cf-shared-<role> Access groups.
 #
+# A site with functions (Pages Functions in the repo's functions/ folder) gets
+# its production bindings here: D1 databases, KV namespaces, R2 buckets,
+# plain variables and secrets. Previews get none, so a preview's API calls
+# fail rather than touch production data. bypass_paths lists paths under the
+# host that skip Access (machine callers that bring their own proof, such as
+# signed webhooks), each with its own app, cf-shared-site-<name>-public-app.
+#
 # Cloudflare can only connect a repo after its "Workers & Pages" GitHub app is
 # installed on the org and the Cloudflare account is linked to GitHub, both
 # once by hand (docs/runbook.md); until then creating a project fails.
@@ -35,6 +42,20 @@ resource "cloudflare_pages_project" "this" {
     destination_dir = each.value.output_dir
     root_dir        = each.value.root_dir
   }
+
+  deployment_configs = contains(keys(var.functions), each.key) ? {
+    production = {
+      compatibility_date  = var.functions[each.key].compatibility_date
+      compatibility_flags = var.functions[each.key].compatibility_flags
+      d1_databases        = { for k, id in var.functions[each.key].d1 : k => { id = id } }
+      kv_namespaces       = { for k, id in var.functions[each.key].kv : k => { namespace_id = id } }
+      r2_buckets          = { for k, name in var.functions[each.key].r2 : k => { name = name } }
+      env_vars = merge(
+        { for k, v in var.functions[each.key].vars : k => { type = "plain_text", value = v } },
+        { for k, v in lookup(var.function_secrets, each.key, {}) : k => { type = "secret_text", value = v } },
+      )
+    }
+  } : null
 
   source = {
     type = "github"
@@ -77,6 +98,32 @@ resource "cloudflare_dns_record" "this" {
 }
 
 # ---- Access ------------------------------------------------------------------
+
+# Paths that skip sign-in. A more specific Access app wins over the site's.
+locals {
+  bypass = { for k, paths in var.bypass_paths : k => [for p in paths : "${local.hosted[k].host}${p}"] if contains(keys(local.hosted), k) && length(paths) > 0 }
+}
+
+resource "cloudflare_zero_trust_access_policy" "bypass" {
+  for_each   = local.bypass
+  account_id = var.account_id
+  name       = "cf-shared-site-${each.key}-public-policy"
+  decision   = "bypass"
+  include    = [{ everyone = {} }]
+}
+
+resource "cloudflare_zero_trust_access_application" "bypass" {
+  for_each     = local.bypass
+  account_id   = var.account_id
+  name         = "cf-shared-site-${each.key}-public-app"
+  type         = "self_hosted"
+  domain       = each.value[0]
+  destinations = [for d in each.value : { type = "public", uri = d }]
+  policies = [{
+    id         = cloudflare_zero_trust_access_policy.bypass[each.key].id
+    precedence = 1
+  }]
+}
 
 resource "cloudflare_zero_trust_access_policy" "site" {
   for_each         = local.protected

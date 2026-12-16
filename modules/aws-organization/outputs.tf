@@ -55,7 +55,9 @@ output "monitoring" {
     stackset       = aws_cloudformation_stack_set.monitoring[0].name
     mgmt_role_arn  = aws_iam_role.monitoring_mgmt[0].arn
     member_role    = local.monitoring.role
-    links_to_sink  = local.monitoring.sink_arn != null
+    links_to_sink  = length(local.monitoring_sinks) > 0
+    link_regions   = sort(keys(local.monitoring_sinks))
+    regions        = concat([var.aws.primary_region], local.monitoring_other_regions)
     forwards       = sort(keys(local.monitoring.forward))
     template_bytes = length(aws_cloudformation_stack_set.monitoring[0].template_body)
   }

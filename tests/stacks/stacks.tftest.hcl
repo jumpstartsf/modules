@@ -211,6 +211,28 @@ run "acme_applies" {
   }
 }
 
+# A client in two regions: roles in the primary, the rule and a link in both.
+run "monitoring_in_two_regions" {
+  command   = apply
+  state_key = "monitoring-regions"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/monitoring-regions.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.monitoring.regions) == "us-west-2,eu-west-1" && join(",", output.monitoring.link_regions) == "eu-west-1,us-west-2"
+    error_message = "The StackSet goes to the primary first, then every other allowed region, with a link wherever there is a sink."
+  }
+  assert {
+    condition     = jsondecode(output.monitoring_template).Resources.LinkEuWest1.Condition == "InEuWest1" && jsondecode(output.monitoring_template).Resources.MonitorRole.Condition == "IsPrimary"
+    error_message = "IAM roles are made in the primary only; each other region links to its own sink."
+  }
+  assert {
+    condition     = output.monitoring.template_bytes < 51200
+    error_message = "A StackSet template body passed inline must stay under 51,200 bytes."
+  }
+}
+
 # Jumpstart's own org: the hub every client's monitoring links to.
 run "monitoring_hub_applies" {
   command   = apply
@@ -230,6 +252,10 @@ run "monitoring_hub_applies" {
   assert {
     condition     = output.monitoring == null
     error_message = "The hub's own org isn't monitored unless it turns monitoring on."
+  }
+  assert {
+    condition     = output.monitoring_console.issuer == "https://console.jumpstart.example/api/public/oidc" && output.monitoring_console.topic_arn != null
+    error_message = "With the console on, the hub has a role the console's OIDC tokens sign in to."
   }
 }
 

@@ -11,9 +11,18 @@
 #   aws-security-monitoring-reader-role   the only principal client read roles
 #                                       trust; assumes them with each client's
 #                                       external ID
+# With monitoring_hub.console on (Jumpstart's console, jumpstartsf/console):
+#   aws-security-monitoring-console-role  the console signs in here with its
+#                                       own OIDC tokens (no stored AWS key)
+#                                       and may only assume the reader role
+#   aws-security-monitoring-console-rule  every client event on the bus, OK
+#   aws-security-monitoring-console-sns   states included, pushed to the
+#                                       console's ingest URL over HTTPS; the
+#                                       console checks SNS's signature
 # Only orgs listed under monitoring_hub.clients can link or send events.
 
 data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
@@ -21,9 +30,11 @@ locals {
   has_clients = length(var.hub.org_ids) > 0
   # Identity Center roles have a generated suffix and sit under a path, so
   # the trust matches them by pattern on aws:PrincipalArn.
+  console = try(var.hub.console, null)
   reader_patterns = concat(
     [for ps in var.hub.reader_permission_sets : "arn:aws:iam::${local.account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${ps}_*"],
     var.hub.readers,
+    local.console == null ? [] : ["arn:aws:iam::${local.account_id}:role/${var.hub.console_role}"],
   )
   reader_accounts = sort(distinct([for r in local.reader_patterns : split(":", r)[4]]))
 }
@@ -222,4 +233,106 @@ resource "aws_iam_role_policy" "reader" {
       },
     ]
   })
+}
+
+# ---- Console -------------------------------------------------------------------
+# Jumpstart's console reads through the reader role like a person would. It
+# proves who it is with a token it signs itself (an OIDC issuer at
+# console.issuer), so no AWS key is stored anywhere.
+
+resource "aws_iam_openid_connect_provider" "console" {
+  count          = local.console == null ? 0 : 1
+  url            = local.console.issuer
+  client_id_list = [local.console.audience]
+  tags           = var.tags
+}
+
+resource "aws_iam_role" "console" {
+  count                = local.console == null ? 0 : 1
+  name                 = var.hub.console_role
+  description          = "Jumpstart's console signs in with its OIDC token; it may only assume the reader role."
+  max_session_duration = 3600
+  tags                 = var.tags
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Federated = aws_iam_openid_connect_provider.console[0].arn }
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "${trimprefix(local.console.issuer, "https://")}:aud" = local.console.audience
+          "${trimprefix(local.console.issuer, "https://")}:sub" = "console"
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "console" {
+  count = local.console == null ? 0 : 1
+  name  = "assume-reader"
+  role  = aws_iam_role.console[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "sts:AssumeRole"
+      Resource = aws_iam_role.reader.arn
+    }]
+  })
+}
+
+# Every client event, not only the ones that page, so the console sees alarms
+# clear and low findings too. SNS signs each message; the console checks the
+# signature and the topic, so no shared secret is needed.
+resource "aws_sns_topic" "console" {
+  count             = try(local.console.ingest_url, null) == null ? 0 : 1
+  name              = var.hub.console_topic
+  kms_master_key_id = aws_kms_key.alerts.arn
+  tags              = var.tags
+}
+
+resource "aws_cloudwatch_event_rule" "console" {
+  count          = try(local.console.ingest_url, null) == null ? 0 : 1
+  name           = var.hub.console_rule
+  description    = "Sends every client alarm change, GuardDuty finding and Health event to Jumpstart's console."
+  event_bus_name = aws_cloudwatch_event_bus.this.name
+  tags           = var.tags
+  event_pattern = jsonencode({
+    source = sort(distinct([for e in values(var.hub.events) : e.source]))
+  })
+}
+
+resource "aws_sns_topic_policy" "console" {
+  count = try(local.console.ingest_url, null) == null ? 0 : 1
+  arn   = aws_sns_topic.console[0].arn
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sns:Publish"
+      Resource  = aws_sns_topic.console[0].arn
+      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.console[0].arn } }
+    }]
+  })
+}
+
+resource "aws_cloudwatch_event_target" "console" {
+  count          = try(local.console.ingest_url, null) == null ? 0 : 1
+  rule           = aws_cloudwatch_event_rule.console[0].name
+  event_bus_name = aws_cloudwatch_event_bus.this.name
+  target_id      = "console"
+  arn            = aws_sns_topic.console[0].arn
+}
+
+# The console confirms the subscription itself when SNS first calls it.
+resource "aws_sns_topic_subscription" "console" {
+  count                  = try(local.console.ingest_url, null) == null ? 0 : 1
+  topic_arn              = aws_sns_topic.console[0].arn
+  protocol               = "https"
+  endpoint               = local.console.ingest_url
+  raw_message_delivery   = false
+  endpoint_auto_confirms = true
 }
