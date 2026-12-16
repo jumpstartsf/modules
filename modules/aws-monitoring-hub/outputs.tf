@@ -26,3 +26,15 @@ output "clients" {
     roles       = var.hub.client_roles
   } }
 }
+
+output "console" {
+  description = "For Jumpstart's console, or null when monitoring_hub.console is off: the role it signs in to, the reader role it assumes, and the topic whose messages it accepts."
+  value = local.console == null ? null : {
+    role_arn        = aws_iam_role.console[0].arn
+    reader_role_arn = aws_iam_role.reader.arn
+    topic_arn       = one(aws_sns_topic.console[*].arn)
+    issuer          = local.console.issuer
+    audience        = local.console.audience
+    region          = data.aws_region.current.region
+  }
+}

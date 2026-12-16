@@ -103,6 +103,49 @@ off removes all of it on the next apply. Jumpstart's own side, the sink, bus
 and reader role, is `monitoring_hub` in Jumpstart's own `jumpstart.yaml`
 (`modules/aws-monitoring-hub`).
 
+### Every region
+
+OAM is regional: a link only reaches a sink in its own region. A client that
+runs in more than one region lists Jumpstart's sink for each other region:
+
+```yaml
+monitoring:
+  sink_arn: <Jumpstart's sink in the primary region>
+  sink_arns:
+    eu-west-1: <Jumpstart's sink in eu-west-1>
+```
+
+The StackSet goes to the primary region first, where the IAM roles are made,
+then to every other region in `client.regions.allowed`. Each of those gets the
+alert rule (forwarding to Jumpstart's bus across regions) and, where a sink is
+listed, the link. A region left out of `sink_arns` still forwards alerts but
+shares no metrics. Extra links and instances cost nothing; reads are billed
+per query as before.
+
+### Jumpstart's console
+
+Jumpstart's own `monitoring_hub.console` turns on two things in the hub:
+
+- `aws-security-monitoring-console-role`, which trusts the console's own
+  OIDC issuer (`console.issuer`, tokens with `sub: console`) and may only
+  assume the reader role. The console never holds an AWS key.
+- `aws-security-monitoring-console-rule` and `-sns`: every client event on
+  the bus, OK states and low findings included, pushed over HTTPS to
+  `console.ingest_url`. The console checks SNS's signature and the topic ARN,
+  and confirms the subscription itself.
+
+```yaml
+monitoring_hub:
+  console:
+    enabled: true
+    issuer: https://console.example.com/api/public/oidc
+    ingest_url: https://console.example.com/api/public/ingest/sns
+```
+
+Both paths sit under `/api/public`, which `cf-pages`' `bypass_paths` keeps
+outside Cloudflare Access; everything else on the console's host stays
+behind it.
+
 ## Nightly report
 
 The client's `infra-nightly.yml` calls `jumpstart-report.yml` from

@@ -155,3 +155,21 @@ run "protected_sites" {
     error_message = "allow defaults to every Cloudflare role; a site's list narrows it."
   }
 }
+
+run "site_functions_and_public_paths" {
+  command = apply
+  variables {
+    config_file  = "fixtures/protected-sites.yaml"
+    functions    = { docs = { d1 = { DB = "d1-id" }, kv = { CACHE = "kv-id" }, r2 = { FILES = "bucket" }, vars = { MODE = "live" } } }
+    bypass_paths = { docs = ["/api/public"], blog = ["/x"] }
+  }
+
+  assert {
+    condition     = module.pages.access_apps["docs"] != null && length(module.pages.access_auds) == 2
+    error_message = "Each protected site reports its Access AUD for its functions to check."
+  }
+  assert {
+    condition     = length(module.pages.public_apps) == 1 && module.pages.public_apps["docs"] == ["docs.test.example/api/public"]
+    error_message = "Bypass paths need a custom host; a site without one gets no public app."
+  }
+}

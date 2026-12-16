@@ -5,15 +5,20 @@
 #                                     and resource state; trusts only
 #                                     Jumpstart's reader role, with this
 #                                     client's external ID
-#   OAM link                          every member account: shares metrics,
-#                                     logs and traces into Jumpstart's sink
-#   aws-org-jumpstart-alerts-rule     every member account: forwards alarm
-#                                     state changes, GuardDuty findings and
-#                                     Health events to Jumpstart's bus, as
+#   OAM link                          every member account, in each region
+#                                     with a Jumpstart sink: shares metrics,
+#                                     logs and traces into that sink
+#   aws-org-jumpstart-alerts-rule     every member account, in every allowed
+#                                     region: forwards alarm state changes,
+#                                     GuardDuty findings and Health events to
+#                                     Jumpstart's bus, as
 #                                     aws-org-jumpstart-events-role
 #   aws-mgmt-jumpstart-monitor-role   the management account: cost, budgets,
 #                                     org-wide Health and the account list
-# One service-managed StackSet, so accounts added later get it too. Turning
+# One service-managed StackSet, so accounts added later get it too. It is
+# deployed to the primary region first, where the IAM roles are made (IAM is
+# global), then to every other allowed region, which gets the rule and, where
+# Jumpstart has a sink there, the link. Turning
 # monitoring off removes all of it on the next apply. The baseline SCP stops
 # anyone but CI and StackSets from changing these roles.
 
@@ -64,13 +69,25 @@ locals {
     "logs:StartQuery", "logs:StopQuery",
   ]
 
+  # Regions besides the primary, and a CloudFormation-safe name for each.
+  monitoring_other_regions = local.monitoring == null ? [] : [for r in try(local.monitoring.regions, [var.aws.primary_region]) : r if r != var.aws.primary_region]
+  monitoring_region_ids    = { for r in local.monitoring_other_regions : r => replace(title(replace(r, "-", " ")), " ", "") }
+  # The primary's link keeps its logical ID, so adding regions doesn't
+  # replace it (OAM allows one link per sink).
+  monitoring_sinks = local.monitoring == null ? {} : try(local.monitoring.sinks, local.monitoring.sink_arn == null ? {} : { (var.aws.primary_region) = local.monitoring.sink_arn })
+
   monitoring_template = local.monitoring == null ? null : {
     AWSTemplateFormatVersion = "2010-09-09"
     Description              = "Jumpstart monitoring: read-only role, OAM link and alert forwarding"
+    Conditions = merge(
+      { IsPrimary = { "Fn::Equals" = [{ Ref = "AWS::Region" }, var.aws.primary_region] } },
+      { for r, id in local.monitoring_region_ids : "In${id}" => { "Fn::Equals" = [{ Ref = "AWS::Region" }, r] } if contains(keys(local.monitoring_sinks), r) },
+    )
     Resources = merge(
       {
         MonitorRole = {
-          Type = "AWS::IAM::Role"
+          Type      = "AWS::IAM::Role"
+          Condition = "IsPrimary"
           Properties = {
             RoleName                 = local.monitoring.role
             Description              = "Jumpstart reads metrics, alarms, logs and findings here. Managed by Jumpstart; turn off with monitoring.enabled."
@@ -96,17 +113,28 @@ locals {
       # A for filter, not a conditional: the two branches' types differ.
       { for k, v in {
         Link = {
-          Type = "AWS::Oam::Link"
+          Type      = "AWS::Oam::Link"
+          Condition = "IsPrimary"
           Properties = {
             LabelTemplate  = "$AccountName"
             ResourceTypes  = local.monitoring.share
-            SinkIdentifier = local.monitoring.sink_arn
+            SinkIdentifier = try(local.monitoring_sinks[var.aws.primary_region], "")
           }
         }
-      } : k => v if local.monitoring.sink_arn != null },
+      } : k => v if contains(keys(local.monitoring_sinks), var.aws.primary_region) },
+      { for r, id in local.monitoring_region_ids : "Link${id}" => {
+        Type      = "AWS::Oam::Link"
+        Condition = "In${id}"
+        Properties = {
+          LabelTemplate  = "$AccountName"
+          ResourceTypes  = local.monitoring.share
+          SinkIdentifier = local.monitoring_sinks[r]
+        }
+      } if contains(keys(local.monitoring_sinks), r) },
       { for k, v in {
         EventsRole = {
-          Type = "AWS::IAM::Role"
+          Type      = "AWS::IAM::Role"
+          Condition = "IsPrimary"
           Properties = {
             RoleName    = local.monitoring.events_role
             Description = "EventBridge sends alerts to Jumpstart's bus. Managed by Jumpstart."
@@ -139,16 +167,17 @@ locals {
               "detail-type" = sort(distinct([for e in values(local.monitoring.forward) : e.detail_type]))
             }
             Targets = [{
-              Id      = "jumpstart"
-              Arn     = local.monitoring.event_bus_arn
-              RoleArn = { "Fn::GetAtt" = ["EventsRole", "Arn"] }
+              Id  = "jumpstart"
+              Arn = local.monitoring.event_bus_arn
+              # Other regions use the primary's role, made first.
+              RoleArn = { "Fn::If" = ["IsPrimary", { "Fn::GetAtt" = ["EventsRole", "Arn"] }, { "Fn::Sub" = "arn:$${AWS::Partition}:iam::$${AWS::AccountId}:role/${local.monitoring.events_role}" }] }
             }]
           }
         }
       } : k => v if length(local.monitoring.forward) > 0 },
     )
     Outputs = {
-      MonitorRoleArn = { Value = { "Fn::GetAtt" = ["MonitorRole", "Arn"] } }
+      MonitorRoleArn = { Condition = "IsPrimary", Value = { "Fn::GetAtt" = ["MonitorRole", "Arn"] } }
     }
   }
 }
@@ -187,6 +216,26 @@ resource "aws_cloudformation_stack_set_instance" "monitoring" {
     account_filter_type = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
     accounts            = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
   }
+}
+
+# The other allowed regions: the alert rule, and a link where Jumpstart has a
+# sink. After the primary, whose instance makes the roles they use.
+resource "aws_cloudformation_stack_instances" "monitoring_regions" {
+  count          = length(local.monitoring_other_regions) == 0 ? 0 : 1
+  stack_set_name = aws_cloudformation_stack_set.monitoring[0].name
+  regions        = local.monitoring_other_regions
+
+  deployment_targets {
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != "Suspended"]
+    account_filter_type     = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
+    accounts                = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
+  }
+
+  operation_preferences {
+    region_concurrency_type = "PARALLEL"
+  }
+
+  depends_on = [aws_cloudformation_stack_set_instance.monitoring]
 }
 
 # StackSets don't reach the management account, and it holds what the member
