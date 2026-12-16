@@ -24,7 +24,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       mode: main
 
@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       environment: infra
       stacks: ${{ needs.access.outputs.access_stacks }}
@@ -47,7 +47,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write   # requested by the plan workflow; unused without a PR
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
@@ -93,7 +93,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@760cfe57e4f60fb6d3355d3997c68d4df131e133 # main after reusable-workflows#4; re-pin to the release that adds it
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       environment: infra   # the Google provider trusts this environment; the job reads none of its secrets
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
