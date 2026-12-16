@@ -18,7 +18,7 @@ Stacks pin a release:
 
 ```hcl
 module "config" {
-  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1.0.1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 ```

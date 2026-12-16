@@ -22,7 +22,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -36,7 +36,7 @@ provider "aws" {
 }
 
 module "bootstrap" {
-  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-bootstrap?ref=v1.0.0"
+  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-bootstrap?ref=v1.0.1"
   aws    = module.config.aws
   ci     = module.config.ci
   tags   = merge(module.config.tags, { stack = "bootstrap" })
