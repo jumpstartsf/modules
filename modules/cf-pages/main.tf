@@ -13,8 +13,9 @@
 # its production bindings here: D1 databases, KV namespaces, R2 buckets,
 # plain variables and secrets. Previews get none, so a preview's API calls
 # fail rather than touch production data. bypass_paths lists paths under the
-# host that skip Access (machine callers that bring their own proof, such as
-# signed webhooks), each with its own app, cf-shared-site-<name>-public-app.
+# host and <project>.pages.dev that skip Access (machine callers that bring
+# their own proof, such as signed webhooks), each site with its own app,
+# cf-shared-site-<name>-public-app.
 #
 # Cloudflare can only connect a repo after its "Workers & Pages" GitHub app is
 # installed on the org and the Cloudflare account is linked to GitHub, both
@@ -99,9 +100,15 @@ resource "cloudflare_dns_record" "this" {
 
 # ---- Access ------------------------------------------------------------------
 
-# Paths that skip sign-in. A more specific Access app wins over the site's.
+# Paths that skip sign-in, under the custom host and <project>.pages.dev. A
+# more specific Access app wins over the site's. The pages.dev address isn't
+# behind the zone's Bot Fight Mode, so machine callers (AWS SNS, a cron
+# Worker) use it: Bot Fight Mode can't be skipped per path on the free plan.
 locals {
-  bypass = { for k, paths in var.bypass_paths : k => [for p in paths : "${local.hosted[k].host}${p}"] if contains(keys(local.hosted), k) && length(paths) > 0 }
+  bypass = { for k, paths in var.bypass_paths : k => concat(
+    contains(keys(local.hosted), k) ? [for p in paths : "${local.hosted[k].host}${p}"] : [],
+    [for p in paths : "${var.sites[k].project}.pages.dev${p}"],
+  ) if contains(keys(var.sites), k) && length(paths) > 0 }
 }
 
 resource "cloudflare_zero_trust_access_policy" "bypass" {

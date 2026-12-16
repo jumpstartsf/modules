@@ -169,7 +169,7 @@ run "site_functions_and_public_paths" {
     error_message = "Each protected site reports its Access AUD for its functions to check."
   }
   assert {
-    condition     = length(module.pages.public_apps) == 1 && module.pages.public_apps["docs"] == ["docs.test.example/api/public"]
-    error_message = "Bypass paths need a custom host; a site without one gets no public app."
+    condition     = module.pages.public_apps["docs"] == ["docs.test.example/api/public", "test-docs.pages.dev/api/public"] && module.pages.public_apps["blog"] == ["test-blog.pages.dev/x"]
+    error_message = "Bypass paths cover the custom host and pages.dev; a site without a host gets pages.dev only."
   }
 }
