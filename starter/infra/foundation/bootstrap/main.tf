@@ -1,11 +1,10 @@
 # Bootstrap: the state bucket and the CI roles, in the management account.
 # Every other stack's backend and CI sign-in depend on this one.
 #
-# First run, with the temporary admin and local state:
-#   terraform init && terraform apply
-# Then uncomment backend "s3" below, fill in backend.hcl, and move the state
-# into the bucket it just created:
-#   terraform init -backend-config=backend.hcl -migrate-state
+# Jumpstart's aws.sh (run in AWS CloudShell) applies this the first time: it
+# uses local state until the bucket exists, then moves the state into it.
+# After that, by hand:
+#   terraform init -backend-config=backend.hcl && terraform apply
 #
 # JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo. Bump
 # ?ref= to upgrade. Every client value comes from ../../jumpstart.yaml.
@@ -18,7 +17,7 @@ terraform {
       version = "~> 6.0"
     }
   }
-  # backend "s3" {}
+  backend "s3" {}
 }
 
 module "config" {
