@@ -64,7 +64,7 @@ variable "function_secrets" {
 }
 
 variable "bypass_paths" {
-  description = "Site -> paths under its host that skip Access, such as [\"/api/public\"]. Callers there must prove themselves another way."
+  description = "Site -> paths under its custom host and <project>.pages.dev that skip Access, such as [\"/api/public\"]. Callers there must prove themselves another way."
   type        = map(list(string))
   default     = {}
 }

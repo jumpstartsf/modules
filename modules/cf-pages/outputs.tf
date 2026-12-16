@@ -24,6 +24,6 @@ output "access_auds" {
 }
 
 output "public_apps" {
-  description = "Site -> the paths under its host that skip Access."
+  description = "Site -> the paths under its custom host and <project>.pages.dev that skip Access."
   value       = local.bypass
 }
