@@ -1,0 +1,3 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+network: { mode: vpc, inspection: true }

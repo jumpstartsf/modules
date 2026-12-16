@@ -1,0 +1,300 @@
+output "client" {
+  description = "Client identity: name, prefix, domain, regions."
+  value       = local.client
+
+  precondition {
+    condition     = can(regex("^[a-z][a-z0-9]{1,9}$", local.prefix))
+    error_message = "client.prefix must be 2-10 characters, lowercase letters and digits, starting with a letter."
+  }
+  precondition {
+    condition     = can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", local.client.domain))
+    error_message = "client.domain must be a domain name such as example.com."
+  }
+  precondition {
+    condition     = contains(local.client.regions.allowed, local.client.regions.primary)
+    error_message = "client.regions.allowed must include client.regions.primary."
+  }
+  precondition {
+    condition     = length(local.unknown_teams) == 0
+    error_message = "These people are in teams that have no entry under access: ${join(", ", local.unknown_teams)}."
+  }
+  precondition {
+    condition     = length(local.invalid_pairs) == 0
+    error_message = "Unknown scope or role in access or grants: ${join(", ", local.invalid_pairs)}. Scopes are environment names, shared, security and mgmt; roles are the keys of aws.roles."
+  }
+  precondition {
+    condition     = length(local.standing_protected_access) == 0
+    error_message = "Protected environments only take readonly in the access matrix; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
+  }
+  precondition {
+    condition     = length(local.bad_grants) == 0
+    error_message = "Fix these grants (docs/access-requests.md): ${join("; ", local.bad_grants)}."
+  }
+  precondition {
+    condition     = length(local.bad_policy) == 0
+    error_message = "Fix access_policy: ${join("; ", local.bad_policy)}."
+  }
+  precondition {
+    condition     = length(local.bad_access_matrix) == 0
+    error_message = "Fix the access matrix: ${join("; ", local.bad_access_matrix)}."
+  }
+  precondition {
+    condition     = length(local.bad_github) == 0
+    error_message = "Fix the github settings: ${join("; ", local.bad_github)}."
+  }
+  precondition {
+    condition     = length(local.cidr_overlaps) == 0
+    error_message = "Network CIDRs overlap: ${join(", ", local.cidr_overlaps)}."
+  }
+  precondition {
+    condition     = length(local.long_permission_sets) == 0
+    error_message = "Permission set names (aws-<env>-<role>-ps) must be 32 characters or fewer; shorten the environment or role name: ${join(", ", local.long_permission_sets)}."
+  }
+  precondition {
+    condition     = contains(["free", "team", "enterprise"], local.github.plan)
+    error_message = "github.plan must be free, team or enterprise."
+  }
+  precondition {
+    condition     = contains(["free", "pro", "business", "enterprise"], local.cloudflare.plan)
+    error_message = "cloudflare.plan must be free, pro, business or enterprise."
+  }
+  precondition {
+    condition     = length(local.unenforced_protected_envs) == 0
+    error_message = "github.plan free can't enforce rules on private repos, so nothing would stop a push straight to main for protected environments (${join(", ", local.unenforced_protected_envs)}). Use plan: team, or set github.unenforced_main_ok: true while those environments run no workloads."
+  }
+  precondition {
+    condition     = length(local.bad_services) == 0 && length(local.bad_databases) == 0
+    error_message = "Fix these services and databases: ${join("; ", concat(local.bad_services, local.bad_databases))}."
+  }
+  precondition {
+    condition     = length(local.bad_sign_in) == 0
+    error_message = "Fix the cloudflare sign-in: ${join("; ", local.bad_sign_in)}."
+  }
+  precondition {
+    condition     = length(local.bad_sites) == 0
+    error_message = "Fix these sites: ${join("; ", local.bad_sites)}."
+  }
+  precondition {
+    condition     = length(local.missing_databases) == 0
+    error_message = "A service names a database that doesn't run in the same environment: ${join(", ", local.missing_databases)}."
+  }
+  precondition {
+    condition     = length(local.long_names) == 0
+    error_message = "Load balancer and target group names must be 32 characters or fewer; shorten the environment or service name: ${join(", ", local.long_names)}."
+  }
+  precondition {
+    condition     = length(local.bad_status) == 0
+    error_message = "A person's status must be active or suspended: ${join(", ", local.bad_status)}."
+  }
+  precondition {
+    condition     = length(local.duplicate_people) == 0
+    error_message = "Each email may appear once under people: ${join(", ", local.duplicate_people)}."
+  }
+  precondition {
+    condition     = try(local.identity.service_account, null) == null || can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", local.identity.service_account))
+    error_message = "identity.service_account must be a service account email: <name>@<project>.iam.gserviceaccount.com."
+  }
+  precondition {
+    condition     = contains(["google-workspace", "cloud-identity-free"], local.identity.provider)
+    error_message = "identity.provider must be google-workspace or cloud-identity-free."
+  }
+  precondition {
+    condition     = contains(["none", "vpc", "hub"], local.network.mode)
+    error_message = "network.mode must be none, vpc or hub."
+  }
+  precondition {
+    condition     = !local.network.inspection || local.network.mode == "hub"
+    error_message = "network.inspection needs network.mode: hub, because the firewall sits in the hub's egress path."
+  }
+  precondition {
+    condition     = contains(keys(local.d.scales), local.scale)
+    error_message = "scale must be one of: ${join(", ", keys(local.d.scales))}."
+  }
+  precondition {
+    condition     = length(local.unknown_features) == 0
+    error_message = "Unknown feature switches (see features in modules/config/defaults.yaml): ${join(", ", local.unknown_features)}."
+  }
+  precondition {
+    condition     = length(local.bad_features) == 0
+    error_message = "Fix these feature switches: ${join("; ", local.bad_features)}."
+  }
+  precondition {
+    condition     = length(local.bad_scale) == 0 && length(local.bad_deployments) == 0
+    error_message = "Fix these services: ${join("; ", concat(local.bad_scale, local.bad_deployments))}. The scale's floor (features.service.min_tasks) applies in protected envs."
+  }
+  precondition {
+    condition     = length(local.bad_releases) == 0
+    error_message = "Fix the release settings (docs/releases.md): ${join("; ", local.bad_releases)}."
+  }
+}
+
+output "monitoring" {
+  description = "Jumpstart's read access into this client's accounts (docs/monitoring.md), or null when monitoring is off."
+  value       = local.monitoring
+
+  precondition {
+    condition     = length(local.bad_monitoring) == 0
+    error_message = "Fix the monitoring settings (docs/monitoring.md): ${join("; ", local.bad_monitoring)}."
+  }
+}
+
+output "monitoring_hub" {
+  description = "Jumpstart's own monitoring hub: sink, bus, paging topic and reader role, and the clients it watches; null unless monitoring_hub.enabled."
+  value       = local.monitoring_hub
+
+  precondition {
+    condition     = length(local.bad_monitoring) == 0
+    error_message = "Fix the monitoring settings (docs/monitoring.md): ${join("; ", local.bad_monitoring)}."
+  }
+}
+
+output "releases" {
+  description = "Which environments deploy from main and which from release tags, where release images come from, and the release tag patterns. Read by the deploy and release workflows' docs and the resources doc."
+  value = {
+    deploys_from = local.deploys_from
+    main_envs    = local.main_envs
+    release_envs = local.release_envs
+    source_env   = local.release_source
+    tag_patterns = local.github.tag_ruleset.patterns
+    keep_images  = local.releases_in.keep_images
+    app_id       = local.github.release_app_id
+    # GitHub environment each release environment's infra applies from.
+    infra_environments = local.ci.release_environments
+  }
+}
+
+output "scale" {
+  description = "free, startup, growth or enterprise, and every feature switch after the client's overrides."
+  value = {
+    name     = local.scale
+    features = local.features
+  }
+}
+
+output "tags" {
+  description = "Default tags for every provider that supports them."
+  value       = local.tags
+}
+
+output "identity" {
+  value = local.identity
+}
+
+output "people" {
+  description = "Every person, keyed by email, including suspended ones."
+  value       = { for p in local.people : p.email => p }
+}
+
+output "environments" {
+  value = local.environments
+}
+
+output "network" {
+  value = local.network
+}
+
+output "github" {
+  description = "Org settings, rulesets, and the teams, members (login -> admin|member) and repos (with team and user permissions) Terraform manages."
+  value       = local.github_out
+}
+
+output "cloudflare" {
+  description = "Zone settings, Cloudflare roles with their Access groups, dashboard members (email -> account roles), Access apps and the portal."
+  value       = local.cloudflare_out
+}
+
+output "access" {
+  description = "The access policy, what can be granted with its rule, and every grant with its rule and who may approve it. Read by the approval check and the access portal."
+  value = {
+    policy  = local.access_policy
+    catalog = local.access_catalog
+    grants  = local.access_grants
+    # GitHub login -> email, for mapping PR reviews to people.
+    logins = { for e, p in local.active_people : lower(p.github) => e if p.github != null }
+  }
+}
+
+output "google" {
+  description = "Workspace users (suspended ones included), the custom schema, and every group with its flattened members."
+  value       = local.google
+}
+
+output "apps" {
+  description = "Golden-path workloads: the ECS platform per environment, services and databases keyed <env>/<name>, and static sites by name, every name derived."
+  value = {
+    platforms = local.ecs_platforms
+    services  = local.services
+    databases = local.databases
+    # Static sites on Cloudflare Pages, by name.
+    sites = local.sites
+  }
+}
+
+output "backup" {
+  description = "AWS Backup per environment (envs with a plan only), and the air-gapped vault in the backup account, or null."
+  value = {
+    envs          = local.backups
+    central_vault = local.central_vault
+  }
+}
+
+output "logs" {
+  description = "The org log archive: which account holds it, retention and lock, and what feeds it."
+  value       = local.logs
+}
+
+output "ci" {
+  description = "CI role names and the GitHub OIDC subjects each one trusts."
+  value       = local.ci
+}
+
+output "aws" {
+  description = "Everything the AWS stacks build, already named."
+  value = {
+    primary_region  = local.client.regions.primary
+    state_region    = coalesce(try(local.client.regions.state, null), local.client.regions.primary)
+    allowed_regions = local.client.regions.allowed
+    protected_envs  = local.protected_envs
+    scope_display   = local.scope_display
+    accounts        = local.accounts
+    top_ous         = local.top_ous
+    child_ous       = local.child_ous
+    permission_sets = local.permission_sets
+    groups          = local.groups
+    assignments     = local.assignments
+    users           = local.aws_users
+    # Cloud resources: <saas>-<env>-<name>-<type>. The account ID keeps the
+    # state bucket globally unique; the org tag carries the client prefix.
+    boundary_policy   = "aws-org-workload-boundary-policy"
+    boundary_stackset = "aws-org-workload-boundary-stackset"
+    ci_role_pattern   = "aws-*-terraform-*-role"
+    # Jumpstart's monitoring roles (docs/monitoring.md): only CI and
+    # StackSets may change them, so a client turns them off in config.
+    jumpstart_role_pattern = "aws-*-jumpstart-*-role"
+    monitoring             = local.monitoring
+    state_bucket_format    = "aws-mgmt-tfstate-%s-s3"
+    # Log buckets: aws-security-<name>-logs-<account id>-s3, e.g. cloudtrail.
+    log_bucket_format  = "aws-security-%s-logs-%s-s3"
+    log_bucket_pattern = "aws-security-*-logs-*-s3"
+    scp_names = merge(
+      { baseline = "aws-org-baseline-scp" },
+      { for e in local.protected_envs : "protected-${e}" => "aws-${e}-protected-scp" },
+    )
+    active_grants     = local.active_aws_grants
+    security_services = local.features.security
+    # Empty OUs from features.org.extra_ous; Suspended gets a deny-all SCP.
+    suspended_scp = contains(local.ou_paths, "Suspended") ? "aws-org-suspended-scp" : null
+    # RCP: S3, KMS, STS, SQS and Secrets Manager reachable only from the org
+    # and AWS services. Tag a resource jumpstart:external-access=true to exempt it.
+    data_perimeter_rcp = local.features.security.data_perimeter ? "aws-org-data-perimeter-rcp" : null
+    # Lets AWS Backup copy between accounts; set from the management account.
+    cross_account_backup = local.features.backup.copy_to_backup_account
+    # features.billing: one monthly cost budget over every account, alerting
+    # the management account's root address. Null: no budget.
+    budget = local.features.billing.budget_usd == null ? null : {
+      name      = "aws-org-cost-budget"
+      limit_usd = local.features.billing.budget_usd
+      emails    = [try(local.accounts.mgmt.email, "")]
+    }
+  }
+}

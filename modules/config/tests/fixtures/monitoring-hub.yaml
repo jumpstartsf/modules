@@ -1,0 +1,24 @@
+# Jumpstart's own org, running the monitoring hub that clients link to.
+client:
+  name: Jumpstart
+  prefix: js
+  domain: jumpstart.example
+  # The primary moved after bootstrap; state stays where the bucket is.
+  regions: { primary: us-west-2, allowed: [us-west-2, us-east-1], state: us-west-1 }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@jumpstart.example, given_name: A, family_name: One, teams: [ops] }
+github: { org: jumpstart, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+aws:
+  accounts:
+    security-monitoring: { scope: security, ou: Security, create: true }
+monitoring_hub:
+  enabled: true
+  account: security-monitoring
+  regions: [us-west-2, us-east-1]
+  reader_permission_sets: [aws-security-admin-ps]
+  readers: ["arn:aws:iam::222222222222:role/aws-security-triage-agent-role"]
+  clients:
+    acme:   { org_id: o-acme000001, external_id: jumpstart-acme-0001 }
+    globex: { org_id: o-globex00001, external_id: jumpstart-globex-0001 }

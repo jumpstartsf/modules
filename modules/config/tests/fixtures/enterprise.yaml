@@ -1,0 +1,17 @@
+# Enterprise scale with a second region for backup copies.
+scale: enterprise
+client:
+  name: Big
+  prefix: big
+  domain: big.example
+  regions: { primary: us-west-2, allowed: [us-west-2, us-east-2] }
+people:
+  - { email: a@big.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: big, plan: enterprise, repos: { app: {} } }
+ci: { repo: app }
+features:
+  backup: { copy_region: us-east-2 }
+services:
+  api: { database: main }
+databases:
+  main: { mode: aurora-serverless }

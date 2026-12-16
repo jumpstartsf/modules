@@ -1,0 +1,24 @@
+# Pre-commit hooks. Install them once per clone:
+#   pipx install pre-commit     (or: pip install pre-commit; brew install pre-commit)
+#   pre-commit install          (in the repo root)
+#
+# gitleaks scans what you've staged for secrets (keys, tokens, passwords)
+# before each commit, and refuses the commit if it finds one. Its rules are
+# gitleaks' built-in ones plus ours in .gitleaks.toml (typed passwords,
+# passwords in URLs); see that file for what it can't catch. It needs
+# nothing else installed: pre-commit fetches Go and builds gitleaks the
+# first time. It's a fast local warning, not enforcement: anyone can skip it
+# (git commit --no-verify) or never install it. A secret that gets past it
+# is a leak once pushed: rotate it, don't just delete the line.
+#
+# A false positive: add `gitleaks:allow` in a comment on that line, and say
+# why in the PR. Never put a real secret behind it.
+#
+# Pinned by commit, like our actions. Update with
+# `pre-commit autoupdate --freeze`, in a PR of its own.
+minimum_pre_commit_version: "3.2.0"
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+    hooks:
+      - id: gitleaks

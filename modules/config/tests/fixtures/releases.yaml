@@ -1,0 +1,15 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+environments:
+  prod: { cidr: 10.10.0.0/16, azs: 2, protected: true }
+  qa:   { cidr: 10.30.0.0/16, azs: 2, protected: false }
+  dev:  { cidr: 10.20.0.0/16, azs: 2, protected: false }
+releases: { source_env: qa }
+github:
+  org: test
+  release_app_id: 12345
+  repos: { web: {} }
+ci: { repo: web }
+services:
+  api: {}
+  worker: { envs: [qa, prod] }

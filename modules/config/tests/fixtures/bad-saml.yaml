@@ -1,0 +1,10 @@
+# SAML and OAuth at once, a SAML app missing its certificate, and no team.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test, plan: team }
+cloudflare:
+  account_id: abc123
+  google_idp_client_id: 123-abc.apps.googleusercontent.com
+  google_saml:
+    sso_url: https://accounts.google.com/o/saml2/idp?idpid=C0abc
+    entity_id: x

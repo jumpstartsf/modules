@@ -1,0 +1,14 @@
+# Two clients share an external ID, and a reader is an account root.
+client: { name: Jumpstart, prefix: js, domain: jumpstart.example }
+people:
+  - { email: a@jumpstart.example, given_name: A, family_name: One, teams: [ops] }
+github: { org: jumpstart, plan: team }
+monitoring_hub:
+  enabled: true
+  account: security-audit
+  regions: [eu-west-1]               # not an allowed region
+  reader_permission_sets: [aws-nowhere-admin-ps]
+  readers: ["arn:aws:iam::222222222222:root"]
+  clients:
+    acme:   { org_id: o-acme000001, external_id: jumpstart-same-0001 }
+    globex: { org_id: o-globex00001, external_id: jumpstart-same-0001 }

@@ -1,0 +1,4 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+services:
+  api: { envs: [prod] }

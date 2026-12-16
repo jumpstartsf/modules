@@ -1,0 +1,22 @@
+.terraform/
+.terraform.lock.hcl
+# infra/ is a client stack: its provider locks are committed
+!infra/**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Secrets: local env files and keys (gitleaks catches the rest)
+.env
+.env.*
+!.env.example
+*.pem
+*.key

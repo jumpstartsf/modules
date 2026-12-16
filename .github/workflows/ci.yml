@@ -1,0 +1,23 @@
+# Format, validate every module, run the mocked tests, scan with Trivy, and
+# scan commits for secrets. The starter's stacks are skipped: their module
+# sources carry the JUMPSTART_OWNER placeholder until a client copies them.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  modules:
+    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@latest
+    with:
+      exclude: starter
+
+  # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
+  secrets:
+    uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@latest

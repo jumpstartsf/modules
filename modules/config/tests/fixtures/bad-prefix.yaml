@@ -1,0 +1,2 @@
+client: { name: Test, prefix: Bad_Prefix, domain: test.example }
+people: []

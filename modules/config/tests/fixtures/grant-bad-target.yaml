@@ -1,0 +1,7 @@
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [ops] }
+github: { org: test, repos: { app: {} } }
+grants:
+  # not a managed repo, and a has no github username
+  - { person: a@test.example, system: github, scope: other, role: write, expires: "2020-01-01", ticket: T-1 }

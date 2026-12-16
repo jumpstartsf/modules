@@ -1,0 +1,957 @@
+# Run from modules/config:  terraform test
+
+run "acme_example_is_valid" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["prod-workloads"].name == "acme-prod-workloads"
+    error_message = "Workload accounts are named <prefix>-<env>-workloads."
+  }
+  assert {
+    condition     = output.aws.accounts["prod-workloads"].email == "aws+acme-prod-workloads@acme.com"
+    error_message = "Account emails use plus-addressing."
+  }
+  assert {
+    condition     = output.aws.accounts["prod-workloads"].ou == "Workloads/Prod"
+    error_message = "Each env gets its own OU under Workloads."
+  }
+  assert {
+    condition     = output.aws.accounts["mgmt"].create == false
+    error_message = "The management account is never created."
+  }
+  assert {
+    condition     = contains(output.aws.groups["aws-dev-developer"].members, "ana@acme.com")
+    error_message = "Engineers are developers in dev."
+  }
+  assert {
+    condition     = !contains(output.aws.groups["aws-dev-developer"].members, "old@acme.com")
+    error_message = "Suspended people get no access."
+  }
+  assert {
+    condition     = !contains(keys(output.aws.users), "sam@acme.com")
+    error_message = "People with no AWS access get no Identity Center user."
+  }
+  assert {
+    condition     = output.aws.permission_sets["aws-prod-admin-ps"].break_glass && !output.aws.permission_sets["aws-prod-admin-ps"].boundary
+    error_message = "Prod admin is break-glass and not boundary-limited."
+  }
+  assert {
+    condition     = output.aws.permission_sets["aws-prod-admin-ps"].session == "PT1H"
+    error_message = "Protected admin sessions are short."
+  }
+  assert {
+    condition     = output.aws.permission_sets["aws-dev-developer-ps"].iam_with_boundary && output.aws.permission_sets["aws-dev-developer-ps"].boundary
+    error_message = "Developers may create bounded roles and are bounded themselves."
+  }
+  assert {
+    condition     = output.aws.assignments["aws-security-audit/security-audit"].permission_set == "aws-security-audit-ps" && !contains(keys(output.aws.accounts), "security-logs")
+    error_message = "One security account by default, covered by the security permission sets."
+  }
+  assert {
+    condition     = output.aws.assignments["aws-mgmt-billing/mgmt"].permission_set == "aws-mgmt-billing-ps"
+    error_message = "Billing lands on the management account."
+  }
+  assert {
+    condition     = output.github.merge.squash_only && output.github.org == "acme"
+    error_message = "Client github keys merge over defaults."
+  }
+  assert {
+    condition     = output.google.users["old@acme.com"].suspended && !output.google.users["ana@acme.com"].suspended
+    error_message = "Suspended people stay as suspended Workspace users."
+  }
+  assert {
+    condition     = join(",", output.google.groups["team-engineers"].members) == "ana@acme.com,raj@acme.com"
+    error_message = "People groups hold active members of the team only."
+  }
+  assert {
+    condition     = join(",", output.google.groups["cf-shared-admin"].members) == "kim@acme.com,lee@acme.com"
+    error_message = "Cloudflare access groups come from the access matrix."
+  }
+  assert {
+    condition     = output.google.groups["aws-dev-developer"].email == "aws-dev-developer@acme.com" && output.google.groups["aws-dev-developer"].kind == "access"
+    error_message = "AWS access groups exist in Workspace under the same name."
+  }
+  assert {
+    condition     = length(output.aws.groups["aws-prod-admin"].members) == 0 && length(output.github.repos["app"].users) == 0
+    error_message = "Lapsed grants give nothing."
+  }
+
+  # GitHub
+  assert {
+    condition     = output.github.teams["team-engineers"].permission == "push" && join(",", output.github.teams["team-engineers"].members) == "ana-ruiz,rajp"
+    error_message = "GitHub teams follow the access matrix and people's github usernames."
+  }
+  assert {
+    condition     = output.github.members["leechen"] == "admin" && output.github.members["kimlee"] == "member" && !contains(keys(output.github.members), "pat")
+    error_message = "team-admin are org owners; people without GitHub access aren't members."
+  }
+  assert {
+    condition     = output.github.repos["app"].teams["team-ops"] == "maintain" && output.github.repos["app"].visibility == "private"
+    error_message = "Every managed repo gets each team at its matrix permission."
+  }
+  assert {
+    condition     = contains(output.github.repos["app"].required_checks, "access / approval") && contains(output.github.repos["app"].required_checks, "secrets / scan")
+    error_message = "The code repo requires the grant approval and secret scan checks."
+  }
+  assert {
+    condition     = output.github.billing_email == "billing@acme.com"
+    error_message = "The billing email defaults to billing@<domain>."
+  }
+
+  # Cloudflare
+  assert {
+    condition     = join(",", output.cloudflare.members["kim@acme.com"]) == "Administrator" && !contains(keys(output.cloudflare.members), "ana@acme.com")
+    error_message = "Dashboard members are the people whose Cloudflare role has account roles."
+  }
+  assert {
+    condition     = output.cloudflare.groups["cf-shared-apps"].email == "cf-shared-apps@acme.com" && contains(keys(output.google.groups), "cf-shared-readonly")
+    error_message = "Every Cloudflare role is a Google group and an Access group."
+  }
+
+  # The default access policy
+  assert {
+    condition = one([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}"
+      if c.system == "aws" && c.scope == "prod" && c.role == "admin"
+    ]) == "admin/1"
+    error_message = "Prod admin: team-admin approves, one day at most."
+  }
+  assert {
+    condition = one([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}"
+      if c.system == "aws" && c.scope == "prod" && c.role == "readonly"
+    ]) == "admin/30"
+    error_message = "scope: protected matches protected environments for any role."
+  }
+  assert {
+    condition = one([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}"
+      if c.system == "aws" && c.scope == "dev" && c.role == "developer"
+    ]) == "ops+admin/30"
+    error_message = "The first matching rule wins."
+  }
+  assert {
+    condition     = length([for c in output.access.catalog : c if c.system == "aws" && c.scope == "shared"]) == 0
+    error_message = "Scopes with no accounts can't be granted."
+  }
+  assert {
+    condition = one([
+      for c in output.access.catalog : c.max_days
+      if c.system == "github" && c.scope == "org" && c.role == "owner"
+    ]) == 1 && length([for c in output.access.catalog : c if c.system == "google"]) == 5
+    error_message = "GitHub owner and Google admin roles are in the catalog."
+  }
+  assert {
+    condition     = output.access.logins["kimlee"] == "kim@acme.com"
+    error_message = "GitHub logins map back to people."
+  }
+}
+
+run "acme_golden_paths" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.apps.services["prod/api"].host == "api.acme.com" && output.apps.services["dev/api"].host == "api.dev.acme.com"
+    error_message = "Prod serves <name>.<domain>; other envs <name>.<env>.<domain>."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].scale.min == 2 && output.apps.services["dev/api"].scale.min == 1
+    error_message = "env_overrides change one environment only."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].service_name == "aws-prod-api-svc" && output.apps.services["prod/api"].target_group == "aws-prod-api-tg"
+    error_message = "Service resources are named aws-<env>-<name>-<type>."
+  }
+  assert {
+    condition     = join(",", output.apps.services["prod/api"].deploy_subjects) == "repo:acme/app:environment:prod"
+    error_message = "A service deploys from its repo's GitHub environment named after the env."
+  }
+  assert {
+    condition     = output.apps.databases["prod/main"].multi_az && output.apps.databases["prod/main"].deletion_protection && output.apps.databases["prod/main"].backup_retention_days == 14
+    error_message = "Protected databases get a standby, deletion protection and longer backups."
+  }
+  assert {
+    condition     = !output.apps.databases["dev/main"].multi_az && !output.apps.databases["dev/main"].deletion_protection
+    error_message = "Dev databases stay cheap."
+  }
+  assert {
+    condition     = output.apps.platforms["prod"].public_tasks && output.apps.platforms["prod"].certificate_domain == "*.acme.com"
+    error_message = "Without the hub there is no NAT, so tasks run in public subnets."
+  }
+}
+
+run "rejects_missing_database" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/missing-database.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_unknown_status" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-status.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "grants_expire" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/grants.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.aws.groups["aws-prod-admin"].members) == "a@test.example"
+    error_message = "Only the unexpired grant is a member of aws-prod-admin."
+  }
+  assert {
+    condition     = output.github.repos["app"].users["a-one"] == "maintain" && output.github.repos["app"].users["b-two"] == "admin"
+    error_message = "A repo grant gives that repo; the highest of a person's grants wins."
+  }
+  assert {
+    condition     = output.github.repos["site"].users["b-two"] == "triage" && !contains(keys(output.github.repos["site"].users), "a-one")
+    error_message = "A grant with scope org covers every managed repo."
+  }
+  assert {
+    condition     = output.github.repos["site"].teams["team-engineers"] == "pull"
+    error_message = "A repo's teams entry overrides the access matrix."
+  }
+  assert {
+    condition     = output.github.members["a-one"] == "admin" && output.github.members["b-two"] == "member"
+    error_message = "An org owner grant makes the person an owner."
+  }
+  assert {
+    condition     = contains(output.google.groups["cf-shared-admin"].members, "b@test.example") && output.cloudflare.members["b@test.example"][0] == "Administrator"
+    error_message = "A Cloudflare grant adds the person to the role's group and the dashboard."
+  }
+  assert {
+    condition     = output.google.admin_assignments["help-desk/c@test.example"].role_name == "_HELP_DESK_ADMIN_ROLE" && length(output.google.admin_assignments) == 1
+    error_message = "Active Google grants become role assignments; lapsed ones don't."
+  }
+  assert {
+    condition     = join(",", output.access.grants[0].approver_logins) == "c-three,d-four" && output.access.grants[0].approvals == 2
+    error_message = "Approvers come from the first matching rule's teams."
+  }
+  assert {
+    condition     = join(",", output.access.grants[7].approver_logins) == "d-four"
+    error_message = "The grantee never approves their own grant."
+  }
+}
+
+run "rejects_grant_longer_than_policy" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/grant-too-long.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_grant_for_unknown_target" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/grant-bad-target.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_bad_access_policy" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-policy.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "custom_environments" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/staging.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["staging-workloads"].ou == "Workloads/Staging"
+    error_message = "Extra environments get their own OU and account."
+  }
+  assert {
+    condition     = contains(output.aws.protected_envs, "staging") && contains(keys(output.aws.permission_sets), "aws-staging-admin-ps")
+    error_message = "Guardrails follow the protected flag, not the env name."
+  }
+  assert {
+    condition     = contains(keys(output.aws.permission_sets), "aws-production-readonly-ps")
+    error_message = "Permission sets are named aws-<env>-<role>-ps."
+  }
+}
+
+run "releases_from_main_and_tags" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.releases.deploys_from == { dev = "main", prod = "release" } && output.releases.source_env == "dev"
+    error_message = "Protected environments deploy from release tags, the rest from main, and the one main env is the source."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].release_source.ecr_repository == "aws-dev-api-ecr"
+    error_message = "prod copies its images from dev's registry."
+  }
+  assert {
+    condition     = [for p in output.apps.services["dev/api"].release_pullers : p.deploy_role] == ["aws-prod-api-deploy-role"] && output.apps.services["dev/api"].ecr_keep_images == 100
+    error_message = "dev's registry lets prod's deploy role pull, and keeps more images."
+  }
+  assert {
+    condition     = jsonencode([output.github.repos["app"].environments["prod"].branches, output.github.repos["app"].environments["prod"].tags]) == jsonencode([[], ["v*"]])
+    error_message = "The prod GitHub environment takes release tags only."
+  }
+  assert {
+    condition     = jsonencode([output.github.repos["app"].environments["dev"].branches, output.github.repos["app"].environments["infra"].branches, output.github.repos["app"].environments["infra-prod"].tags]) == jsonencode([["main"], ["main"], ["v*"]])
+    error_message = "dev and main's apply environment take main only; prod's apply environment takes release tags only."
+  }
+  assert {
+    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod" && output.releases.infra_environments == { prod = "infra-prod" }
+    error_message = "The management account's apply role (it holds all state) trusts main's and prod's apply environments."
+  }
+  assert {
+    condition     = join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:acme/app:environment:infra-prod" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:acme/app:environment:infra" && join(",", output.ci.stacksets["security"].apply_subjects) == "repo:acme/app:environment:infra"
+    error_message = "prod's account trusts only prod's apply environment, so nothing from main applies there."
+  }
+  assert {
+    condition     = output.github.repos["app"].environments["dev"].account_variables["AWS_ACCOUNT_ID"] == "dev-workloads" && output.github.repos["app"].environments["dev"].variables["AWS_REGION"] == "us-west-2"
+    error_message = "dev's environment carries its workload account and region, never a key."
+  }
+  assert {
+    condition     = output.github.repos["app"].environments["prod"].variables["SOURCE_ENVIRONMENT"] == "dev" && output.github.repos["app"].environments["prod"].account_variables["SOURCE_AWS_ACCOUNT_ID"] == "dev-workloads" && output.github.repos["app"].environments["prod"].account_variables["AWS_ACCOUNT_ID"] == "prod-workloads"
+    error_message = "prod's environment also names where released images come from."
+  }
+  assert {
+    condition     = output.github.repos["app"].environments["infra"].account_variables["AWS_ACCOUNT_ID"] == "mgmt" && output.github.repos["app"].environments["infra-prod"].account_variables["AWS_ACCOUNT_ID"] == "mgmt" && output.github.repos["app"].account_variables["AWS_MGMT_ACCOUNT_ID"] == "mgmt"
+    error_message = "Apply environments and the repo (for PR plans) carry the management account."
+  }
+  assert {
+    condition     = contains(output.github.repos["app"].required_checks, "api ready")
+    error_message = "Each service's PR gate is a required check on its repo."
+  }
+  assert {
+    condition     = output.github.release_tags_unguarded && !output.github.tag_ruleset.restrict_creation
+    error_message = "Without a release app, tag creation stays open and the plan warns."
+  }
+}
+
+run "release_app_guards_tags" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/releases.yaml"
+  }
+
+  assert {
+    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.tag_ruleset.bypass_app_ids) == "[12345]" && !output.github.release_tags_unguarded
+    error_message = "Once release_app_id is set, only that app creates release tags."
+  }
+  assert {
+    condition     = output.apps.services["prod/worker"].release_source.env == "qa" && length(output.apps.services["dev/api"].release_pullers) == 0 && output.apps.services["dev/api"].ecr_keep_images == 30
+    error_message = "releases.source_env picks the source; other main envs keep the usual registry."
+  }
+  assert {
+    condition     = jsonencode(keys(output.github.repos["web"].environments)) == jsonencode(["dev", "infra", "infra-prod", "prod", "qa", "release"])
+    error_message = "The ci repo gets the apply environment, one per environment its services deploy to, and the release environment."
+  }
+  assert {
+    condition     = jsonencode(output.github.repos["web"].required_checks) == jsonencode(["access / approval", "secrets / scan", "api ready", "worker ready"])
+    error_message = "The ci repo requires the grant approval and secret scan checks, and every service in the repo adds its ready check."
+  }
+}
+
+run "releases_on_github_free" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/releases-free.yaml"
+  }
+
+  assert {
+    condition     = output.apps.services["prod/api"].deploy_subjects == ["repo:test/app:ref:refs/tags/v*"]
+    error_message = "Without environments, prod's deploy role trusts release tags."
+  }
+  assert {
+    condition     = output.apps.services["dev/api"].deploy_subjects == ["repo:test/app:ref:refs/heads/main"]
+    error_message = "Without environments, dev's deploy role trusts main."
+  }
+  assert {
+    condition     = length(output.github.repos["app"].environments) == 0
+    error_message = "Free has no environments on private repos."
+  }
+  assert {
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:test/app:ref:refs/heads/main"
+    error_message = "Without environments, prod's apply role trusts release tags and the rest trust main."
+  }
+}
+
+run "rejects_release_without_source" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/release-no-source.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_released_service_missing_from_source" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/release-service-without-source.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_bad_prefix" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-prefix.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_overlapping_cidrs" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/overlap.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_standing_prod_admin" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/standing-prod-admin.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "lean_setup_is_valid" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/lean.yaml"
+  }
+
+  assert {
+    condition     = output.network.mode == "vpc" && output.identity.provider == "cloud-identity-free"
+    error_message = "Network mode and identity provider come from the client file."
+  }
+  assert {
+    condition     = output.identity.service_account == "terraform@acme-terraform.iam.gserviceaccount.com"
+    error_message = "The Terraform service account comes from the client file."
+  }
+  assert {
+    condition     = !output.aws.security_services.guardduty && !output.aws.security_services.config
+    error_message = "Every security service can be switched off per client."
+  }
+  assert {
+    condition     = contains(output.aws.protected_envs, "prod") && contains(keys(output.aws.permission_sets), "aws-prod-admin-ps")
+    error_message = "The lean setup keeps prod's guardrails."
+  }
+  assert {
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*"
+    error_message = "GitHub Free has no environments on private repos, so apply trusts main, and release tags for prod."
+  }
+  assert {
+    condition     = output.apps.platforms["dev"].public_tasks
+    error_message = "Without NAT (vpc mode), tasks need public subnets to pull images."
+  }
+  assert {
+    condition     = output.apps.databases["dev/main"].acu.min == 0 && output.apps.databases["prod/main"].acu.min == 0.5
+    error_message = "Aurora pauses in dev but never in a protected env."
+  }
+}
+
+run "defaults_use_separate_vpcs" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.network.mode == "vpc" && output.aws.security_services.guardduty && output.aws.security_services.config
+    error_message = "Growth: one VPC per env (no hub), GuardDuty and Config on."
+  }
+  assert {
+    condition     = !contains(keys(output.aws.accounts), "shared-network") && !contains(keys(output.aws.permission_sets), "aws-shared-admin-ps")
+    error_message = "Without the hub there is no shared-network account and no permission set for it."
+  }
+  assert {
+    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod"
+    error_message = "On Team, the management account's apply role trusts only the apply environments: infra (main) and infra-prod (release tags)."
+  }
+  assert {
+    condition     = contains(output.ci.plan_subjects, "repo:acme/app:pull_request")
+    error_message = "Plan runs on pull requests."
+  }
+  assert {
+    condition     = output.ci.accounts["prod-workloads"].apply_role == "aws-prod-terraform-apply-role" && output.ci.accounts["mgmt"].plan_role == output.ci.plan_role
+    error_message = "Every account's CI roles are aws-<scope>-terraform-<plan|apply>-role, the management account's included."
+  }
+  assert {
+    condition     = join(",", output.ci.stacksets["prod"].ous) == "Workloads/Prod" && join(",", output.ci.stacksets["security"].ous) == "Security" && !contains(keys(output.ci.stacksets), "mgmt")
+    error_message = "One CI StackSet per member scope, aimed at the OUs holding its accounts."
+  }
+}
+
+run "security_split_into_two_accounts" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/security-split.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["security-logs"].name == "test-security-logs" && contains(keys(output.aws.accounts), "security-audit")
+    error_message = "A client can keep its logs in a separate account."
+  }
+  assert {
+    condition     = contains(keys(output.aws.assignments), "aws-security-audit/security-logs")
+    error_message = "Security permission sets follow every account in the security scope."
+  }
+}
+
+run "hub_mode_adds_the_network_account" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/hub.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["shared-network"].ou == "Infrastructure" && contains(keys(output.aws.permission_sets), "aws-shared-admin-ps")
+    error_message = "Hub mode creates the shared-network account and its admin permission set."
+  }
+  assert {
+    condition     = !output.apps.platforms["dev"].public_tasks
+    error_message = "With the hub's NAT, tasks run in private subnets."
+  }
+}
+
+run "rejects_free_github_with_protected_env" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free-github-protected.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_inspection_without_hub" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/inspection-without-hub.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+# ---- Scale -------------------------------------------------------------------
+
+run "startup_is_the_default" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/lean.yaml"
+  }
+
+  assert {
+    condition     = output.scale.name == "startup" && !output.scale.features.backup.plan
+    error_message = "Without scale, a client runs the startup values."
+  }
+  assert {
+    condition     = !output.apps.databases["prod/main"].multi_az && output.apps.databases["prod/main"].backup_retention_days == 7
+    error_message = "Startup prod databases run in one AZ with 7 days of point-in-time recovery."
+  }
+  assert {
+    condition     = output.apps.databases["prod/main"].customer_key && output.apps.databases["prod/main"].deletion_protection && !output.apps.databases["dev/main"].customer_key
+    error_message = "Every scale encrypts protected databases with their own key and protects them from deletion."
+  }
+  assert {
+    condition     = output.apps.services["prod/web"].scale.min == 1 && output.apps.services["prod/web"].deployment == "rolling"
+    error_message = "Startup services start at one task and roll out in place."
+  }
+  assert {
+    condition     = length(output.backup.envs) == 0 && output.backup.central_vault == null
+    error_message = "Startup has no AWS Backup plan or vault."
+  }
+  assert {
+    condition     = !contains(keys(output.aws.accounts), "security-backup") && output.aws.suspended_scp == null && output.aws.data_perimeter_rcp == null
+    error_message = "Startup has no backup account, Suspended OU or data perimeter."
+  }
+  assert {
+    condition     = output.aws.budget == null
+    error_message = "Only free sets a budget by default."
+  }
+  assert {
+    condition     = output.logs.retention_days == 365 && output.logs.lock_mode == "GOVERNANCE" && output.logs.account == "security-audit" && output.logs.org_trail
+    error_message = "Startup keeps a year of org logs from the org trail under a governance lock in security-audit."
+  }
+  assert {
+    condition     = output.apps.services["prod/web"].alarms && output.apps.services["dev/web"].alarms && output.apps.platforms["prod"].alerts_topic == "aws-prod-app-alerts-sns"
+    error_message = "Every scale has alarms that roll back a bad deploy, in every env."
+  }
+}
+
+run "free_scale_costs_nothing" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.scale.name == "free" && !output.aws.security_services.guardduty && !output.logs.org_trail
+    error_message = "Free has no GuardDuty and no org trail."
+  }
+  assert {
+    condition     = output.logs.account == "security-audit" && contains(keys(output.aws.accounts), "security-audit")
+    error_message = "Free keeps the security-audit account and its empty archive, ready for the trail."
+  }
+  assert {
+    condition     = output.apps.services["prod/web"].alarms && output.apps.services["prod/web"].deployment == "rolling" && !output.apps.databases["prod/main"].multi_az
+    error_message = "Free runs services and databases like startup."
+  }
+  assert {
+    condition     = contains(output.aws.protected_envs, "prod") && contains(keys(output.aws.permission_sets), "aws-prod-admin-ps")
+    error_message = "Free keeps prod's guardrails."
+  }
+  assert {
+    condition     = output.aws.budget.limit_usd == 0.01 && output.aws.budget.emails == [output.aws.accounts["mgmt"].email]
+    error_message = "Free has a $0.01 monthly cost budget that emails the management account's root address."
+  }
+}
+
+run "rejects_data_events_without_trail" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/data-events-without-trail.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "growth_adds_backups_and_blue_green" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.apps.databases["prod/main"].multi_az && output.apps.databases["prod/main"].monitoring_seconds == 60 && output.apps.databases["prod/main"].backup_tag["backup"] == "jumpstart"
+    error_message = "Growth prod databases get a standby, Enhanced Monitoring and the backup tag."
+  }
+  assert {
+    condition     = !output.apps.databases["dev/main"].multi_az && length(output.apps.databases["dev/main"].backup_tag) == 0 && output.apps.databases["dev/main"].backup_retention_days == 7
+    error_message = "Unprotected envs keep the startup values whatever the scale."
+  }
+  assert {
+    condition     = keys(output.backup.envs) == ["prod"] && output.backup.envs["prod"].vault == "aws-prod-app-vault" && output.backup.central_vault == null
+    error_message = "Growth backs up protected envs into their own vault, with no copies."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].alarms && output.apps.platforms["prod"].alerts_topic == "aws-prod-app-alerts-sns" && output.apps.platforms["dev"].alerts_topic == "aws-dev-app-alerts-sns"
+    error_message = "Alarms and their topic exist in every env."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].deployment == "blue-green" && output.apps.services["prod/api"].alt_target_group == "aws-prod-api-alt-tg" && output.apps.platforms["prod"].deploy_infra_role == "aws-prod-app-ecsinfra-role" && output.apps.services["dev/api"].deployment == "rolling"
+    error_message = "Growth deploys protected services blue-green; dev rolls."
+  }
+  assert {
+    condition     = output.apps.platforms["prod"].container_insights == "enabled" && output.apps.platforms["dev"].container_insights == "disabled"
+    error_message = "Container Insights runs in protected envs only."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].log_retention == 90 && output.apps.services["dev/api"].log_retention == 30
+    error_message = "Protected app logs follow features.logs.app_retention_days."
+  }
+  assert {
+    condition     = contains(output.aws.top_ous, "Suspended") && contains(output.aws.top_ous, "Sandbox") && output.aws.suspended_scp == "aws-org-suspended-scp"
+    error_message = "Growth adds the Suspended and Sandbox OUs."
+  }
+  assert {
+    condition     = output.apps.platforms["prod"].access_logs.prefix == "alb/prod"
+    error_message = "Growth sends load balancer logs to the archive."
+  }
+}
+
+run "enterprise_turns_everything_on" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/enterprise.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["security-backup"].ou == "BusinessContinuity" && contains(keys(output.aws.accounts), "shared-network")
+    error_message = "Enterprise adds the backup account and, through the hub, the network account."
+  }
+  assert {
+    condition     = join(",", output.ci.stacksets["security"].ous) == "BusinessContinuity,Security" && join(",", output.ci.stacksets["shared"].ous) == "Infrastructure"
+    error_message = "The backup and network accounts get CI roles through their scopes' StackSets."
+  }
+  assert {
+    condition     = output.backup.central_vault.name == "aws-security-backup-vault" && output.backup.central_vault.max_days == 365
+    error_message = "Enterprise copies backups into the air-gapped vault, kept as long as the longest rule."
+  }
+  assert {
+    condition     = output.backup.envs["prod"].copy_region == "us-east-2" && output.backup.envs["prod"].region_vault == "aws-prod-app-dr-vault" && output.backup.envs["prod"].restore_test_plan == "aws_prod_app_restoretest"
+    error_message = "Enterprise copies to a second region and tests restores."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].scale.min == 3 && output.apps.services["prod/api"].scale.max == 3
+    error_message = "The enterprise floor of 3 tasks raises a default max to match."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].alt_target_group == "aws-prod-api-alt-tg" && output.apps.platforms["prod"].deploy_infra_role == "aws-prod-app-ecsinfra-role" && output.apps.services["dev/api"].alt_target_group == null
+    error_message = "Blue-green in prod needs a second target group and the ECS infrastructure role; dev rolls."
+  }
+  assert {
+    condition     = output.apps.platforms["prod"].waf_acl == "aws-prod-app-waf" && output.apps.platforms["dev"].waf_acl == null
+    error_message = "WAF guards protected envs."
+  }
+  assert {
+    condition     = output.apps.databases["prod/main"].insights == "advanced" && output.apps.databases["prod/main"].readers == 1 && output.apps.databases["prod/main"].backup_retention_days == 35
+    error_message = "Enterprise databases get Advanced insights, a reader and 35 days of recovery."
+  }
+  assert {
+    condition     = output.logs.lock_mode == "COMPLIANCE" && output.logs.retention_days == 2557 && output.logs.trail_data_events
+    error_message = "Enterprise keeps 7 years of logs under a compliance lock."
+  }
+  assert {
+    condition     = output.aws.data_perimeter_rcp == "aws-org-data-perimeter-rcp" && output.aws.cross_account_backup && contains(output.aws.top_ous, "PolicyStaging")
+    error_message = "Enterprise adds the data perimeter, cross-account backup and the PolicyStaging OU."
+  }
+}
+
+run "enterprise_switches_can_be_turned_off" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/enterprise-overrides.yaml"
+  }
+
+  assert {
+    condition     = output.network.mode == "vpc" && !contains(keys(output.aws.accounts), "shared-network")
+    error_message = "The client's network mode wins over the scale's."
+  }
+  assert {
+    condition     = output.apps.platforms["prod"].waf_acl == null && output.apps.services["prod/web"].deployment == "rolling" && output.apps.services["prod/web"].alt_target_group == null
+    error_message = "Single switches override the scale."
+  }
+  assert {
+    condition     = output.apps.services["prod/web"].scale.min == 2 && output.apps.services["prod/web"].scale.max == 4
+    error_message = "The client's floor and the service's own max both apply."
+  }
+  assert {
+    condition     = output.logs.lock_mode == "GOVERNANCE" && output.logs.retention_days == 400 && output.logs.trail_data_events
+    error_message = "Log switches merge one by one."
+  }
+}
+
+run "rejects_bad_feature_values" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-features.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_unknown_features" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/unknown-feature.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_unknown_scale" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-scale.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "sites_on_pages" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/sites.yaml"
+  }
+
+  assert {
+    condition     = output.apps.sites["web"].project == "test-web" && output.apps.sites["web"].owner == "test"
+    error_message = "A site's Pages project is <prefix>-<name>, in the GitHub org."
+  }
+  assert {
+    condition     = output.apps.sites["web"].host == "www.test.example" && !output.apps.sites["web"].previews
+    error_message = "A site's own fields win over the golden path."
+  }
+  assert {
+    condition     = output.apps.sites["docs"].repo == "infra" && output.apps.sites["docs"].branch == "main" && output.apps.sites["docs"].build_command == "npm run build"
+    error_message = "A site without a repo builds from ci.repo with the golden-path defaults."
+  }
+  assert {
+    condition     = output.apps.sites["docs"].host == null && output.apps.sites["docs"].output_dir == "build" && output.apps.sites["docs"].root_dir == "docs"
+    error_message = "A site without a host stays on pages.dev."
+  }
+}
+
+run "rejects_site_outside_managed_repos" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-site.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "cloudflare_saml_sign_in" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/saml.yaml"
+  }
+
+  assert {
+    condition     = output.cloudflare.sign_in == "saml"
+    error_message = "google_saml signs Access in through SAML."
+  }
+  assert {
+    condition     = output.cloudflare.saml_app.acs_url == "https://testco.cloudflareaccess.com/cdn-cgi/access/callback" && output.cloudflare.saml_app.entity_id == output.cloudflare.saml_app.acs_url
+    error_message = "The SAML app's ACS URL and entity ID are the team's Access callback."
+  }
+  assert {
+    condition     = contains(output.cloudflare.saml_app.groups, "cf-shared-admin") && contains(output.cloudflare.saml_app.groups, "team-admin")
+    error_message = "The SAML app sends the Access groups and the people groups the portal admits."
+  }
+  assert {
+    condition     = contains(output.cloudflare.portal.allow_groups, "team-engineers")
+    error_message = "The portal admits people groups by name for SAML."
+  }
+}
+
+run "oauth_sign_in_unchanged" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.cloudflare.sign_in == "oauth" && output.cloudflare.saml_app == null
+    error_message = "A client with only an OAuth client keeps OAuth sign-in."
+  }
+}
+
+run "rejects_bad_saml" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-saml.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_bad_service_account" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-service-account.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "state_region_stays_when_primary_moves" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/state-region.yaml"
+  }
+
+  assert {
+    condition     = output.aws.state_region == "us-west-1" && output.aws.primary_region == "us-west-2"
+    error_message = "The state bucket keeps its region when the primary moves."
+  }
+}
+
+run "state_region_defaults_to_primary" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.aws.state_region == output.aws.primary_region
+    error_message = "Without client.regions.state, state lives in the primary region."
+  }
+}
+
+run "monitoring_is_off_by_default" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.monitoring == null && output.monitoring_hub == null && output.aws.monitoring == null
+    error_message = "Jumpstart gets no access until a client turns monitoring on."
+  }
+}
+
+run "acme_monitoring" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.monitoring.trusted_principal == "arn:aws:iam::999999999999:role/aws-security-monitoring-reader-role"
+    error_message = "Client roles trust Jumpstart's reader role only, not its whole account."
+  }
+  assert {
+    condition     = output.monitoring.role == "aws-org-jumpstart-monitor-role" && output.monitoring.mgmt_role == "aws-mgmt-jumpstart-monitor-role" && output.monitoring.stackset == "aws-org-jumpstart-monitoring-stackset"
+    error_message = "Monitoring names follow aws-<env>-<name>-<type>."
+  }
+  assert {
+    condition     = join(",", sort(keys(output.monitoring.forward))) == "alarms,guardduty,health" && output.monitoring.read_logs
+    error_message = "By default alarms, GuardDuty findings and Health events are forwarded, and logs are readable."
+  }
+  assert {
+    condition     = output.aws.jumpstart_role_pattern == "aws-*-jumpstart-*-role" && output.aws.monitoring.external_id == "jumpstart-acme-0001"
+    error_message = "The AWS stacks get the monitoring settings and the role pattern the SCP protects."
+  }
+}
+
+run "monitoring_hub_is_valid" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-hub.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.monitoring_hub.org_ids) == "o-acme000001,o-globex00001" && output.monitoring_hub.account == "security-monitoring"
+    error_message = "The hub lists every client org and lives in the account named in config."
+  }
+  assert {
+    condition     = output.monitoring_hub.reader_role == "aws-security-monitoring-reader-role"
+    error_message = "The hub's reader role keeps the name every client trusts."
+  }
+  assert {
+    condition     = join(",", output.monitoring_hub.regions) == "us-east-1,us-west-2" && output.monitoring_hub.primary_region == "us-west-2"
+    error_message = "The hub has a sink per listed region and the bus in the primary."
+  }
+  assert {
+    condition     = output.aws.state_region == "us-west-1" && output.aws.primary_region == "us-west-2"
+    error_message = "The state bucket keeps its region when the primary moves."
+  }
+}
+
+run "rejects_bad_monitoring" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-bad.yaml"
+  }
+  expect_failures = [output.monitoring, output.monitoring_hub]
+}
+
+run "rejects_bad_monitoring_hub" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-hub-bad.yaml"
+  }
+  expect_failures = [output.monitoring, output.monitoring_hub]
+}

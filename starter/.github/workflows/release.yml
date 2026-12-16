@@ -1,0 +1,57 @@
+# Releases to prod. On a PR that changes release.yaml, checks that the
+# release can go (every service deploy and the infra apply passed on main at
+# that commit) and comments the plan of prod's infra stacks at that commit,
+# one comment per stack, so the people in CODEOWNERS approve exactly what
+# prod will get. When the PR merges, the release GitHub App tags the commit
+# (vX.Y.Z) and publishes a GitHub release. The tag deploys prod: infra-apply
+# applies prod's stacks and each deploy-<service>.yml deploys dev's image.
+#
+# Set up once per repo (docs/releases.md in Jumpstart):
+#   - a GitHub App with Contents read and write on this repo only; its numeric
+#     app ID goes in github.release_app_id in infra/jumpstart.yaml, so only it
+#     may create release tags
+#   - vars.RELEASE_APP_CLIENT_ID: its client ID
+#   - RELEASE_APP_PRIVATE_KEY: its key, as a secret of the `release`
+#     environment (which deploys from main only), never a repository secret:
+#     pull requests can read repository secrets
+name: release
+
+on:
+  pull_request:
+    paths: [release.yaml]
+  push:
+    branches: [main]
+    paths: [release.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-tag.yml@latest
+    with:
+      app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+
+  # On the release PR: what the release will change in prod's infrastructure.
+  prod-plan:
+    needs: release
+    if: github.event_name == 'pull_request' && needs.release.outputs.release != ''
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write   # one plan comment per stack
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    with:
+      aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
+      aws_region: ${{ vars.AWS_REGION }}
+      only_envs: prod
+      ref: ${{ needs.release.outputs.plan_ref }}
+    # Read-only credentials, as for infra-plan.yml.
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
+      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
+      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}

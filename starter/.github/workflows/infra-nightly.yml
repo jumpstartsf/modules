@@ -1,0 +1,99 @@
+# Every night: check every active grant's approvals, re-apply the access
+# stacks so expired grants are removed even when nobody merges anything, then
+# plan every stack and fail if the live infrastructure has drifted from the
+# code: main's stacks against main, and prod's against the latest release,
+# which is what prod runs.
+#
+# The account and region come from the AWS_ACCOUNT_ID and AWS_REGION
+# variables of the infra environment and the repository's
+# AWS_MGMT_ACCOUNT_ID and AWS_REGION, which the github stack sets.
+name: infra nightly
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # 06:17 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@latest
+    with:
+      mode: main
+
+  expire-grants:
+    needs: access
+    permissions:
+      contents: read
+      id-token: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    with:
+      environment: infra
+      stacks: ${{ needs.access.outputs.access_stacks }}
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+
+  drift:
+    needs: expire-grants
+    if: always()
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write   # requested by the plan workflow; unused without a PR
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    with:
+      aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
+      aws_region: ${{ vars.AWS_REGION }}
+      skip_envs: prod
+      fail_on_changes: true
+      comment_on_pr: false
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
+      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
+      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+
+  # Prod runs the latest release, not main, so check it against that tag.
+  latest-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)
+          echo "Latest release: ${tag:-none}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  drift-prod:
+    needs: latest-release
+    if: needs.latest-release.outputs.tag != ''
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    with:
+      aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
+      aws_region: ${{ vars.AWS_REGION }}
+      only_envs: prod
+      ref: ${{ needs.latest-release.outputs.tag }}
+      fail_on_changes: true
+      comment_on_pr: false
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
+      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
+      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}

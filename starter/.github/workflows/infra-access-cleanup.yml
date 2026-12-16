@@ -1,0 +1,21 @@
+# Every Monday: a PR that deletes grant lines whose expiry day has passed.
+# They give no access already; this keeps jumpstart.yaml short. Opened with
+# the access agent's GitHub App (the one access-request.yml uses), so the
+# PR's checks run. Replace JUMPSTART_OWNER.
+name: access cleanup
+
+on:
+  schedule:
+    - cron: "23 7 * * 1"   # 07:23 UTC Mondays
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-cleanup.yml@latest
+    with:
+      app_client_id: ${{ vars.ACCESS_AGENT_CLIENT_ID }}
+    secrets:
+      app_private_key: ${{ secrets.ACCESS_AGENT_APP_KEY }}

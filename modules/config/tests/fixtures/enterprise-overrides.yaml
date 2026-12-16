@@ -1,0 +1,13 @@
+# Enterprise, minus the parts this client doesn't want yet.
+scale: enterprise
+client: { name: Mid, prefix: mid, domain: mid.example }
+people:
+  - { email: a@mid.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: mid, plan: team }
+network: { mode: vpc }
+features:
+  service: { waf: false, deployment: rolling, min_tasks: 2 }
+  logs: { lock_mode: GOVERNANCE, retention_days: 400 }
+services:
+  web:
+    scale: { max: 4 }

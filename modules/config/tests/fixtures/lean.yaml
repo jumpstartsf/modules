@@ -1,0 +1,16 @@
+# The cheapest setup: Cloud Identity Free, GitHub Free, no NAT or TGW, and no
+# paid AWS security services. Prod is still protected by SCPs and grants.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free, service_account: terraform@acme-terraform.iam.gserviceaccount.com }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+network: { mode: vpc }
+scale: startup
+features:
+  security: { guardduty: false }
+github: { org: test, plan: free, unenforced_main_ok: true, repos: { app: { visibility: public } } }
+ci: { repo: app }
+services:
+  web: { database: main }
+databases:
+  main: { mode: aurora-serverless }

@@ -1,0 +1,6 @@
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [ops] }
+# Jumpstart's default policy allows prod admin for one day at most.
+grants:
+  - { person: a@test.example, scope: prod, role: admin, expires: "2099-01-01", ticket: T-1 }

@@ -1,0 +1,80 @@
+# Example client config for a made-up client, Acme.
+# Keys not set here come from Jumpstart's modules/config/defaults.yaml.
+
+# free | startup | growth | enterprise: which paid features Acme runs. Any single
+# switch can be changed under features: (see modules/config/defaults.yaml).
+scale: growth
+
+client:
+  name: Acme Corp
+  prefix: acme              # 2-10 chars, lowercase, never changes
+  domain: acme.com
+  regions: { primary: us-west-2, allowed: [us-west-2] }
+
+identity:
+  provider: google-workspace
+  customer_id: C0123abcd
+  terraform_admin: terraform@acme.com
+
+# Everyone Jumpstart manages. Offboard by setting status: suspended;
+# never delete a line (the plan fails if you do).
+people:
+  - { email: ana@acme.com, given_name: Ana, family_name: Ruiz,  github: ana-ruiz, teams: [engineers] }
+  - { email: raj@acme.com, given_name: Raj, family_name: Patel, github: rajp,     teams: [engineers] }
+  - { email: kim@acme.com, given_name: Kim, family_name: Lee,   github: kimlee,   teams: [ops] }
+  - { email: lee@acme.com, given_name: Lee, family_name: Chen,  github: leechen,  teams: [admin] }
+  - { email: pat@acme.com, given_name: Pat, family_name: Ward,  teams: [billing] }
+  - { email: sam@acme.com, given_name: Sam, family_name: Ito,   teams: [sales] }
+  - { email: old@acme.com, given_name: Old, family_name: Hire,  teams: [engineers], status: suspended }
+
+# Time-boxed access, one line each (docs/access-requests.md). A grant counts
+# through its expires day (UTC); the first apply after that takes it away, and
+# the weekly cleanup PR deletes the line. These two have lapsed already.
+grants:
+  - { person: kim@acme.com, system: aws, scope: prod, role: admin, expires: "2026-12-01", ticket: OPS-12 }
+  - { person: ana@acme.com, system: github, scope: app, role: maintain, expires: "2026-11-30", ticket: AR-20261124-0f3a9c21 }
+
+environments:
+  prod: { cidr: 10.10.0.0/16, azs: 3, protected: true }
+  dev:  { cidr: 10.20.0.0/16, azs: 2, protected: false }
+
+network: { hub_cidr: 10.0.0.0/16, inspection: false }
+
+ci:
+  repo: app
+
+# Jumpstart watches Acme's accounts (docs/monitoring.md). The values come
+# from Jumpstart; set enabled: false to revoke.
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-acme-0001
+  sink_arn: arn:aws:oam:us-west-2:999999999999:sink/00000000-0000-0000-0000-000000000000
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus                 # infra/ lives in acme/app
+
+# Golden paths: one ECS service and its Postgres database, in every env.
+services:
+  api:
+    port: 8080
+    database: main
+    env_overrides:
+      prod: { scale: { min: 2, max: 6 } }
+
+databases:
+  main: { mode: rds }
+
+github:
+  org: acme
+  plan: team
+  repos:
+    app: {}
+
+cloudflare:
+  account_id: 0123abcd
+  plan: free
+  zero_trust: true
+  super_admins: [founder@acme.com]          # created the account; never managed
+  google_idp_client_id: 123456789012-abc.apps.googleusercontent.com
+  access_portal: { host: access.acme.com }
+  access_apps:
+    grafana: { host: grafana.acme.com, allow: [admin, apps] }

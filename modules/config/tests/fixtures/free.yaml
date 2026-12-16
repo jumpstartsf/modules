@@ -1,0 +1,13 @@
+# The free scale: no GuardDuty and no org trail, so the foundation costs $0.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+network: { mode: vpc }
+scale: free
+github: { org: test, plan: team, repos: { app: { visibility: private } } }
+ci: { repo: app }
+services:
+  web: { database: main }
+databases:
+  main: { mode: rds }

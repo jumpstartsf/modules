@@ -1,0 +1,7 @@
+# A site whose repo Terraform doesn't manage, on someone else's domain.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test, plan: team, repos: { infra: {} } }
+ci: { repo: infra }
+sites:
+  web: { repo: website, host: www.other.example }

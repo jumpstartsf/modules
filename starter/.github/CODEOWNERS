@@ -1,0 +1,9 @@
+# infra/ changes production, so ops or admin must approve. The workflows
+# decide what CI checks and applies, including the grant approval check, so
+# only admin may approve a change to them. GitHub Team or above enforces this
+# on private repos.
+/infra/    @<github org>/team-ops @<github org>/team-admin
+/.github/  @<github org>/team-admin
+
+# A release deploys to production, so admin approves it.
+/release.yaml  @<github org>/team-admin

@@ -1,0 +1,44 @@
+# Plans every infra stack on each pull request that touches infra/, and scans
+# the Terraform and the repo for secrets. The workflow itself lives in
+# Jumpstart's reusable-workflows repo; this file only passes this client's
+# values. @latest takes Jumpstart's fixes, security ones included, with
+# nothing to change here. Prod's stacks are planned too, against prod as it
+# stands; they apply at the next release.
+#
+# The account and region come from the repository variables
+# AWS_MGMT_ACCOUNT_ID and AWS_REGION, which the github stack sets.
+name: infra plan
+
+on:
+  pull_request:
+    paths:
+      - infra/**
+      - .github/workflows/infra-*.yml
+
+permissions:
+  contents: read
+  id-token: write        # GitHub OIDC sign-in to AWS and Google; no stored keys
+  pull-requests: write   # one plan comment per stack
+
+# A new push to the PR cancels the plan of the previous one.
+concurrency:
+  group: infra-plan-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    with:
+      aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
+      aws_region: ${{ vars.AWS_REGION }}
+      # Google sign-in for the identity stack (Workload Identity Federation):
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+    # Read-only credentials, as repository secrets: pull requests never get
+    # write access. Named one by one, because secrets: inherit doesn't reach
+    # a workflow in another org.
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
+      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
+      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}

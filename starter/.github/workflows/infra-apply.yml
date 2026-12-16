@@ -1,0 +1,111 @@
+# Applies the infra stacks in dependency order. Replace each <...>.
+#
+#   merge to main    every stack except prod's, from the `infra` GitHub
+#                    environment (main only). First, every active grant on
+#                    main must trace back to a PR its approvers approved, or
+#                    nothing is applied. A push that changed only grants and
+#                    people applies just the access stacks (identity,
+#                    aws-sso, github, cloudflare), so approved access lands in
+#                    minutes.
+#   release tag      (vX.Y.Z, made by release.yml after a reviewed PR) prod's
+#                    stacks (envs/prod, services/<service>/prod), from the
+#                    `infra-prod` environment (release tags only), once this
+#                    workflow's run on main at that commit applied cleanly to
+#                    dev. Prod's account trusts only infra-prod, so nothing
+#                    from main can apply there.
+#   run by hand      on main: chosen stacks, or let through a plan that
+#                    destroys or replaces something. On a release tag:
+#                    re-apply that release to prod, the same way.
+#
+# The management account ID and region come from each environment's
+# AWS_ACCOUNT_ID and AWS_REGION variables, which the github stack sets.
+# Add every environment that deploys from release tags to skip_envs, and
+# give it a job like prod's.
+name: infra apply
+# A hand run of chosen stacks says so in its name. The release check looks
+# past "(partial)" runs, because they don't show the whole commit applied.
+run-name: ${{ inputs.stacks != '' && format('infra apply on {0}, only {1} (partial)', github.ref_name, inputs.stacks) || '' }}
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+    tags: ["v*"]         # path filters don't apply to tags
+  workflow_dispatch:
+    inputs:
+      stacks:
+        description: Stacks to apply, space-separated (e.g. foundation/aws-sso). Empty applies all.
+        type: string
+        default: ""
+      allow_destroy:
+        description: Apply plans that destroy or replace resources. Read the plan first.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    if: github.ref_type != 'tag'
+    permissions:
+      contents: read
+      pull-requests: read   # reads each grant's PR reviews
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@latest
+    with:
+      mode: main
+
+  apply:
+    needs: access
+    if: github.ref_type != 'tag'
+    permissions:
+      contents: read
+      id-token: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    with:
+      environment: infra   # set to "" on GitHub Free, which has no environments in private repos
+      skip_envs: prod      # applied by releases only
+      stacks: ${{ inputs.stacks || (needs.access.outputs.access_only == 'true' && needs.access.outputs.access_stacks) || '' }}
+      allow_destroy: ${{ inputs.allow_destroy || false }}
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+    # The write credentials are environment secrets of "infra"
+    # (CLOUDFLARE_API_TOKEN, TF_GITHUB_APP_ID, TF_GITHUB_APP_INSTALLATION_ID,
+    # TF_GITHUB_APP_PRIVATE_KEY, GOOGLE_IDP_CLIENT_SECRET), which only the
+    # apply job, running in that environment, can read. GitHub refuses
+    # secret names starting with GITHUB_, so pass them below as on Free.
+    #
+    # GitHub Free only: there are no environments, so store them as
+    # repository secrets and pass them here (the account and region then
+    # come from the repository's variables). Any workflow on any branch can read repository secrets,
+    # which is one reason the config refuses Free while an environment is
+    # protected.
+    # secrets:
+      # cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # github_app_id: ${{ secrets.TF_GITHUB_APP_ID }}
+      # github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
+      # github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
+      # google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
+
+  # Release tags only: this workflow's run on main at the tagged commit (or
+  # the newest commit before it that touched infra/) must have succeeded,
+  # so prod gets only what already applied cleanly to dev.
+  release:
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@latest
+
+  prod:
+    needs: release
+    permissions:
+      contents: read
+      id-token: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    with:
+      environment: infra-prod   # release tags only; holds the write credentials prod's stacks need
+      only_envs: prod
+      stacks: ${{ inputs.stacks || '' }}
+      allow_destroy: ${{ inputs.allow_destroy || false }}

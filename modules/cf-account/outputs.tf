@@ -1,0 +1,28 @@
+output "zone_id" {
+  value = cloudflare_zone.this.id
+}
+
+output "name_servers" {
+  description = "Set these at the registrar."
+  value       = cloudflare_zone.this.name_servers
+}
+
+output "dnssec_ds" {
+  description = "The DS record for the registrar, once DNSSEC is on."
+  value       = try(cloudflare_zone_dnssec.this[0].ds, null)
+}
+
+output "access_group_ids" {
+  description = "Access group name -> ID."
+  value       = local.group_ids
+}
+
+output "access_portal_aud" {
+  description = "The portal Access application's audience tag: the Worker's ACCESS_AUD."
+  value       = try(cloudflare_zero_trust_access_application.portal[0].aud, null)
+}
+
+output "saml_app" {
+  description = "What the Google SAML app for Access is set up with: ACS URL, entity ID, NameID and the groups to send. Null until cloudflare.team is set."
+  value       = local.cf.saml_app
+}

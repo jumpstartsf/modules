@@ -1,0 +1,93 @@
+# Jumpstart client config. Fill in every <...>.
+# Any key from Jumpstart's modules/config/defaults.yaml can be overridden here.
+# See examples/acme/jumpstart.yaml in the Jumpstart repo for a full example.
+
+# free | startup | growth | enterprise: which paid AWS features run (GuardDuty,
+# the org trail, backups, standby databases, blue-green, WAF, locked log
+# retention...). free keeps the foundation at $0. Change single switches
+# under features:. Jumpstart's docs/scaling.md lists each one and its cost.
+scale: startup
+# features:
+#   backup: { plan: true }
+
+client:
+  name: <Client name>
+  prefix: <prefix>          # 2-10 chars, lowercase, never changes
+  domain: <client domain>
+
+identity:
+  provider: google-workspace   # or cloud-identity-free: $0, no Gmail
+  customer_id: <Workspace customer ID>
+  terraform_admin: terraform@<client domain>
+  service_account: terraform@<GCP project ID>.iam.gserviceaccount.com   # runbook step 2; CI acts as terraform_admin through it
+
+# Teams come from the access matrix: engineers, ops, admin, billing, sales.
+# Offboard by setting status: suspended; never delete a line.
+people:
+  - { email: <email>, given_name: <given>, family_name: <family>, github: <github username>, teams: [admin] }
+
+# Time-boxed access, one line each; the access portal's agent adds them by PR.
+# Who approves what and for how long: access_policy in Jumpstart's
+# defaults.yaml, explained in docs/access-requests.md.
+# - { person: <email>, system: aws, scope: prod, role: admin, expires: "YYYY-MM-DD", ticket: <id> }
+grants: []
+
+ci:
+  repo: <code repo>         # the repo in the GitHub org that holds infra/
+
+github:
+  org: <GitHub org>
+  plan: team                # free | team | enterprise
+  billing_email: <billing email>   # a verified billing contact, primary (on Free: the owner's primary GitHub email)
+  repos:                    # every repo Terraform manages; the code repo must be one
+    <code repo>: {}
+  # plan: free can't protect main on private repos. While prod runs no
+  # workloads you can start on free by adding: unenforced_main_ok: true
+
+cloudflare:
+  account_id: <Cloudflare account ID>
+  plan: free                # free | pro | business
+  super_admins: [<email>]   # keep Super Administrator; Terraform leaves them alone
+  team: <Zero Trust team name>   # <team>.cloudflareaccess.com
+  # Google sign-in for Access: a SAML app made by hand in the Google admin
+  # console (no secret; Workspace or Cloud Identity Free). The cloudflare
+  # stack's saml_app output lists what to enter there; paste back:
+  google_saml:
+    sso_url: <SSO URL from Google>
+    entity_id: <Entity ID from Google>
+    certificate: |
+      <certificate from Google>
+  # Or an OAuth client instead (secret in TF_VAR_google_idp_client_secret):
+  # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
+  access_portal: { host: access.<client domain> }
+
+# Golden paths: an ECS service and its Postgres database in every environment.
+# Every field has a default; see golden_paths in Jumpstart's defaults.yaml.
+# services:
+#   api: { port: 8080, database: main, env_overrides: { prod: { scale: { min: 2, max: 6 } } } }
+# databases:
+#   main: { mode: rds }     # rds | aurora-serverless
+
+# Static sites on Cloudflare Pages, built from a repo in github.repos on every
+# push (see the runbook for Cloudflare's GitHub app). The project is
+# <prefix>-<name>.pages.dev; host adds a custom domain. Defaults: pages_site in
+# Jumpstart's defaults.yaml.
+# sites:
+#   web: { repo: <repo>, host: www.<client domain> }
+
+# Lean setup (about $0 a month with the free choices above). Uncomment to use;
+# "Running it cheap" in Jumpstart's docs/plan.md lists what each gives up.
+# features:
+#   security: { guardduty: false }
+# network: { mode: hub }    # only if you need the shared Transit Gateway (about $180 a month)
+
+# Monitoring by Jumpstart: a read-only role, a CloudWatch cross-account link
+# and alert forwarding in every account (Jumpstart's docs/monitoring.md).
+# Jumpstart sends these values; set enabled: false to revoke.
+# monitoring:
+#   enabled: true
+#   jumpstart_account_id: "<from Jumpstart>"
+#   external_id: <from Jumpstart>
+#   sink_arn: <from Jumpstart>
+#   event_bus_arn: <from Jumpstart>
+#   read_logs: true         # false: metrics, alarms and metadata only

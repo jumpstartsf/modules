@@ -1,0 +1,4 @@
+scale: huge
+client: { name: Huge, prefix: huge, domain: huge.example }
+people: []
+github: { org: huge, plan: team }

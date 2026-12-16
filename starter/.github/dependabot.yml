@@ -1,0 +1,8 @@
+# Proposes updates to the other actions this repo uses. Jumpstart's own
+# workflows are called @latest and update themselves.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

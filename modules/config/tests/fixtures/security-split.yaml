@@ -1,0 +1,5 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+aws:
+  accounts:
+    security-logs: { scope: security, ou: Security }

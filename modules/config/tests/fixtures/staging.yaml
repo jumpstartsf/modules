@@ -1,0 +1,16 @@
+client: { name: Test, prefix: test, domain: test.example, regions: { primary: eu-west-1, allowed: [eu-west-1] } }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+environments:
+  production: { cidr: 10.10.0.0/16, azs: 3, protected: true }
+  staging:    { cidr: 10.30.0.0/16, azs: 2, protected: true }
+  dev:        { cidr: 10.20.0.0/16, azs: 2, protected: false }
+# Renamed environments: every team that touches AWS must be restated,
+# because the defaults refer to "prod".
+access:
+  engineers:
+    aws: { dev: developer, staging: readonly, production: readonly }
+  ops:
+    aws: { dev: admin, staging: readonly, production: readonly, security: audit }
+  admin:
+    aws: { dev: admin, staging: readonly, production: readonly, shared: admin, security: admin }

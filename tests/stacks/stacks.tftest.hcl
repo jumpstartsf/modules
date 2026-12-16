@@ -1,0 +1,291 @@
+# Applies the AWS modules against a mocked provider: no AWS account needed.
+# Checks wiring, counts and SCP sizes, not AWS-side behaviour.
+
+mock_provider "aws" {
+  override_data {
+    target = module.bootstrap.data.aws_caller_identity.current
+    values = { account_id = "000000000000" }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::111111111111:role/mock-role" }
+  }
+  mock_resource "aws_lb" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-west-2:111111111111:loadbalancer/app/mock/0123456789abcdef" }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-west-2:111111111111:listener/app/mock/0123456789abcdef/0123456789abcdef" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-west-2:111111111111:targetgroup/mock/0123456789abcdef" }
+  }
+  mock_resource "aws_ecs_cluster" {
+    defaults = { arn = "arn:aws:ecs:us-west-2:111111111111:cluster/mock" }
+  }
+  mock_resource "aws_ecr_repository" {
+    defaults = {
+      arn            = "arn:aws:ecr:us-west-2:111111111111:repository/mock"
+      repository_url = "111111111111.dkr.ecr.us-west-2.amazonaws.com/mock"
+    }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-west-2:111111111111:key/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_resource "aws_sns_topic" {
+    defaults = { arn = "arn:aws:sns:us-west-2:111111111111:mock-alerts-sns" }
+  }
+  mock_resource "aws_backup_vault" {
+    defaults = { arn = "arn:aws:backup:us-west-2:111111111111:backup-vault:mock-vault" }
+  }
+  mock_resource "aws_backup_logically_air_gapped_vault" {
+    defaults = { arn = "arn:aws:backup:us-west-2:222222222222:backup-vault:mock-airgapped-vault" }
+  }
+  mock_resource "aws_wafv2_web_acl" {
+    defaults = { arn = "arn:aws:wafv2:us-west-2:111111111111:regional/webacl/mock-waf/00000000-0000-0000-0000-000000000000" }
+  }
+  mock_resource "aws_lb_listener_rule" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:us-west-2:111111111111:listener-rule/app/mock/0123456789abcdef/0123456789abcdef/0123456789abcdef" }
+  }
+  mock_resource "aws_s3_bucket" {
+    defaults = { arn = "arn:aws:s3:::mock-logs-bucket" }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = {
+      arn     = "arn:aws:rds:us-west-2:111111111111:db:mock"
+      address = "main.abc123.us-west-2.rds.amazonaws.com"
+      master_user_secret = [{
+        secret_arn    = "arn:aws:secretsmanager:us-west-2:111111111111:secret:rds-main-AbCdEf"
+        kms_key_id    = "alias/aws/secretsmanager"
+        secret_status = "active"
+      }]
+    }
+  }
+  mock_resource "aws_rds_cluster" {
+    defaults = {
+      arn             = "arn:aws:rds:us-west-2:111111111111:cluster:mock"
+      endpoint        = "main.cluster-abc123.us-west-2.rds.amazonaws.com"
+      reader_endpoint = "main.cluster-ro-abc123.us-west-2.rds.amazonaws.com"
+      master_user_secret = [{
+        secret_arn    = "arn:aws:secretsmanager:us-west-2:111111111111:secret:rds-main-AbCdEf"
+        kms_key_id    = "alias/aws/secretsmanager"
+        secret_status = "active"
+      }]
+    }
+  }
+  mock_resource "aws_iam_openid_connect_provider" {
+    defaults = { arn = "arn:aws:iam::000000000000:oidc-provider/token.actions.githubusercontent.com" }
+  }
+  override_data {
+    target = module.sso.data.aws_ssoadmin_instances.this
+    values = {
+      arns               = ["arn:aws:sso:::instance/ssoins-0000000000000000"]
+      identity_store_ids = ["d-0000000000"]
+    }
+  }
+  mock_resource "aws_ssoadmin_permission_set" {
+    defaults = {
+      arn = "arn:aws:sso:::permissionSet/ssoins-0000000000000000/ps-0000000000000000"
+    }
+  }
+  mock_resource "aws_organizations_organizational_unit" {
+    defaults = { id = "ou-abcd-12345678" }
+  }
+  mock_resource "aws_organizations_account" {
+    defaults = { id = "111111111111" }
+  }
+  mock_resource "aws_organizations_policy" {
+    defaults = { id = "p-12345678" }
+  }
+  mock_resource "aws_identitystore_group" {
+    defaults = { group_id = "9067c2a1-0000-4000-8000-000000000001" }
+  }
+  mock_resource "aws_identitystore_user" {
+    defaults = { user_id = "9067c2a1-0000-4000-8000-000000000002" }
+  }
+  mock_resource "aws_organizations_organization" {
+    defaults = {
+      roots             = [{ id = "r-root", arn = "arn:aws:organizations::000000000000:root/o-test/r-root", name = "Root", policy_types = [] }]
+      master_account_id = "000000000000"
+    }
+  }
+}
+
+# The management account and the backup copy region, mocked the same way.
+mock_provider "aws" {
+  alias = "mgmt"
+  override_data {
+    target = module.log_archive.data.aws_caller_identity.mgmt
+    values = { account_id = "000000000000" }
+  }
+}
+
+mock_provider "aws" {
+  alias = "dr"
+  mock_resource "aws_backup_vault" {
+    defaults = { arn = "arn:aws:backup:us-east-2:111111111111:backup-vault:aws-prod-app-dr-vault" }
+  }
+  mock_resource "aws_kms_key" {
+    defaults = { arn = "arn:aws:kms:us-east-2:111111111111:key/00000000-0000-0000-0000-000000000000" }
+  }
+}
+
+run "acme_applies" {
+  command = apply
+
+  assert {
+    condition     = output.trail != null
+    error_message = "Every scale but free has the org trail."
+  }
+
+  assert {
+    condition     = output.services["prod/api"] == "aws-prod-api-svc" && output.services["dev/api"] == "aws-dev-api-svc"
+    error_message = "Acme's api runs as an ECS service in dev and prod."
+  }
+  assert {
+    condition     = output.release_pull == { "dev/api" = 1 }
+    error_message = "Only dev's registry, where release images come from, lets prod's deploy role pull."
+  }
+  assert {
+    condition     = output.databases["prod/main"] == "aws-prod-main-rds"
+    error_message = "Acme's main database exists per env."
+  }
+  assert {
+    condition     = output.state_bucket == "aws-mgmt-tfstate-000000000000-s3"
+    error_message = "The state bucket is named aws-mgmt-tfstate-<account id>-s3."
+  }
+  assert {
+    condition     = join(",", output.trusted_subjects.apply) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod"
+    error_message = "The management account's apply role (it holds all state) trusts only the apply environments of the code repo."
+  }
+  assert {
+    condition     = join(",", output.ci_apply_subjects["prod"]) == "repo:acme/app:environment:infra-prod" && join(",", output.ci_apply_subjects["dev"]) == "repo:acme/app:environment:infra"
+    error_message = "prod's apply role trusts only infra-prod (release tags); dev's only infra (main)."
+  }
+  assert {
+    condition     = contains(output.trusted_subjects.plan, "repo:acme/app:pull_request")
+    error_message = "The plan role trusts pull requests."
+  }
+  assert {
+    condition     = alltrue([for k, v in output.scp_bytes : v < 5120])
+    error_message = "Every SCP must stay under the 5,120-byte AWS limit."
+  }
+  assert {
+    condition     = output.monitoring.member_role == "aws-org-jumpstart-monitor-role" && output.monitoring.links_to_sink && join(",", output.monitoring.forwards) == "alarms,guardduty,health"
+    error_message = "Acme's monitoring StackSet carries the read role, the OAM link and the alert rule."
+  }
+  assert {
+    condition     = output.monitoring.template_bytes < 51200
+    error_message = "A StackSet template body passed inline must stay under 51,200 bytes."
+  }
+  assert {
+    condition     = output.account_ids["mgmt"] == "000000000000"
+    error_message = "The management account maps to the organization's master account."
+  }
+  assert {
+    condition     = output.ci_stacksets == { dev = "aws-dev-terraform-ci-stackset", prod = "aws-prod-terraform-ci-stackset", security = "aws-security-terraform-ci-stackset" }
+    error_message = "Each member scope gets one CI StackSet."
+  }
+  assert {
+    condition     = output.ci_role_arns["mgmt"].apply == "arn:aws:iam::000000000000:role/aws-mgmt-terraform-apply-role" && endswith(output.ci_role_arns["prod-workloads"].plan, ":role/aws-prod-terraform-plan-role")
+    error_message = "CI role ARNs follow aws-<scope>-terraform-<plan|apply>-role."
+  }
+  assert {
+    condition     = length(output.account_ids) == 4
+    error_message = "Acme has mgmt, security-audit and two workload accounts; no network account without the hub."
+  }
+  assert {
+    condition     = contains(keys(output.permission_set_arns), "aws-prod-admin-ps") && contains(keys(output.permission_set_arns), "aws-dev-developer-ps")
+    error_message = "Break-glass and developer permission sets exist."
+  }
+  assert {
+    condition     = contains(keys(output.group_ids), "aws-prod-readonly")
+    error_message = "Access groups are created in Identity Center."
+  }
+}
+
+# Jumpstart's own org: the hub every client's monitoring links to.
+run "monitoring_hub_applies" {
+  command   = apply
+  state_key = "monitoring-hub"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/monitoring-hub.yaml"
+  }
+
+  assert {
+    condition     = output.monitoring_hub["acme"].external_id == "jumpstart-acme-0001" && length(output.monitoring_hub) == 2
+    error_message = "The hub knows each client's external ID."
+  }
+  assert {
+    condition     = join(",", sort(keys(output.monitoring_sinks))) == "us-east-1,us-west-2"
+    error_message = "The hub has one OAM sink per listed region."
+  }
+  assert {
+    condition     = output.monitoring == null
+    error_message = "The hub's own org isn't monitored unless it turns monitoring on."
+  }
+}
+
+# Its own state: in a shared one the switch from RDS to Aurora would plan to
+# destroy the RDS databases, which prevent_destroy (rightly) refuses.
+run "lean_applies" {
+  command   = apply
+  state_key = "lean"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/lean.yaml"
+  }
+
+  assert {
+    condition     = output.databases["dev/main"] == "aws-dev-main-rds" && output.services["prod/web"] == "aws-prod-web-svc"
+    error_message = "The lean setup builds an Aurora Serverless database and the web service in each env."
+  }
+  assert {
+    condition     = join(",", output.trusted_subjects.apply) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && join(",", output.ci_apply_subjects["prod"]) == "repo:test/app:ref:refs/tags/v*"
+    error_message = "On GitHub Free the apply roles trust main, and prod's only release tags."
+  }
+}
+
+# The free scale: no org trail, the archive bucket still there for later.
+run "free_applies" {
+  command   = apply
+  state_key = "free"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.trail == null && length(output.log_buckets) == 2
+    error_message = "Free creates the log buckets but no org trail."
+  }
+  assert {
+    condition     = output.services["prod/web"] == "aws-prod-web-svc"
+    error_message = "Free still runs the app stack like startup."
+  }
+}
+
+run "enterprise_applies" {
+  command   = apply
+  state_key = "enterprise"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/enterprise.yaml"
+  }
+
+  assert {
+    condition     = output.backup_vaults["prod"] == "aws-prod-app-vault" && output.backup_vaults["central"] == "aws-security-backup-vault" && output.backup_vaults["prod-dr"] == "aws-prod-app-dr-vault"
+    error_message = "Enterprise backs prod up into its vault, the air-gapped vault and the second region."
+  }
+  assert {
+    condition     = alltrue([for k, v in output.scp_bytes : v < 5120]) && contains(keys(output.scp_bytes), "data-perimeter-rcp") && contains(keys(output.scp_bytes), "suspended")
+    error_message = "The Suspended SCP and the data perimeter RCP exist and fit the 5,120-byte limit."
+  }
+  assert {
+    condition     = contains(keys(output.ci_stacksets), "shared") && contains(keys(output.ci_stacksets), "security")
+    error_message = "Hub mode's shared-network account gets CI roles too."
+  }
+  assert {
+    condition     = length(output.account_ids) == 6
+    error_message = "Enterprise has mgmt, security-audit, security-backup, shared-network and two workload accounts."
+  }
+  assert {
+    condition     = output.services["prod/api"] == "aws-prod-api-svc"
+    error_message = "The blue-green service applies."
+  }
+}

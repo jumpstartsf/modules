@@ -1,0 +1,1117 @@
+# Reads the client config, merges Jumpstart's defaults, and derives every
+# name, group, permission set and assignment the stacks need. No resources and
+# no providers, so it can be tested with `terraform test` alone.
+
+locals {
+  d = yamldecode(file(coalesce(var.defaults_file, "${path.module}/defaults.yaml")))
+  c = yamldecode(file(var.config_file))
+
+  # ---- merge ---------------------------------------------------------------
+
+  client = merge(local.d.client, local.c.client, {
+    regions = merge(local.d.client.regions, try(local.c.client.regions, {}))
+  })
+  prefix = local.client.prefix
+
+  identity = merge(try(local.d.identity, {}), try(local.c.identity, {}), {
+    # A client adds roles or removes one by setting it to null.
+    admin_roles = { for k, v in merge(local.d.identity.admin_roles, try(local.c.identity.admin_roles, {})) : k => v if v != null }
+  })
+  access       = merge(local.d.access, try(local.c.access, {}))
+  environments = try(local.c.environments, local.d.environments)
+  network      = merge(local.d.network, try(local.preset.network, {}), try(local.c.network, {}))
+  tags         = merge(local.d.tags, try(local.c.tags, {}), { org = local.prefix })
+
+  # ---- scale and features ----------------------------------------------------
+  # defaults <- the scale's preset <- the client's own switches. Unknown keys
+  # are dropped here and reported by the unknown_features check.
+
+  scale  = try(local.c.scale, local.d.scale)
+  preset = try(local.d.scales[local.scale], {})
+  features = { for group, defaults in local.d.features : group => {
+    for k, v in merge(defaults, try(local.preset[group], {}), try(local.c.features[group], {})) : k => v
+    if contains(keys(defaults), k)
+  } }
+
+  # Workload switches per environment: the client's in protected envs, the
+  # startup values everywhere else.
+  env_features = { for e in keys(local.environments) : e => {
+    database = try(local.environments[e].protected, false) ? local.features.database : local.d.features.database
+    service  = try(local.environments[e].protected, false) ? local.features.service : local.d.features.service
+    backup   = try(local.environments[e].protected, false) ? local.features.backup : local.d.features.backup
+  } }
+
+  aws_settings = {
+    account_email = try(local.c.aws.account_email, local.d.aws.account_email)
+    # A client removes a default account by setting it to null.
+    accounts = { for k, a in merge(local.d.aws.accounts, try(local.c.aws.accounts, {})) : k => a if a != null }
+    roles    = merge(local.d.aws.roles, try(local.c.aws.roles, {}))
+  }
+
+  github = merge(local.d.github, try(local.c.github, {}), {
+    org_settings           = merge(local.d.github.org_settings, try(local.c.github.org_settings, {}))
+    merge                  = merge(local.d.github.merge, try(local.c.github.merge, {}))
+    default_branch_ruleset = merge(local.d.github.default_branch_ruleset, try(local.c.github.default_branch_ruleset, {}))
+    tag_ruleset            = merge(local.d.github.tag_ruleset, try(local.c.github.tag_ruleset, {}))
+    repos                  = merge(local.d.github.repos, try(local.c.github.repos, {}))
+  })
+
+  ci_settings = merge(local.d.ci, try(local.c.ci, {}))
+  ci_repo     = try("${local.github.org}/${local.ci_settings.repo}", null)
+  ci = {
+    repo        = local.ci_repo
+    environment = local.ci_settings.environment
+    plan_role   = "aws-mgmt-terraform-plan-role"
+    apply_role  = "aws-mgmt-terraform-apply-role"
+    # Each environment that deploys from release tags applies its stacks from
+    # its own GitHub environment, which takes release tags only.
+    release_environments = { for e in local.release_envs : e => "${local.ci_settings.environment}-${e}" }
+    # GitHub OIDC subjects each role trusts. Plan runs on PRs and on main.
+    # Apply runs only in the GitHub environment that deploys from main, or
+    # for a release environment's account, only in that environment's own
+    # (release tags). The management account holds every stack's state, so
+    # it trusts both. GitHub Free has no environments on private repos, so
+    # there the roles trust main and release tags directly.
+    plan_subjects = local.ci_repo == null ? [] : [
+      "repo:${local.ci_repo}:pull_request",
+      "repo:${local.ci_repo}:ref:refs/heads/main",
+    ]
+    apply_subjects = local.ci_repo == null ? [] : concat(local.ci_main_subjects, flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
+    # Every account gets the same pair, named by its scope, so CI signs in to
+    # each account directly with GitHub OIDC. The management account's pair
+    # comes from bootstrap; member accounts get theirs from one StackSet per
+    # scope, deployed to the OUs that hold that scope's accounts.
+    accounts = { for k, a in local.accounts : k => {
+      scope      = a.scope
+      plan_role  = "aws-${a.scope}-terraform-plan-role"
+      apply_role = "aws-${a.scope}-terraform-apply-role"
+    } }
+    stacksets = local.ci_repo == null ? {} : {
+      for s in distinct([for a in local.accounts : a.scope if a.ou != "Root"]) : s => {
+        name       = "aws-${s}-terraform-ci-stackset"
+        plan_role  = "aws-${s}-terraform-plan-role"
+        apply_role = "aws-${s}-terraform-apply-role"
+        ous        = sort(distinct([for a in local.accounts : a.ou if a.scope == s && a.ou != "Root"]))
+        # A release environment's account: only its release applies.
+        apply_subjects = contains(local.release_envs, s) ? local.ci_release_subjects[s] : local.ci_main_subjects
+      }
+    }
+  }
+  ci_main_subjects = local.ci_repo == null ? [] : (
+    local.github.plan == "free"
+    ? ["repo:${local.ci_repo}:ref:refs/heads/main"]
+    : ["repo:${local.ci_repo}:environment:${local.ci_settings.environment}"]
+  )
+  ci_release_subjects = { for e in local.release_envs : e => local.ci_repo == null ? [] : (
+    local.github.plan == "free"
+    ? [for p in local.github.tag_ruleset.patterns : "repo:${local.ci_repo}:ref:refs/tags/${p}"]
+    : ["repo:${local.ci_repo}:environment:${local.ci_settings.environment}-${e}"]
+  ) }
+
+  cloudflare = merge(local.d.cloudflare, try(local.c.cloudflare, {}), {
+    zone_security = merge(local.d.cloudflare.zone_security, try(local.c.cloudflare.zone_security, {}))
+    roles         = { for k, v in merge(local.d.cloudflare.roles, try(local.c.cloudflare.roles, {})) : k => v if v != null }
+    access_apps   = merge(local.d.cloudflare.access_apps, try(local.c.cloudflare.access_apps, {}))
+    access_portal = merge(local.d.cloudflare.access_portal, try(local.c.cloudflare.access_portal, {}))
+  })
+
+  # ---- people and grants ---------------------------------------------------
+
+  people = [for p in try(local.c.people, []) : {
+    email       = lower(p.email)
+    given_name  = p.given_name
+    family_name = p.family_name
+    github      = try(tostring(p.github), null)
+    teams       = try(tolist(p.teams), [])
+    status      = try(p.status, "active")
+  }]
+  active_people = { for p in local.people : p.email => p if p.status == "active" }
+
+  # One line per grant under grants; docs/access-requests.md. system is aws
+  # unless the line says otherwise. index is the line's position in the list.
+  grants = [for i, g in try(local.c.grants, []) : {
+    index   = i
+    person  = lower(g.person)
+    system  = try(tostring(g.system), "aws")
+    scope   = tostring(g.scope)
+    role    = tostring(g.role)
+    expires = tostring(g.expires)
+    ticket  = try(tostring(g.ticket), "")
+  }]
+  # A grant counts until the end of its expiry day (UTC). The next plan after
+  # that drops it, so run apply on a schedule as well as on merge.
+  active_grants = [
+    for g in local.grants : g
+    if try(timecmp(plantimestamp(), "${g.expires}T23:59:59Z") < 0, false)
+  ]
+  aws_grants        = [for g in local.grants : g if g.system == "aws"]
+  active_aws_grants = [for g in local.active_grants : g if g.system == "aws"]
+
+  # ---- scopes and accounts -------------------------------------------------
+
+  env_names      = keys(local.environments)
+  protected_envs = [for k, e in local.environments : k if try(e.protected, false)]
+  scopes         = concat(local.env_names, ["shared", "security", "mgmt"])
+  scope_display = merge(
+    { for e in local.env_names : e => replace(title(replace(e, "-", " ")), " ", "") },
+    { shared = "Shared", security = "Security", mgmt = "Org" },
+  )
+
+  # ---- releases ----------------------------------------------------------------
+  # main deploys to the environments that deploy from main. A release tag on a
+  # commit of main deploys the rest, with the image source_env ran for that
+  # commit: nothing is built for them.
+  releases_in  = merge(local.d.releases, try(local.c.releases, {}))
+  deploys_from = { for k, e in local.environments : k => try(e.deploys_from, try(e.protected, false) ? "release" : "main") }
+  main_envs    = sort([for k, v in local.deploys_from : k if v == "main"])
+  release_envs = sort([for k, v in local.deploys_from : k if v == "release"])
+  release_source = (local.releases_in.source_env != null ? local.releases_in.source_env
+  : length(local.main_envs) == 1 ? local.main_envs[0] : null)
+
+  # An account with network_mode exists only in that mode (shared-network: hub),
+  # and one with feature only when that org feature is on (security-backup).
+  # Accounts are slow to remove, so they are never created just in case.
+  accounts_base = merge(
+    { for k, a in local.aws_settings.accounts : k => {
+      key    = k
+      name   = "${local.prefix}-${k}"
+      scope  = a.scope
+      ou     = a.ou
+      create = try(a.create, true)
+      } if try(a.network_mode, local.network.mode) == local.network.mode
+    && (try(a.feature, null) == null || try(local.features.org[a.feature], false) == true) },
+    { for e in local.env_names : "${e}-workloads" => {
+      key    = "${e}-workloads"
+      name   = "${local.prefix}-${e}-workloads"
+      scope  = e
+      ou     = "Workloads/${local.scope_display[e]}"
+      create = true
+    } },
+  )
+  accounts = { for k, a in local.accounts_base : k => merge(a, {
+    email = replace(replace(local.aws_settings.account_email, "{account}", a.name), "{domain}", local.client.domain)
+  }) }
+
+  # Empty OUs from features.org.extra_ous: Suspended (deny-all SCP, for
+  # accounts on their way out), Sandbox, PolicyStaging (try SCPs here first).
+  ou_paths = distinct(concat(
+    [for a in local.accounts : a.ou if a.ou != "Root"],
+    [for ou in local.features.org.extra_ous : tostring(ou)],
+    try(local.c.aws.sandbox_ou, false) ? ["Sandbox"] : [],
+  ))
+  top_ous = sort(distinct([for p in local.ou_paths : split("/", p)[0]]))
+  child_ous = {
+    for p in local.ou_paths : p => { parent = split("/", p)[0], name = split("/", p)[1] }
+    if length(split("/", p)) == 2
+  }
+
+  scope_accounts = { for s in local.scopes : s => sort([for k, a in local.accounts : k if a.scope == s]) }
+
+  # ---- access pairs -> groups, permission sets, assignments ----------------
+
+  team_pairs = flatten([
+    for team, a in local.access : [
+      for scope, role in try(a.aws, {}) : { team = team, scope = scope, role = role }
+    ]
+  ])
+  all_pairs = distinct(concat(
+    [for p in local.team_pairs : { scope = p.scope, role = p.role }],
+    [for g in local.aws_grants : { scope = g.scope, role = g.role }],
+    # Break-glass admin exists in every protected env, empty until a grant.
+    [for e in local.protected_envs : { scope = e, role = "admin" }],
+  ))
+  pairs = [
+    for p in local.all_pairs : p
+    if contains(local.scopes, p.scope) && contains(keys(local.aws_settings.roles), p.role)
+  ]
+
+  # Cloud resources are named <saas>-<env>-<name>-<type>, so a permission set is
+  # its access group plus "-ps": aws-prod-readonly -> aws-prod-readonly-ps.
+  # Scopes with no accounts (shared, outside hub mode) get no permission set.
+  permission_sets = { for p in local.pairs : "aws-${p.scope}-${p.role}-ps" => {
+    scope       = p.scope
+    role        = p.role
+    group       = "aws-${p.scope}-${p.role}"
+    protected   = contains(local.protected_envs, p.scope)
+    break_glass = contains(local.protected_envs, p.scope) && p.role == "admin"
+    policies    = local.aws_settings.roles[p.role].policies
+    session = (contains(local.protected_envs, p.scope)
+      ? try(local.aws_settings.roles[p.role].protected_session, local.aws_settings.roles[p.role].session)
+    : local.aws_settings.roles[p.role].session)
+    # The boundary policy is deployed to member accounts only, and break-glass
+    # must not be limited by it.
+    boundary = (try(local.aws_settings.roles[p.role].boundary, false)
+      && p.scope != "mgmt"
+    && !(contains(local.protected_envs, p.scope) && p.role == "admin"))
+    iam_with_boundary = try(local.aws_settings.roles[p.role].iam_with_boundary, false)
+  } if length(local.scope_accounts[p.scope]) > 0 }
+
+  groups = { for ps_name, ps in local.permission_sets : ps.group => {
+    permission_set = ps_name
+    description    = "${local.aws_settings.roles[ps.role].display} in ${ps.scope} (managed by Jumpstart)"
+    members = sort(distinct(concat(
+      flatten([
+        for email, person in local.active_people : [
+          for team in person.teams : email
+          if try(local.access[team].aws[ps.scope], null) == ps.role
+        ]
+      ]),
+      [
+        for g in local.active_aws_grants : g.person
+        if g.scope == ps.scope && g.role == ps.role && contains(keys(local.active_people), g.person)
+      ],
+    )))
+  } }
+
+  assignments = merge([
+    for ps_name, ps in local.permission_sets : {
+      for acct in local.scope_accounts[ps.scope] : "${ps.group}/${acct}" => {
+        group          = ps.group
+        permission_set = ps_name
+        account        = acct
+      }
+    }
+  ]...)
+
+  # ---- golden paths: ECS services and Postgres ------------------------------
+  # One entry per environment a service or database runs in, keyed
+  # "<env>/<name>", with every default filled in and every name derived here.
+
+  gp_svc  = merge(local.d.golden_paths.ecs_service, try(local.c.golden_paths.ecs_service, {}))
+  gp_db   = merge(local.d.golden_paths.postgres, try(local.c.golden_paths.postgres, {}))
+  gp_site = merge(local.d.golden_paths.pages_site, try(local.c.golden_paths.pages_site, {}))
+
+  services_in  = merge(local.d.services, try(local.c.services, {}))
+  databases_in = merge(local.d.databases, try(local.c.databases, {}))
+
+  # DNS: prod-like environments serve <name>.<domain>; others <name>.<env>.<domain>.
+  env_subdomain = { for k, e in local.environments : k => try(e.subdomain, k == "prod" ? "" : k) }
+
+  databases = merge(concat([{}], [
+    for name, d in local.databases_in : {
+      for env in try(d.envs, local.env_names) : "${env}/${name}" => {
+        name           = name
+        env            = env
+        protected      = contains(local.protected_envs, env)
+        features       = local.env_features[env].database
+        mode           = try(d.env_overrides[env].mode, d.mode, local.gp_db.mode)
+        version        = tostring(try(d.env_overrides[env].version, d.version, local.gp_db.version))
+        size           = try(d.env_overrides[env].size, d.size, local.gp_db.size)
+        storage_gb     = try(d.env_overrides[env].storage_gb, d.storage_gb, local.gp_db.storage_gb)
+        max_storage_gb = try(d.env_overrides[env].max_storage_gb, d.max_storage_gb, local.gp_db.max_storage_gb)
+        acu = {
+          # A protected database never pauses: resuming takes seconds.
+          min = (contains(local.protected_envs, env)
+            ? max(0.5, try(d.env_overrides[env].acu.min, d.acu.min, local.gp_db.acu.min))
+          : try(d.env_overrides[env].acu.min, d.acu.min, local.gp_db.acu.min))
+          max = try(d.env_overrides[env].acu.max, d.acu.max, local.gp_db.acu.max)
+        }
+        # Protected envs always get deletion protection, a final snapshot and
+        # their own KMS key: $1 a month, and adding a key later replaces the
+        # database. Cross-account backup copies of RDS need one.
+        deletion_protection   = contains(local.protected_envs, env)
+        final_snapshot        = contains(local.protected_envs, env)
+        customer_key          = contains(local.protected_envs, env)
+        multi_az              = try(d.env_overrides[env].multi_az, local.env_features[env].database.multi_az)
+        backup_retention_days = local.env_features[env].database.backup_days
+        insights              = local.env_features[env].database.insights
+        monitoring_seconds    = local.env_features[env].database.monitoring_seconds
+        readers               = try(d.env_overrides[env].readers, d.readers, local.env_features[env].database.readers)
+        # Tagged resources are picked up by the env's AWS Backup plan.
+        backup_tag      = local.env_features[env].backup.plan ? { backup = "jumpstart" } : {}
+        db_name         = replace(name, "-", "_")
+        identifier      = "aws-${env}-${name}-rds"
+        subnet_group    = "aws-${env}-${name}-dbsubnet"
+        parameter_group = "aws-${env}-${name}-dbparams"
+        security_group  = "aws-${env}-${name}-db-sg"
+        kms_alias       = "alias/aws-${env}-${name}-kms"
+        monitoring_role = "aws-${env}-${name}-rdsmon-role"
+      }
+    }
+  ])...)
+
+  scale_raw = merge(concat([{}], [
+    for name, s in local.services_in : {
+      for env in try(s.envs, local.env_names) : "${env}/${name}" => merge(
+        local.gp_svc.scale,
+        contains(local.protected_envs, env) ? { min = local.features.service.min_tasks } : {},
+        try(s.scale, {}),
+        try(s.env_overrides[env].scale, {}),
+      )
+    }
+  ])...)
+
+  services = merge(concat([{}], [
+    for name, s in local.services_in : {
+      for env in try(s.envs, local.env_names) : "${env}/${name}" => {
+        name         = name
+        env          = env
+        type         = try(s.type, "ecs-service")
+        protected    = contains(local.protected_envs, env)
+        port         = try(s.env_overrides[env].port, s.port, local.gp_svc.port)
+        health_check = try(s.env_overrides[env].health_check, s.health_check, local.gp_svc.health_check)
+        cpu          = try(s.env_overrides[env].cpu, s.cpu, local.gp_svc.cpu)
+        memory       = try(s.env_overrides[env].memory, s.memory, local.gp_svc.memory)
+        architecture = try(s.env_overrides[env].architecture, s.architecture, local.gp_svc.architecture)
+        log_retention = try(s.env_overrides[env].log_retention_days, s.log_retention_days, (
+          contains(local.protected_envs, env) ? local.features.logs.app_retention_days : local.gp_svc.log_retention_days
+        ))
+        # The scale's floor applies in protected envs; a service's own scale
+        # settings win. max rises to meet the floor unless the service set it.
+        scale = merge(local.scale_raw["${env}/${name}"], {
+          max = (can(s.env_overrides[env].scale.max) || can(s.scale.max)
+            ? local.scale_raw["${env}/${name}"].max
+          : max(local.scale_raw["${env}/${name}"].max, local.scale_raw["${env}/${name}"].min))
+        })
+        scale_on_requests = local.env_features[env].service.scale_on_requests
+        requests_per_task = local.env_features[env].service.requests_per_task
+        deployment        = try(s.env_overrides[env].deployment, s.deployment, local.env_features[env].service.deployment)
+        alarms            = local.env_features[env].service.alarms
+        public            = try(s.public, true)
+        database          = try(s.database, null) == null ? null : "${env}/${s.database}"
+        host = (try(local.env_subdomain[env], env) == ""
+          ? "${name}.${local.client.domain}"
+        : "${name}.${try(local.env_subdomain[env], env)}.${local.client.domain}")
+        repo = try("${local.github.org}/${try(s.repo, local.ci_settings.repo)}", null)
+        # The deploy role trusts the service's repo in the GitHub environment
+        # named after this env, which deploys only from main or only from
+        # release tags. GitHub Free has no environments on private repos, so
+        # there it trusts those refs directly.
+        deploy_subjects = try(
+          local.github.plan != "free"
+          ? ["repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:environment:${env}"]
+          : local.deploys_from[env] == "release"
+          ? [for p in local.github.tag_ruleset.patterns : "repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:ref:refs/tags/${p}"]
+          : ["repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:ref:refs/heads/main"],
+        [])
+        deploys_from = local.deploys_from[env]
+        # A release environment copies the image its source environment ran
+        # for the tagged commit, from that environment's registry.
+        release_source = local.deploys_from[env] != "release" || local.release_source == null ? null : {
+          env            = local.release_source
+          account        = "${local.release_source}-workloads"
+          ecr_repository = "aws-${local.release_source}-${name}-ecr"
+        }
+        # The source environment's registry lets those deploy roles pull, and
+        # keeps more images, so an older commit can still be released.
+        release_pullers = [
+          for re in local.release_envs : { env = re, account = "${re}-workloads", deploy_role = "aws-${re}-${name}-deploy-role" }
+          if env == local.release_source && contains(try(s.envs, local.env_names), re)
+        ]
+        ecr_keep_images = env == local.release_source ? local.releases_in.keep_images : 30
+        ecr_repository  = "aws-${env}-${name}-ecr"
+        service_name    = "aws-${env}-${name}-svc"
+        task_family     = "aws-${env}-${name}-task"
+        log_group       = "aws-${env}-${name}-logs"
+        target_group    = "aws-${env}-${name}-tg"
+        alt_target_group = (try(s.env_overrides[env].deployment, s.deployment, local.env_features[env].service.deployment) == "rolling"
+        ? null : "aws-${env}-${name}-alt-tg")
+        alarm_prefix   = "aws-${env}-${name}"
+        security_group = "aws-${env}-${name}-sg"
+        task_role      = "aws-${env}-${name}-task-role"
+        exec_role      = "aws-${env}-${name}-exec-role"
+        deploy_role    = "aws-${env}-${name}-deploy-role"
+      }
+    }
+  ])...)
+
+  # One cluster and one load balancer per environment, shared by its services:
+  # a load balancer per service would cost about $16 a month each.
+  ecs_platforms = { for env in distinct([for k, s in local.services : s.env]) : env => {
+    env          = env
+    protected    = contains(local.protected_envs, env)
+    network_mode = local.network.mode
+    # vpc mode has no NAT, so tasks sit in public subnets with public IPs and
+    # accept traffic only from the load balancer.
+    public_tasks       = local.network.mode != "hub"
+    cluster            = "aws-${env}-app-ecs"
+    load_balancer      = "aws-${env}-app-alb"
+    security_group     = "aws-${env}-app-alb-sg"
+    container_insights = local.env_features[env].service.container_insights
+    # Behind Cloudflare, WAF sees Cloudflare's addresses, so rate limits key
+    # on the CF-Connecting-IP header instead.
+    waf_acl = local.env_features[env].service.waf ? "aws-${env}-app-waf" : null
+    # Alarms notify this topic; subscribe the on-call address to it.
+    alerts_topic = local.env_features[env].service.alarms ? "aws-${env}-app-alerts-sns" : null
+    access_logs  = local.features.logs.alb_access_logs ? { prefix = "alb/${env}" } : null
+    # ECS shifts listener traffic itself in blue-green and canary deploys,
+    # with this role.
+    deploy_infra_role = (anytrue([for k, s in local.services : s.deployment != "rolling" if s.env == env])
+    ? "aws-${env}-app-ecsinfra-role" : null)
+    certificate_domain = (try(local.env_subdomain[env], env) == ""
+      ? "*.${local.client.domain}"
+    : "*.${try(local.env_subdomain[env], env)}.${local.client.domain}")
+  } }
+
+  # ---- Backups and the log archive ------------------------------------------
+  # Each env with a backup plan gets its own vault and plan. Copies go to an
+  # air-gapped vault in the backup account and/or a vault in a second region.
+
+  backup_settings = local.features.backup
+  backups = { for e in local.env_names : e => {
+    env             = e
+    vault           = "aws-${e}-app-vault"
+    vault_key_alias = "alias/aws-${e}-backup-kms"
+    vault_lock      = local.env_features[e].backup.vault_lock
+    plan            = "aws-${e}-app-backupplan"
+    role            = "aws-${e}-app-backup-role"
+    selection       = "aws-${e}-app-backupsel"
+    selection_tag   = { key = "backup", value = "jumpstart" }
+    daily_days      = local.env_features[e].backup.daily_days
+    monthly_days    = local.env_features[e].backup.monthly_days
+    copy_to_central = local.env_features[e].backup.copy_to_backup_account
+    copy_region     = local.env_features[e].backup.copy_region
+    region_vault    = local.env_features[e].backup.copy_region == null ? null : "aws-${e}-app-dr-vault"
+    restore_testing = local.env_features[e].backup.restore_testing
+    # Restore testing names allow only letters, digits and underscores.
+    restore_test_plan = "aws_${replace(e, "-", "_")}_app_restoretest"
+  } if local.env_features[e].backup.plan }
+
+  # The air-gapped vault in the backup account. It is always in compliance
+  # lock: nobody can delete a copy before max_days, so keep max_days honest.
+  central_vault = local.backup_settings.copy_to_backup_account ? {
+    account  = "security-backup"
+    name     = "aws-security-backup-vault"
+    min_days = 7
+    max_days = max(local.backup_settings.daily_days, local.backup_settings.monthly_days)
+  } : null
+
+  # The account that holds the org's logs: security-logs when a client split
+  # it out, otherwise security-audit.
+  log_account = contains(keys(local.accounts), "security-logs") ? "security-logs" : "security-audit"
+  logs = merge(local.features.logs, {
+    account = local.log_account
+    name    = "archive" # aws-security-archive-logs-<account id>-s3
+    trail   = "aws-mgmt-org-trail"
+  })
+
+  # ---- Monitoring (docs/monitoring.md) ---------------------------------------
+  # Client side: a read role in every account that trusts only Jumpstart's
+  # reader role with this client's external ID, an OAM link to Jumpstart's
+  # sink, and a rule that forwards alarms and findings to Jumpstart's bus.
+  # Hub side (Jumpstart's own config): the sink, bus and reader role.
+
+  monitoring_in     = merge(local.d.monitoring, try(local.c.monitoring, {}))
+  monitoring_hub_in = merge(local.d.monitoring_hub, try(local.c.monitoring_hub, {}))
+  monitoring_hub_names = {
+    reader_role  = "aws-security-monitoring-reader-role"
+    sink         = "aws-security-monitoring-sink"
+    bus          = "aws-security-monitoring-bus"
+    alerts_rule  = "aws-security-monitoring-alerts-rule"
+    alerts_topic = "aws-security-monitoring-alerts-sns"
+    # The roles the reader role may assume in every client account.
+    client_roles = ["aws-org-jumpstart-monitor-role", "aws-mgmt-jumpstart-monitor-role"]
+  }
+  # Event patterns per monitoring.forward key.
+  monitoring_events = {
+    alarms    = { source = "aws.cloudwatch", detail_type = "CloudWatch Alarm State Change" }
+    guardduty = { source = "aws.guardduty", detail_type = "GuardDuty Finding" }
+    health    = { source = "aws.health", detail_type = "AWS Health Event" }
+  }
+  monitoring_share_types = ["AWS::CloudWatch::Metric", "AWS::Logs::LogGroup", "AWS::XRay::Trace", "AWS::ApplicationInsights::Application", "AWS::InternetMonitor::Monitor"]
+
+  monitoring = local.monitoring_in.enabled ? {
+    role              = "aws-org-jumpstart-monitor-role"
+    mgmt_role         = "aws-mgmt-jumpstart-monitor-role"
+    events_role       = "aws-org-jumpstart-events-role"
+    rule              = "aws-org-jumpstart-alerts-rule"
+    stackset          = "aws-org-jumpstart-monitoring-stackset"
+    external_id       = tostring(local.monitoring_in.external_id)
+    trusted_principal = "arn:aws:iam::${local.monitoring_in.jumpstart_account_id}:role/${local.monitoring_hub_names.reader_role}"
+    sink_arn          = try(tostring(local.monitoring_in.sink_arn), null)
+    share             = sort(distinct(local.monitoring_in.share))
+    event_bus_arn     = try(tostring(local.monitoring_in.event_bus_arn), null)
+    forward           = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(local.monitoring_in.forward) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
+    read_logs         = local.monitoring_in.read_logs
+  } : null
+
+  monitoring_hub_regions = sort(distinct(length(local.monitoring_hub_in.regions) == 0 ? [local.client.regions.primary] : local.monitoring_hub_in.regions))
+  monitoring_hub = local.monitoring_hub_in.enabled ? merge(local.monitoring_hub_names, {
+    account = local.monitoring_hub_in.account
+    # Sinks per region; the bus, rule, topic and reader role in the primary.
+    regions        = local.monitoring_hub_regions
+    primary_region = local.client.regions.primary
+    readers        = sort(distinct(local.monitoring_hub_in.readers))
+    # Identity Center role names embed the permission set name.
+    reader_permission_sets = sort(distinct(local.monitoring_hub_in.reader_permission_sets))
+    clients                = { for k, c in local.monitoring_hub_in.clients : k => { org_id = c.org_id, external_id = c.external_id } }
+    org_ids                = sort(distinct([for c in local.monitoring_hub_in.clients : c.org_id]))
+    share                  = local.monitoring_share_types
+    events                 = local.monitoring_events
+  }) : null
+
+  # RE2 caps a repeat at 1000; AWS allows external IDs up to 1224.
+  monitoring_external_id_re = "^[A-Za-z0-9+=,.@:/-]{16,1000}$"
+  bad_monitoring = concat(
+    !local.monitoring_in.enabled ? [] : concat(
+      can(regex("^[0-9]{12}$", tostring(local.monitoring_in.jumpstart_account_id))) ? [] : ["monitoring.jumpstart_account_id must be a 12-digit AWS account ID"],
+      can(regex(local.monitoring_external_id_re, tostring(local.monitoring_in.external_id))) ? [] : ["monitoring.external_id must be 16 or more of letters, digits and +=,.@:/- (Jumpstart issues it)"],
+      local.monitoring_in.sink_arn == null ? [] : (
+        can(regex("^arn:aws:oam:${local.client.regions.primary}:${local.monitoring_in.jumpstart_account_id}:sink/[A-Za-z0-9-]+$", tostring(local.monitoring_in.sink_arn)))
+        ? [] : ["monitoring.sink_arn must be an OAM sink in monitoring.jumpstart_account_id and in client.regions.primary (${local.client.regions.primary}): links only reach a sink in their own region"]
+      ),
+      local.monitoring_in.event_bus_arn == null ? [] : (
+        can(regex("^arn:aws:events:[a-z0-9-]+:${local.monitoring_in.jumpstart_account_id}:event-bus/[A-Za-z0-9._-]+$", tostring(local.monitoring_in.event_bus_arn)))
+        ? [] : ["monitoring.event_bus_arn must be an event bus in monitoring.jumpstart_account_id"]
+      ),
+      [for t in local.monitoring_in.share : "monitoring.share: unknown type ${t}; use ${join(", ", local.monitoring_share_types)}" if !contains(local.monitoring_share_types, t)],
+      [for k in local.monitoring_in.forward : "monitoring.forward: unknown ${k}; use ${join(", ", keys(local.monitoring_events))}" if !contains(keys(local.monitoring_events), k)],
+      contains([true, false], local.monitoring_in.read_logs) ? [] : ["monitoring.read_logs must be true or false"],
+    ),
+    !local.monitoring_hub_in.enabled ? [] : concat(
+      contains(keys(local.accounts), coalesce(try(tostring(local.monitoring_hub_in.account), null), "-"))
+      ? [] : ["monitoring_hub.account must be a key under aws.accounts"],
+      length(local.monitoring_hub_in.readers) + length(local.monitoring_hub_in.reader_permission_sets) > 0 ? [] : ["monitoring_hub needs reader_permission_sets or readers, or nobody can use the reader role"],
+      [for r in local.monitoring_hub_in.readers : "monitoring_hub.readers: ${r} must be an IAM role ARN (wildcards allowed after role/), never an account root" if !can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", r))],
+      [for ps in local.monitoring_hub_in.reader_permission_sets : "monitoring_hub.reader_permission_sets: ${ps} is not a permission set this config makes" if !contains(keys(local.permission_sets), ps)],
+      [for r in local.monitoring_hub_regions : "monitoring_hub.regions: ${r} must be in client.regions.allowed, or the region guardrail blocks the sink" if !contains(local.client.regions.allowed, r)],
+      flatten([for k, c in local.monitoring_hub_in.clients : concat(
+        can(regex("^o-[a-z0-9]{10,32}$", try(c.org_id, ""))) ? [] : ["monitoring_hub.clients.${k}: org_id must look like o-abcd123456"],
+        can(regex(local.monitoring_external_id_re, try(c.external_id, ""))) ? [] : ["monitoring_hub.clients.${k}: external_id must be 16 or more of letters, digits and +=,.@:/-"],
+      )]),
+      [
+        for id in distinct([for c in local.monitoring_hub_in.clients : try(c.external_id, "")]) : "monitoring_hub.clients: external_id ${id} is used by more than one client; each client needs its own"
+        if length([for c in local.monitoring_hub_in.clients : c if try(c.external_id, "") == id]) > 1
+      ],
+    ),
+  )
+
+  # ---- Google groups ---------------------------------------------------------
+  # People groups (team-*) say who someone is; access groups say what they get.
+  # Access groups are flattened to people, so no system depends on nesting.
+
+  # Everyone who holds each Cloudflare role, through a team or an active grant.
+  cf_members = { for role in keys(local.cloudflare.roles) : role => sort(distinct(concat(
+    [
+      for e, p in local.active_people : e
+      if anytrue([for t in p.teams : try(local.access[t].cloudflare, null) == role])
+    ],
+    [
+      for g in local.active_grants : g.person
+      if g.system == "cloudflare" && g.role == role && contains(keys(local.active_people), g.person)
+    ],
+  ))) }
+
+  google_groups = merge(
+    { for team in keys(local.access) : "team-${team}" => {
+      kind        = "people"
+      description = "Everyone in ${team} (managed by Jumpstart)"
+      members     = sort([for e, p in local.active_people : e if contains(p.teams, team)])
+    } },
+    { for name, g in local.groups : name => {
+      kind        = "access"
+      description = g.description
+      members     = g.members
+    } },
+    { for role, members in local.cf_members : "cf-shared-${role}" => {
+      kind        = "access"
+      description = "Cloudflare ${role} (managed by Jumpstart)"
+      members     = members
+    } },
+  )
+
+  # Google admin roles: standing ones from access.<team>.google, plus active
+  # google grants. Assigned per person, keyed "<role>/<email>".
+  google_admin_pairs = distinct(concat(
+    flatten([
+      for e, p in local.active_people : [
+        for t in p.teams : [for r in try(local.access[t].google, []) : { role = tostring(r), email = e }]
+      ]
+    ]),
+    [
+      for g in local.active_grants : { role = g.role, email = g.person }
+      if g.system == "google" && contains(keys(local.active_people), g.person)
+    ],
+  ))
+
+  google = {
+    domain       = local.client.domain
+    schema_name  = "jumpstart"
+    github_field = local.identity.github_username_attribute
+    users = { for p in local.people : p.email => {
+      given_name  = p.given_name
+      family_name = p.family_name
+      github      = p.github
+      suspended   = p.status != "active"
+    } }
+    groups = { for name, g in local.google_groups : name => merge(g, {
+      email = "${name}@${local.client.domain}"
+    }) }
+    admin_roles = local.identity.admin_roles
+    admin_assignments = { for x in local.google_admin_pairs : "${x.role}/${x.email}" => {
+      role      = x.role
+      role_name = local.identity.admin_roles[x.role]
+      email     = x.email
+    } if contains(keys(local.identity.admin_roles), x.role) }
+  }
+
+  # ---- GitHub ------------------------------------------------------------------
+  # Teams are team-<team> (the Workspace people group's name) for every team
+  # with a github permission. Membership follows people[].github; anyone
+  # without a GitHub username is left out. Jumpstart permission names map to
+  # GitHub's API names.
+
+  github_roles      = ["read", "triage", "write", "maintain", "admin"]
+  github_permission = { read = "pull", triage = "triage", write = "push", maintain = "maintain", admin = "admin" }
+
+  github_teams = { for t, a in local.access : "team-${t}" => {
+    team        = t
+    permission  = tostring(a.github)
+    description = "Everyone in ${t} (managed by Jumpstart)"
+    members     = sort([for e, p in local.active_people : p.github if contains(p.teams, t) && p.github != null])
+  } if try(a.github, null) != null }
+
+  github_grants = [
+    for g in local.active_grants : merge(g, { login = local.active_people[g.person].github })
+    if g.system == "github" && contains(keys(local.active_people), g.person) && try(local.active_people[g.person].github, null) != null
+  ]
+  github_owners = sort(distinct(concat(
+    flatten([for t in local.github.owners : [for e, p in local.active_people : p.github if contains(p.teams, t) && p.github != null]]),
+    [for g in local.github_grants : g.login if g.scope == "org" && g.role == "owner"],
+  )))
+  github_members = sort(distinct(concat(
+    flatten([for t in values(local.github_teams) : t.members]),
+    [for g in local.github_grants : g.login],
+    local.github_owners,
+  )))
+
+  # Grants on one repo, or on every managed repo with scope org.
+  github_repo_grants = { for name in keys(local.github.repos) : name => [
+    for g in local.github_grants : g if g.role != "owner" && (g.scope == name || g.scope == "org")
+  ] }
+  # The repo each service's code, deploy workflow and GitHub environments live in.
+  service_repo = { for name, s in local.services_in : name => try(s.repo, local.ci_settings.repo) }
+
+  # Each GitHub environment's variables. AWS keys never: CI signs in with
+  # OIDC, so an environment needs only which account and region it deploys
+  # to. account_variables name an account key; gh-org fills in its ID.
+  region_variables = { AWS_REGION = local.client.regions.primary }
+  mgmt_account     = one([for k, a in local.accounts : k if a.scope == "mgmt"])
+  infra_environment = {
+    variables         = local.region_variables
+    account_variables = { AWS_ACCOUNT_ID = local.mgmt_account }
+  }
+  # GitHub environments per repo. On the ci repo: infra (applies from main)
+  # and infra-<env> for each env that deploys from release tags (applies
+  # that env's stacks from release tags). On each service repo: each
+  # environment its services deploy to, and the release environment that
+  # holds the release app's key where services deploy from release tags.
+  # Each takes deploys from main only, or from release tags only, so no
+  # branch or pull request reaches their credentials. Free has none on
+  # private repos.
+  github_environments = { for name, r in local.github.repos : name => (
+    local.github.plan == "free" && try(r.visibility, "private") != "public" ? {} : merge(
+      name == try(local.ci_settings.repo, null) ? merge(
+        { (local.ci_settings.environment) = merge(local.infra_environment, { branches = ["main"], tags = [] }) },
+        { for e, ge in local.ci.release_environments : ge => merge(local.infra_environment, { branches = [], tags = local.github.tag_ruleset.patterns }) },
+      ) : {},
+      anytrue([
+        for n, s in local.services_in : local.service_repo[n] == name && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)])
+      ]) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
+      { for env in distinct(flatten([for n, s in local.services_in : try(s.envs, local.env_names) if local.service_repo[n] == name])) : env => (
+        local.deploys_from[env] == "release"
+        ? {
+          branches  = []
+          tags      = local.github.tag_ruleset.patterns
+          variables = tomap(merge(local.region_variables, local.release_source == null ? {} : { SOURCE_ENVIRONMENT = local.release_source }))
+          account_variables = tomap(merge({ AWS_ACCOUNT_ID = "${env}-workloads" },
+          local.release_source == null ? {} : { SOURCE_AWS_ACCOUNT_ID = "${local.release_source}-workloads" }))
+        }
+        : {
+          branches          = ["main"]
+          tags              = []
+          variables         = tomap(local.region_variables)
+          account_variables = tomap({ AWS_ACCOUNT_ID = "${env}-workloads" })
+        }
+      ) },
+    )
+  ) }
+
+  github_repos = { for name, r in local.github.repos : name => {
+    visibility  = try(r.visibility, "private")
+    description = try(r.description, "")
+    topics      = try(tolist(r.topics), [])
+    # Each service's deploy workflow reports "<service> ready" on every PR:
+    # its image built, tested and scanned when the PR touches it. So main
+    # stays deployable.
+    required_checks = distinct(concat(
+      local.github.default_branch_ruleset.required_checks,
+      try(tolist(r.required_checks), []),
+      name == try(local.ci_settings.repo, null) ? local.ci_settings.required_checks : [],
+      [for n in sort(keys(local.services_in)) : "${n} ready" if local.service_repo[n] == name],
+    ))
+    environments = local.github_environments[name]
+    # Repository variables, for jobs outside any environment (PR plans).
+    variables         = name == try(local.ci_settings.repo, null) ? local.region_variables : {}
+    account_variables = name == try(local.ci_settings.repo, null) ? { AWS_MGMT_ACCOUNT_ID = local.mgmt_account } : {}
+    # A repo's teams entry overrides the access matrix; "none" drops the team.
+    teams = {
+      for slug, t in local.github_teams : slug => local.github_permission[try(r.teams[t.team], t.permission)]
+      if try(r.teams[t.team], t.permission) != "none" && contains(local.github_roles, try(r.teams[t.team], t.permission))
+    }
+    # The highest permission any active grant gives each person.
+    users = { for login in distinct([for g in local.github_repo_grants[name] : g.login]) : login => local.github_permission[
+      local.github_roles[max([for g in local.github_repo_grants[name] : index(local.github_roles, g.role) if g.login == login]...)]
+    ] }
+  } }
+
+  github_out = merge(local.github, {
+    billing_email = replace(local.github.billing_email, "{domain}", local.client.domain)
+    # Only the release app creates release tags, once it is set.
+    tag_ruleset = merge(local.github.tag_ruleset, {
+      restrict_creation = (local.github.tag_ruleset.restrict_creation == null
+        ? local.github.release_app_id != null
+      : local.github.tag_ruleset.restrict_creation)
+      bypass_app_ids = distinct(concat(
+        [for id in local.github.tag_ruleset.bypass_app_ids : tonumber(id)],
+        local.github.release_app_id == null ? [] : [tonumber(local.github.release_app_id)],
+      ))
+    })
+    # Until then anyone with write access can tag a release and deploy it.
+    release_tags_unguarded = length(local.release_envs) > 0 && local.github.release_app_id == null
+    teams = { for slug, t in local.github_teams : slug => merge(t, {
+      permission = lookup(local.github_permission, t.permission, t.permission)
+    }) }
+    # login -> admin (organization owner) or member
+    members = { for l in local.github_members : l => contains(local.github_owners, l) ? "admin" : "member" }
+    repos   = local.github_repos
+  })
+
+  # ---- Cloudflare --------------------------------------------------------------
+  # Each role is a Google group (cf-shared-<role>) and a Zero Trust Access group
+  # of the same name that checks it at sign-in. Dashboard access is a separate
+  # account membership per person, holding the account roles of every
+  # Cloudflare role they have.
+
+  cf_super_admins = [for e in try(local.cloudflare.super_admins, []) : lower(e)]
+  cf_dashboard = { for e in sort(distinct(flatten([
+    for role, members in local.cf_members : members if length(try(local.cloudflare.roles[role].account_roles, [])) > 0
+    ]))) : e => sort(distinct(flatten([
+    for role, members in local.cf_members : try(local.cloudflare.roles[role].account_roles, []) if contains(members, e)
+  ]))) if !contains(local.cf_super_admins, e) }
+
+  cf_sign_in = (
+    local.cloudflare.google_saml != null ? "saml"
+    : local.cloudflare.google_idp_client_id != null ? "oauth" : null
+  )
+  # The Google groups a person's sign-in may carry: the Access groups and the
+  # people groups the portal admits. The SAML app must send exactly these.
+  cf_saml_groups = sort(concat(
+    [for role in keys(local.cloudflare.roles) : "cf-shared-${role}"],
+    [for team in keys(local.access) : "team-${team}"],
+  ))
+
+  cloudflare_out = merge(local.cloudflare, {
+    # saml, oauth, or null when Zero Trust has no Google sign-in yet.
+    sign_in = local.cf_sign_in
+    # What the Google SAML app is set up with (docs/runbook.md, "Single
+    # sign-on"). Null until cloudflare.team is set.
+    saml_app = local.cloudflare.team == null ? null : {
+      acs_url   = "https://${local.cloudflare.team}.cloudflareaccess.com/cdn-cgi/access/callback"
+      entity_id = "https://${local.cloudflare.team}.cloudflareaccess.com/cdn-cgi/access/callback"
+      name_id   = "Basic Information > Primary email (format EMAIL)"
+      groups    = local.cf_saml_groups
+    }
+    groups = { for role in keys(local.cloudflare.roles) : "cf-shared-${role}" => {
+      role  = role
+      email = "cf-shared-${role}@${local.client.domain}"
+    } }
+    # email -> account role names
+    members = local.cf_dashboard
+    apps = { for name, a in local.cloudflare.access_apps : name => {
+      host    = a.host
+      allow   = [for r in a.allow : "cf-shared-${r}"]
+      session = try(a.session, "24h")
+    } }
+    # Everyone in people may open the portal; it decides what they can ask for.
+    portal = local.cloudflare.access_portal.host == null ? null : {
+      host    = local.cloudflare.access_portal.host
+      session = try(local.cloudflare.access_portal.session, "24h")
+      allow   = [for team in keys(local.access) : "team-${team}@${local.client.domain}"]
+      # The same groups by name, as the SAML app sends them.
+      allow_groups = [for team in keys(local.access) : "team-${team}"]
+    }
+  })
+
+  # ---- Static sites ----------------------------------------------------------------
+  # Cloudflare Pages projects built from GitHub. The project name is also the
+  # site's <project>.pages.dev address, so it carries the client prefix, like
+  # an AWS account name, to stay unique across Cloudflare.
+
+  sites_in = merge(local.d.sites, try(local.c.sites, {}))
+  sites = { for name, s in local.sites_in : name => {
+    project       = "${local.prefix}-${name}"
+    owner         = try(local.github.org, null)
+    repo          = try(s.repo, local.ci_settings.repo)
+    branch        = try(s.branch, local.gp_site.branch)
+    build_command = try(s.build_command, local.gp_site.build_command)
+    output_dir    = try(s.output_dir, local.gp_site.output_dir)
+    root_dir      = try(s.root_dir, local.gp_site.root_dir)
+    previews      = try(s.previews, local.gp_site.previews)
+    host          = try(s.host, null)
+  } }
+
+  # ---- Access policy -------------------------------------------------------------
+  # What can be granted, who approves it and for how long. The first
+  # access_policy rule that matches a grant's system, scope and role wins.
+
+  access_policy = [for i, r in try(local.c.access_policy, local.d.access_policy) : {
+    index     = i
+    system    = tostring(r.system)
+    scope     = tostring(r.scope)
+    role      = tostring(r.role)
+    approvers = [for t in try(tolist(r.approvers), []) : tostring(t)]
+    approvals = try(tonumber(r.approvals), 1)
+    max_days  = try(tonumber(r.max_days), 0)
+  }]
+
+  # Every system/scope/role a grant can name.
+  grant_targets = {
+    aws = flatten([
+      for s in local.scopes : [for r in keys(local.aws_settings.roles) : "${s}/${r}"]
+      if length(local.scope_accounts[s]) > 0
+    ])
+    github = concat(
+      flatten([for repo in concat(keys(local.github.repos), ["org"]) : [for r in local.github_roles : "${repo}/${r}"]]),
+      ["org/owner"],
+    )
+    cloudflare = [for r in keys(local.cloudflare.roles) : "shared/${r}"]
+    google     = [for r in keys(local.identity.admin_roles) : "org/${r}"]
+  }
+
+  # "<system>/<scope>/<role>" -> index of the first matching rule, or null.
+  rule_keys = distinct(concat(
+    flatten([for sys, targets in local.grant_targets : [for t in targets : "${sys}/${t}"]]),
+    [for g in local.grants : "${g.system}/${g.scope}/${g.role}"],
+  ))
+  rule_for = { for k in local.rule_keys : k => try([
+    for r in local.access_policy : r.index
+    if contains(["*", split("/", k)[0]], r.system)
+    && contains(["*", split("/", k)[2]], r.role)
+    && (r.scope == "*" || r.scope == split("/", k)[1]
+    || (r.scope == "protected" && split("/", k)[0] == "aws" && contains(local.protected_envs, split("/", k)[1])))
+  ][0], null) }
+
+  # Who may approve a grant: active people with a GitHub username in one of the
+  # rule's approving teams, never the grantee.
+  access_grants = [for g in local.grants : merge(g, {
+    active    = contains(local.active_grants, g)
+    rule      = local.rule_for["${g.system}/${g.scope}/${g.role}"]
+    approvers = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers, [])
+    approvals = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvals, 0)
+    max_days  = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].max_days, 0)
+    approver_logins = try(sort([
+      for e, p in local.active_people : p.github
+      if p.github != null && e != g.person
+      && length(setintersection(p.teams, local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers)) > 0
+    ]), [])
+  })]
+
+  access_catalog = flatten([for sys, targets in local.grant_targets : [
+    for t in targets : {
+      system    = sys
+      scope     = split("/", t)[0]
+      role      = split("/", t)[1]
+      rule      = local.rule_for["${sys}/${t}"]
+      approvers = local.access_policy[local.rule_for["${sys}/${t}"]].approvers
+      approvals = local.access_policy[local.rule_for["${sys}/${t}"]].approvals
+      max_days  = local.access_policy[local.rule_for["${sys}/${t}"]].max_days
+    } if local.rule_for["${sys}/${t}"] != null
+  ]])
+
+  aws_user_emails = sort(distinct(flatten([for g in values(local.groups) : g.members])))
+  aws_users       = { for e in local.aws_user_emails : e => local.active_people[e] }
+
+  # ---- validation inputs ---------------------------------------------------
+
+  invalid_pairs = [
+    for p in local.team_pairs : "${p.scope}/${p.role}"
+    if !contains(local.pairs, { scope = p.scope, role = p.role })
+  ]
+
+  unknown_teams = distinct(flatten([
+    for p in local.people : [for t in p.teams : "${p.email}: ${t}" if !contains(keys(local.access), t)]
+  ]))
+
+  standing_protected_access = [
+    for p in local.team_pairs : "${p.team} has ${p.role} in ${p.scope}"
+    if contains(local.protected_envs, p.scope) && p.role != "readonly"
+  ]
+
+  # Each grant: a known person, a target its system has, a ticket, a date, a
+  # matching policy rule, and an expiry no further away than the rule allows.
+  people_emails = [for p in local.people : p.email]
+  bad_grants = flatten([for g in local.access_grants : [
+    for problem in concat(
+      contains(keys(local.grant_targets), g.system) ? [] : ["system must be aws, github, cloudflare or google"],
+      !contains(keys(local.grant_targets), g.system) || contains(lookup(local.grant_targets, g.system, []), "${g.scope}/${g.role}")
+      ? [] : ["${g.system} has no scope/role ${g.scope}/${g.role} (see docs/access-requests.md)"],
+      contains(local.people_emails, g.person) ? [] : ["not in people"],
+      g.system != "github" || try([for p in local.people : p.github if p.email == g.person][0], null) != null
+      ? [] : ["GitHub grants need the person's github username in people"],
+      g.ticket != "" ? [] : ["ticket is required"],
+      can(formatdate("YYYY-MM-DD", "${g.expires}T00:00:00Z")) ? [] : ["expires must be a date, YYYY-MM-DD"],
+      g.rule != null ? [] : ["no access_policy rule matches"],
+      g.rule == null || !can(formatdate("YYYY-MM-DD", "${g.expires}T00:00:00Z"))
+      || try(timecmp("${g.expires}T00:00:00Z", timeadd(plantimestamp(), "${g.max_days * 24}h")) <= 0, false)
+      ? [] : ["expires is too far away; access_policy[${coalesce(g.rule, -1)}] allows ${g.max_days} day${g.max_days == 1 ? "" : "s"} from today"],
+    ) : "grants[${g.index}] ${g.person} ${g.system}/${g.scope}/${g.role}: ${problem}"
+  ]])
+
+  bad_policy = flatten([for r in local.access_policy : [
+    for problem in concat(
+      contains(["*", "aws", "github", "cloudflare", "google"], r.system) ? [] : ["system must be *, aws, github, cloudflare or google"],
+      length(r.approvers) > 0 ? [] : ["approvers is empty"],
+      [for t in r.approvers : "approver ${t} is not a team under access" if !contains(keys(local.access), t)],
+      r.max_days >= 1 ? [] : ["max_days must be 1 or more"],
+      r.approvals >= 1 ? [] : ["approvals must be 1 or more"],
+    ) : "access_policy[${r.index}]: ${problem}"
+  ]])
+
+  bad_access_matrix = concat(
+    [for t, a in local.access : "${t}: github ${a.github} is not one of ${join(", ", local.github_roles)}" if try(a.github, null) != null && !contains(local.github_roles, try(tostring(a.github), "-"))],
+    [for t, a in local.access : "${t}: cloudflare ${a.cloudflare} is not a key of cloudflare.roles" if try(a.cloudflare, null) != null && !contains(keys(local.cloudflare.roles), try(tostring(a.cloudflare), "-"))],
+    flatten([for t, a in local.access : [for r in try(a.google, []) : "${t}: google ${r} is not a key of identity.admin_roles" if !contains(keys(local.identity.admin_roles), r)]]),
+    [for t in local.github.owners : "github.owners: ${t} is not a team under access" if !contains(keys(local.access), t)],
+  )
+
+  bad_releases = concat(
+    [for k, v in local.deploys_from : "environments.${k}: deploys_from must be main or release" if !contains(["main", "release"], v)],
+    length(local.release_envs) == 0 ? [] : (
+      local.release_source == null
+      ? ["releases.source_env: set it to the environment release images come from (${length(local.main_envs) == 0 ? "no environment deploys from main" : "more than one deploys from main"})"]
+      : contains(local.main_envs, local.release_source) ? [] : ["releases.source_env ${local.release_source} must be an environment that deploys from main"]
+    ),
+    [
+      for name, s in local.services_in : "${name}: runs in an environment that deploys from release tags, so it must also run in ${local.release_source}, where release images come from"
+      if local.release_source != null && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)]) && !contains(try(s.envs, local.env_names), coalesce(local.release_source, "-"))
+    ],
+    [for p in local.github.tag_ruleset.patterns : "github.tag_ruleset.patterns: ${p} must be letters, digits, dots, dashes, underscores or slashes ending in *, such as v*" if !can(regex("^[A-Za-z0-9._/-]+\\*$", p))],
+    local.releases_in.keep_images >= 10 ? [] : ["releases.keep_images must be at least 10"],
+  )
+
+  bad_github = concat(
+    local.ci_repo == null || contains(keys(local.github.repos), coalesce(try(local.ci_settings.repo, null), "-"))
+    ? [] : ["ci.repo ${try(local.ci_settings.repo, "")} must be listed under github.repos, so its rules and required checks are managed"],
+    [for name, r in local.github.repos : "${name}: visibility must be private, public or internal" if !contains(["private", "public", "internal"], try(r.visibility, "private"))],
+    flatten([for name, r in local.github.repos : [
+      for t, perm in try(r.teams, {}) : "${name}: teams.${t} must be a team under access with github set, and one of none, ${join(", ", local.github_roles)}"
+      if !contains(keys(local.github_teams), "team-${t}") || !contains(concat(["none"], local.github_roles), perm)
+    ]]),
+    [
+      for login in distinct([for p in local.people : lower(p.github) if p.github != null]) : "github username ${login} is used by more than one person"
+      if length([for p in local.people : p if p.github != null && lower(coalesce(p.github, "-")) == login]) > 1
+    ],
+    [
+      for name, repo in local.service_repo : "services.${name}: repo ${repo} must be listed under github.repos, so its environments and required checks are managed"
+      if try(local.github.org, null) != null && repo != null && !contains(keys(local.github.repos), coalesce(repo, "-"))
+    ],
+  )
+
+  bad_sign_in = concat(
+    local.cloudflare.google_saml == null || local.cloudflare.google_idp_client_id == null ? [] : ["set google_saml or google_idp_client_id, not both"],
+    local.cloudflare.google_saml == null || alltrue([for k in ["sso_url", "entity_id", "certificate"] : try(local.cloudflare.google_saml[k], null) != null])
+    ? [] : ["google_saml needs sso_url, entity_id and certificate, from the Google SAML app's details"],
+    local.cloudflare.google_saml == null || startswith(try(tostring(local.cloudflare.google_saml.sso_url), ""), "https://")
+    ? [] : ["google_saml.sso_url must be the https:// SSO URL Google shows"],
+    local.cloudflare.google_saml == null || local.cloudflare.team != null ? [] : ["google_saml needs cloudflare.team, the Zero Trust team name"],
+    local.cloudflare.team == null || can(regex("^[a-z0-9][a-z0-9-]*$", coalesce(local.cloudflare.team, "-"))) ? [] : ["team must be the team name alone, such as acme, not a URL"],
+  )
+
+  bad_sites = flatten([
+    for name, s in local.sites : concat(
+      can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
+      s.repo != null && contains(keys(local.github.repos), coalesce(s.repo, "-")) ? [] : ["${name}: repo ${coalesce(s.repo, "(none)")} must be listed under github.repos"],
+      s.host == null || endswith(coalesce(s.host, "-"), ".${local.client.domain}") || s.host == local.client.domain ? [] : ["${name}: host ${coalesce(s.host, "")} must be in ${local.client.domain}"],
+    )
+  ])
+
+  cidrs = concat([local.network.hub_cidr], [for e in local.environments : e.cidr])
+  # Two CIDRs overlap when their networks match at the shorter prefix length.
+  cidr_overlaps = flatten([
+    for i, a in local.cidrs : [
+      for j, b in local.cidrs : "${a} and ${b}"
+      if i < j && cidrsubnet("${split("/", a)[0]}/${min(tonumber(split("/", a)[1]), tonumber(split("/", b)[1]))}", 0, 0) == cidrsubnet("${split("/", b)[0]}/${min(tonumber(split("/", a)[1]), tonumber(split("/", b)[1]))}", 0, 0)
+    ]
+  ])
+
+  long_permission_sets = [for n in keys(local.permission_sets) : n if length(n) > 32]
+
+  bad_services = flatten([
+    for name, s in local.services_in : concat(
+      can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
+      try(s.type, "ecs-service") == "ecs-service" ? [] : ["${name}: type must be ecs-service"],
+      [for e in try(s.envs, []) : "${name}: unknown environment ${e}" if !contains(local.env_names, e)],
+    )
+  ])
+  bad_databases = flatten([
+    for name, d in local.databases_in : concat(
+      can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
+      contains(["rds", "aurora-serverless"], try(d.mode, local.gp_db.mode)) ? [] : ["${name}: mode must be rds or aurora-serverless"],
+      [for e in try(d.envs, []) : "${name}: unknown environment ${e}" if !contains(local.env_names, e)],
+    )
+  ])
+  missing_databases = [
+    for k, s in local.services : "${k} uses ${s.database}"
+    if s.database != null && !contains(keys(local.databases), coalesce(s.database, "-"))
+  ]
+  long_names = [
+    for n in concat(
+      [for s in values(local.services) : s.target_group],
+      [for s in values(local.services) : s.alt_target_group if s.alt_target_group != null],
+      [for p in values(local.ecs_platforms) : p.load_balancer],
+    ) : n if length(n) > 32
+  ]
+
+  unknown_features = flatten([
+    for g, v in try(local.c.features, {}) : (
+      contains(keys(local.d.features), g)
+      ? [for k in keys(v) : "features.${g}.${k}" if !contains(keys(local.d.features[g]), k)]
+      : ["features.${g}"]
+    )
+  ])
+
+  f = local.features
+  bad_features = concat(
+    contains(["GOVERNANCE", "COMPLIANCE"], local.f.logs.lock_mode) ? [] : ["logs.lock_mode must be GOVERNANCE or COMPLIANCE"],
+    local.f.logs.archive_after_days < local.f.logs.retention_days ? [] : ["logs.archive_after_days must be less than logs.retention_days"],
+    local.f.logs.org_trail || !local.f.logs.trail_data_events ? [] : ["logs.trail_data_events needs logs.org_trail"],
+    local.f.backup.vault_lock == null || contains(["GOVERNANCE", "COMPLIANCE"], coalesce(local.f.backup.vault_lock, "-")) ? [] : ["backup.vault_lock must be null, GOVERNANCE or COMPLIANCE"],
+    !local.f.backup.copy_to_backup_account || local.f.org.backup_account ? [] : ["backup.copy_to_backup_account needs org.backup_account"],
+    local.f.backup.plan || !(local.f.backup.copy_to_backup_account || local.f.backup.copy_region != null || local.f.backup.restore_testing) ? [] : ["backup copies and restore testing need backup.plan"],
+    # The region guardrail SCP would block the copy job.
+    local.f.backup.copy_region == null || (contains(local.client.regions.allowed, coalesce(local.f.backup.copy_region, "-")) && local.f.backup.copy_region != local.client.regions.primary)
+    ? [] : ["backup.copy_region must be a second region listed in client.regions.allowed"],
+    local.f.database.backup_days >= 1 && local.f.database.backup_days <= 35 ? [] : ["database.backup_days must be 1-35"],
+    contains([0, 1, 5, 10, 15, 30, 60], local.f.database.monitoring_seconds) ? [] : ["database.monitoring_seconds must be 0, 1, 5, 10, 15, 30 or 60"],
+    contains(["standard", "advanced"], local.f.database.insights) ? [] : ["database.insights must be standard or advanced"],
+    contains(["rolling", "blue-green", "canary"], local.f.service.deployment) ? [] : ["service.deployment must be rolling, blue-green or canary"],
+    contains(["disabled", "enabled", "enhanced"], local.f.service.container_insights) ? [] : ["service.container_insights must be disabled, enabled or enhanced"],
+    local.f.service.min_tasks >= 1 ? [] : ["service.min_tasks must be at least 1"],
+    [for ou in local.f.org.extra_ous : "org.extra_ous: unknown OU ${ou}" if !contains(["Suspended", "Sandbox", "PolicyStaging"], ou)],
+    local.f.billing.budget_usd == null || try(local.f.billing.budget_usd > 0, false) ? [] : ["billing.budget_usd must be null or a positive amount"],
+    local.f.billing.budget_usd == null || contains(keys(local.accounts), "mgmt") ? [] : ["billing.budget_usd needs the mgmt account, whose root address gets the alert"],
+  )
+
+  bad_scale = [
+    for k, s in local.services : "${k}: min ${s.scale.min} is above max ${s.scale.max}"
+    if s.scale.min > s.scale.max
+  ]
+  bad_deployments = [
+    for k, s in local.services : "${k}: deployment ${s.deployment}"
+    if !contains(["rolling", "blue-green", "canary"], s.deployment)
+  ]
+
+  bad_status = [for p in local.people : "${p.email}: ${p.status}" if !contains(["active", "suspended"], p.status)]
+  duplicate_people = [
+    for e in distinct([for p in local.people : p.email]) : e
+    if length([for p in local.people : p if p.email == e]) > 1
+  ]
+
+  # GitHub Free can't enforce rules on private repos, so a protected
+  # environment there would have no merge gate.
+  unenforced_protected_envs = (
+    local.github.plan == "free" && !try(local.github.unenforced_main_ok, false)
+    ? local.protected_envs : []
+  )
+}

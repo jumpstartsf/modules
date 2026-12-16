@@ -1,0 +1,7 @@
+scale: startup
+client: { name: Typo, prefix: typo, domain: typo.example }
+people: []
+github: { org: typo, plan: team }
+features:
+  database: { multiaz: true }
+  dashboards: { on: true }

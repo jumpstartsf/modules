@@ -1,0 +1,15 @@
+# Access signs in through a Google SAML app. Engineers only, so no dashboard
+# members: the mocked account roles list is empty.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: test, plan: team }
+cloudflare:
+  account_id: abc123
+  team: testco
+  access_portal: { host: access.test.example }
+  google_saml:
+    sso_url: https://accounts.google.com/o/saml2/idp?idpid=C0abc
+    entity_id: https://accounts.google.com/o/saml2?idpid=C0abc
+    certificate: "-----BEGIN CERTIFICATE-----\nMIIfake\n-----END CERTIFICATE-----"

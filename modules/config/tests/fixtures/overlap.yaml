@@ -1,0 +1,5 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+environments:
+  prod: { cidr: 10.10.0.0/16, azs: 3, protected: true }
+  dev:  { cidr: 10.10.128.0/17, azs: 2, protected: false }

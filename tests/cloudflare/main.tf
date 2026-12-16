@@ -1,0 +1,34 @@
+# Wires config, cf-account and cf-pages together for terraform test, against
+# a mocked Cloudflare provider. Run from here: terraform init && terraform test
+
+terraform {
+  required_version = ">= 1.10"
+  required_providers {
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.29"
+    }
+  }
+}
+
+variable "config_file" {
+  type = string
+}
+
+module "config" {
+  source      = "../../modules/config"
+  config_file = var.config_file
+}
+
+module "cloudflare" {
+  source     = "../../modules/cf-account"
+  cloudflare = module.config.cloudflare
+  domain     = module.config.client.domain
+}
+
+module "pages" {
+  source     = "../../modules/cf-pages"
+  account_id = module.config.cloudflare.account_id
+  sites      = module.config.apps.sites
+  zone_id    = module.cloudflare.zone_id
+}

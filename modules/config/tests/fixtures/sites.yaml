@@ -1,0 +1,10 @@
+# A static site on Cloudflare Pages, built from the code repo.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+scale: free
+network: { mode: none }
+github: { org: test, plan: free, unenforced_main_ok: true, repos: { infra: {}, web: { visibility: public } } }
+ci: { repo: infra }
+sites:
+  web: { repo: web, host: www.test.example, previews: false }
+  docs: { root_dir: docs, output_dir: build }

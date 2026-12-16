@@ -1,0 +1,22 @@
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [engineers] }
+  - { email: b@test.example, given_name: B, family_name: Two, github: b-two, teams: [engineers] }
+  - { email: c@test.example, given_name: C, family_name: Three, github: c-three, teams: [admin] }
+  - { email: d@test.example, given_name: D, family_name: Four, github: d-four, teams: [admin] }
+github: { org: test, repos: { app: {}, site: { teams: { engineers: read } } } }
+# Long limits so these fixed dates stay valid; the default policy is tested
+# against examples/acme.
+access_policy:
+  - { system: aws, scope: protected, role: admin, approvers: [admin], approvals: 2, max_days: 36500 }
+  - { system: "*", scope: "*", role: "*", approvers: [admin], max_days: 36500 }
+grants:
+  - { person: a@test.example, scope: prod, role: admin, expires: "2099-01-01", ticket: T-1 }
+  - { person: b@test.example, scope: prod, role: admin, expires: "2020-01-01", ticket: T-2 }
+  - { person: a@test.example, system: github, scope: app, role: maintain, expires: "2099-01-01", ticket: T-3 }
+  - { person: b@test.example, system: github, scope: org, role: triage, expires: "2099-01-01", ticket: T-4 }
+  - { person: b@test.example, system: github, scope: app, role: admin, expires: "2099-01-01", ticket: T-5 }
+  - { person: a@test.example, system: github, scope: org, role: owner, expires: "2099-01-01", ticket: T-6 }
+  - { person: b@test.example, system: cloudflare, scope: shared, role: admin, expires: "2099-01-01", ticket: T-7 }
+  - { person: c@test.example, system: google, scope: org, role: help-desk, expires: "2099-01-01", ticket: T-8 }
+  - { person: a@test.example, system: google, scope: org, role: super-admin, expires: "2020-01-01", ticket: T-9 }

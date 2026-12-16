@@ -1,0 +1,9 @@
+# The release to cut. To release, open a PR that sets version (and, to release
+# an earlier commit of main than the one this PR merges as, commit). Once the
+# people in CODEOWNERS approve and it merges, the release workflow checks that
+# every service built, tested and deployed to dev at that commit, then tags
+# it; the tag deploys prod. Versions only go up, and a tag never moves.
+#
+# Roll back by running a service's deploy workflow by hand on an earlier tag.
+version: ""                 # e.g. v1.4.0
+# commit: <40-character SHA on main>

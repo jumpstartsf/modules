@@ -1,0 +1,64 @@
+# gitleaks config: the built-in rules (provider tokens, private keys, JWTs,
+# random-looking values under names like api_key), plus rules for what they
+# miss: passwords a person typed. The pre-commit hook reads this file from
+# the repo root.
+#
+# These rules flag some harmless values. Mark one with a `gitleaks:allow`
+# comment on its line and say why in the PR; never for a real secret. A
+# real secret belongs in a secret store (Secrets Manager, a GitHub
+# environment secret, RDS-managed passwords), never in the repo.
+#
+# Known gaps: a secret under a meaningless name (x = "..."), a secret split
+# across strings, and anything already in the history (this checks only
+# what you commit).
+
+[extend]
+useDefault = true
+
+# password = "Summer2026!", "db_password": "...", client_secret: '...'
+# The name must end with password, passwd, pwd, passphrase or secret
+# (so secret_name or password_policy don't match), and the value must be a
+# quoted literal of 8 or more characters with no interpolation.
+[[rules]]
+id = "password-assignment"
+description = "A literal password or secret assigned to a password or secret field"
+regex = '''(?i)[\w.-]*(?:password|passwd|pwd|passphrase|secret)["']?[ \t]*(?:=|:|=>|:=)[ \t]*["']([^"'\s$<>{}]{8,})["']'''
+secretGroup = 1
+keywords = ["password", "passwd", "pwd", "passphrase", "secret"]
+
+    [[rules.allowlists]]
+    description = "placeholders"
+    regexes = ['''(?i)^(?:change[-_]?me|replace[-_]?me|placeholder|example\w*|password|secret|redacted|dummy|sample|not[-_]?a[-_]?secret|x{8,}|\*{8,}|\.{8,})$''']
+
+# PASSWORD=Summer2026! in .env and shell files, password: Summer2026! in
+# YAML. HCL strings are always quoted, so .tf and .hcl files are left to the
+# rule above (there an unquoted value is a reference, like var.db_password).
+[[rules]]
+id = "password-unquoted"
+description = "An unquoted literal password or secret in an env, shell or YAML file"
+regex = '''(?im)^[ \t]*(?:export[ \t]+)?[\w.-]*(?:password|passwd|pwd|passphrase|secret)[ \t]*[:=][ \t]*([^\s"'$<>{}#|&*!\[][^\s#]{7,})[ \t]*$'''
+secretGroup = 1
+keywords = ["password", "passwd", "pwd", "passphrase", "secret"]
+
+    [[rules.allowlists]]
+    description = "HCL, and placeholders"
+    paths = ['''\.(?:tf|hcl|tfvars)$''']
+    regexes = ['''(?i)^(?:change[-_]?me|replace[-_]?me|placeholder|example\w*|password|secret|redacted|dummy|sample|not[-_]?a[-_]?secret|x{8,}|\*{8,}|\.{8,})$''']
+
+# postgres://app:Summer2026!@db.internal:5432/app
+[[rules]]
+id = "password-in-url"
+description = "A password inside a URL (scheme://user:password@host)"
+regex = '''[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@"'`]+:([^\s@/"'`$<>{}]{4,})@[^\s/"'`]+'''
+secretGroup = 1
+keywords = ["://"]
+
+    [[rules.allowlists]]
+    description = "placeholders"
+    regexes = ['''(?i)^(?:change[-_]?me|replace[-_]?me|placeholder|pass(?:word)?|secret|redacted|example|token|x{4,}|\*{4,}|\.{4,})$''']
+
+    # The KG spike's eval cases quote Apache Airflow's public test fixtures
+    # (postgres://postgres:airflow@postgres, ...): test data, not credentials.
+    [[rules.allowlists]]
+    description = "kg-spike eval fixtures"
+    paths = ['''^research/kg-spike/agent_eval/cases_[\w]+\.json$''']

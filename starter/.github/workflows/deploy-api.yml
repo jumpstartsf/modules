@@ -1,0 +1,141 @@
+# Example service pipeline: copy to deploy-<service>.yml for each service under
+# services in jumpstart.yaml, and replace each <...>.
+#
+#   pull request   build the image, test and scan it (only when the PR touches
+#                  the service), and report "api ready", a required check. So
+#                  nothing reaches main that doesn't build and pass its tests.
+#   push to main   build the image once, test and scan it, deploy it to dev.
+#                  main is the release candidate and stays deployable.
+#   release tag    (vX.Y.Z, made by release.yml after a reviewed PR) deploy to
+#                  prod the image dev ran for the tagged commit. Nothing is
+#                  rebuilt: prod gets the same digest dev tested.
+#   run by hand    on main: rebuild and redeploy dev. On a release tag:
+#                  redeploy that release to prod, which is also how to roll
+#                  back to an earlier release.
+#
+# Each deploy job runs in the GitHub environment named after its environment.
+# The service's deploy role trusts only that environment, and the github stack
+# lets dev deploy from main only and prod from release tags only. It also sets
+# each environment's variables: AWS_ACCOUNT_ID (that environment's workload
+# account), AWS_REGION, and for prod SOURCE_ENVIRONMENT and
+# SOURCE_AWS_ACCOUNT_ID (where released images come from), so this file holds
+# no account IDs. On GitHub Free (no environments), pass aws_account_id,
+# aws_region, source_environment and source_account_id instead.
+name: deploy api
+
+on:
+  pull_request:          # no path filter: "api ready" must report on every PR
+  push:
+    branches: [main]
+    paths:
+      - services/api/**
+      - .github/workflows/deploy-api.yml
+    tags: ["v*"]         # path filters don't apply to tags
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          if grep -qE '^(services/api/|\.github/workflows/deploy-api\.yml$)' <<< "$files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: changes
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true') ||
+        (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/container-build.yml@latest
+    with:
+      service: api
+      context: services/api
+      dockerfile: services/api/Dockerfile
+      retention_days: ${{ github.event_name == 'pull_request' && 1 || 14 }}
+      # Tests run against the built image itself; $IMAGE is its name. Set one
+      # so nothing reaches dev untested, for example:
+      #   docker run --rm "$IMAGE" npm test
+      # or start it and check its health endpoint (if it starts without a database):
+      #   docker run -d -p 8080:8080 "$IMAGE" && curl -fsS --retry 15 --retry-all-errors --retry-delay 2 localhost:8080/healthz
+      # test_command: docker run --rm "$IMAGE" npm test
+
+  # The required check on pull requests: passes when the service didn't
+  # change, or when its image built, tested and scanned clean.
+  ready:
+    name: api ready
+    needs: [changes, build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "changes: $CHANGES, build: $BUILD"
+          [ "$CHANGES" = success ] && { [ "$BUILD" = success ] || [ "$BUILD" = skipped ]; }
+
+  dev:
+    needs: build
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write   # GitHub OIDC sign-in to dev's account
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@latest
+    with:
+      service: api
+      environment: dev
+      artifact: ${{ needs.build.outputs.artifact }}
+      digest: ${{ needs.build.outputs.digest }}
+      tag: ${{ needs.build.outputs.tag }}
+      url: https://api.dev.<domain>
+
+  # Release tags only: find the run on main that built and deployed this
+  # service at the tagged commit (or the newest commit before it that touched
+  # the service). It must have succeeded.
+  release:
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@latest
+
+  prod:
+    needs: release
+    permissions:
+      contents: read
+      id-token: write   # GitHub OIDC sign-in to prod's account
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@latest
+    with:
+      service: api
+      environment: prod
+      source_tag_prefix: ${{ needs.release.outputs.tag_prefix }}
+      release: ${{ needs.release.outputs.release }}
+      url: https://api.<domain>

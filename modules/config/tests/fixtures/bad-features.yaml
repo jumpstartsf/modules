@@ -1,0 +1,6 @@
+client: { name: Bad, prefix: bad, domain: bad.example }
+people: []
+github: { org: bad, plan: team }
+features:
+  backup: { plan: true, copy_region: eu-west-1, copy_to_backup_account: true }
+  service: { deployment: big-bang }
