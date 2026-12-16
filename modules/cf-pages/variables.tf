@@ -4,7 +4,7 @@ variable "account_id" {
 }
 
 variable "sites" {
-  description = "The apps.sites output of the config module: name -> project, owner, repo, branch, build settings, previews and host."
+  description = "The apps.sites output of the config module: name -> project, owner, repo, branch, build settings, previews, host and access (null when the site is public)."
   type = map(object({
     project       = string
     owner         = string
@@ -15,6 +15,13 @@ variable "sites" {
     root_dir      = string
     previews      = bool
     host          = optional(string)
+    access = optional(object({
+      protect = string
+      app     = string
+      policy  = string
+      allow   = list(string)
+      session = string
+    }))
   }))
 }
 
@@ -22,4 +29,16 @@ variable "zone_id" {
   description = "The zone that holds each site's host (cf-account's zone_id). May be null only when no site has a host."
   type        = string
   default     = null
+}
+
+variable "access_idp_id" {
+  description = "cf-account's access_idp_id: the Google sign-in Access uses. Needed only when a site has access."
+  type        = string
+  default     = null
+}
+
+variable "access_group_ids" {
+  description = "cf-account's access_group_ids: cf-shared-<role> -> Access group ID. Needed only when a site has access."
+  type        = map(string)
+  default     = {}
 }
