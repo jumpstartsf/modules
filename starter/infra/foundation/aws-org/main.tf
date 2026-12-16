@@ -2,7 +2,7 @@
 # Runs in the management account with the CI apply role.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public terraform repo. Bump
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo. Bump
 # ?ref= to upgrade. Every client value comes from ../../jumpstart.yaml.
 
 terraform {
@@ -17,7 +17,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/terraform.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.0"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -29,7 +29,7 @@ provider "aws" {
 }
 
 module "organization" {
-  source = "git::https://github.com/JUMPSTART_OWNER/terraform.git//modules/aws-organization?ref=v1.0.0"
+  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-organization?ref=v1.0.0"
   aws    = module.config.aws
   ci     = module.config.ci
   tags   = merge(module.config.tags, { stack = "aws-org" })

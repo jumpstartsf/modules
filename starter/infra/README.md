@@ -67,7 +67,7 @@ There are no AWS keys; CI signs in with GitHub OIDC.
 
 `main` is the working staging line and must stay deployable; prod only ever
 runs a release. Cutting a release, rolling back and the limits:
-[docs/releases.md](https://github.com/JUMPSTART_OWNER/terraform/blob/main/docs/releases.md)
+[docs/releases.md](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/releases.md)
 in Jumpstart.
 
 `foundation/bootstrap` is never applied by CI; an admin applies it locally.
@@ -82,7 +82,7 @@ secrets live in a secret store, never in the repo. If it fires on a real
 secret you already pushed somewhere, rotate it.
 
 Access requests, the access policy and their limits:
-[docs/access-requests.md](https://github.com/JUMPSTART_OWNER/terraform/blob/main/docs/access-requests.md)
+[docs/access-requests.md](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/access-requests.md)
 in Jumpstart.
 
 CI signs in to each AWS account directly with GitHub OIDC, as that account's

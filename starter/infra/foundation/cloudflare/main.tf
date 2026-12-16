@@ -5,7 +5,7 @@
 # CLOUDFLARE_API_TOKEN; apply also has TF_VAR_google_idp_client_secret.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public terraform repo. Bump
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo. Bump
 # ?ref= to upgrade. Every client value comes from ../../jumpstart.yaml.
 
 terraform {
@@ -27,14 +27,14 @@ variable "google_idp_client_secret" {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/terraform.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.0"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
 provider "cloudflare" {}
 
 module "cloudflare" {
-  source                   = "git::https://github.com/JUMPSTART_OWNER/terraform.git//modules/cf-account?ref=v1.0.0"
+  source                   = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-account?ref=v1.0.0"
   cloudflare               = module.config.cloudflare
   domain                   = module.config.client.domain
   google_idp_client_secret = var.google_idp_client_secret
@@ -43,7 +43,7 @@ module "cloudflare" {
 # Each site builds from its repo on every push. Cloudflare's GitHub app must
 # be installed on the org first (runbook).
 module "pages" {
-  source     = "git::https://github.com/JUMPSTART_OWNER/terraform.git//modules/cf-pages?ref=v1.0.0"
+  source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-pages?ref=v1.0.0"
   account_id = module.config.cloudflare.account_id
   sites      = module.config.apps.sites
   zone_id    = module.cloudflare.zone_id
