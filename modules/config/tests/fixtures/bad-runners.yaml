@@ -1,0 +1,16 @@
+# ci.runners mistakes: an unknown package class, a pool that doesn't exist,
+# and a pool with no image. Each must fail the plan.
+client: { name: Acme, prefix: acme, domain: acme.example }
+github: { org: acme, plan: team, repos: { app: {} } }
+ci:
+  repo: app
+  runners:
+    package: github-onprem
+    classes: { gpu: my-gpu-runner }
+    onprem:
+      orchard_url: https://orchard.lan:6120
+      github_app_id: 1
+      github_app_installation_id: 2
+      classes: { terraform: nowhere }
+      pools:
+        linux: { os: linux, idle: 3, max: 2 }

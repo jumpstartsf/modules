@@ -279,3 +279,16 @@ output "monitoring_sinks" {
 output "monitoring_template" {
   value = module.organization.monitoring_template
 }
+
+# ---- CI runners (hybrid package only) ------------------------------------------
+
+module "ci_runners" {
+  count   = module.config.runners.codebuild == null ? 0 : 1
+  source  = "../../modules/aws-ci-runners"
+  runners = module.config.runners.codebuild
+  tags    = module.config.tags
+}
+
+output "ci_runner_projects" {
+  value = one(module.ci_runners[*].labels)
+}
