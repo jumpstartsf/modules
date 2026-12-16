@@ -25,3 +25,11 @@ module "config" {
 
 Bump `?ref=` to upgrade. CI runs through
 [reusable-workflows](https://github.com/jumpstartsf/reusable-workflows).
+
+
+## License
+
+[Elastic License 2.0](LICENSE). Jumpstart clients, and anyone else, may use,
+copy and modify this code, including to run their own infrastructure. You may
+not offer it to others as a hosted or managed service, or remove or work
+around its license notices.
