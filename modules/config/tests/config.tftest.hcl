@@ -370,6 +370,26 @@ run "release_app_guards_tags" {
   }
 }
 
+run "immutable_oidc_subjects" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/immutable-subjects.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.ci.plan_subjects) == "repo:test@111/app@222:pull_request,repo:test@111/app@222:ref:refs/heads/main"
+    error_message = "With immutable subjects, the CI roles trust the repo's ID-based subject."
+  }
+  assert {
+    condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main,repo:test@111/app@222:ref:refs/tags/v*"
+    error_message = "Apply trusts main and release tags under the ID-based subject."
+  }
+  assert {
+    condition     = output.apps.services["prod/api"].deploy_subjects == ["repo:test@111/app@222:ref:refs/tags/v*"]
+    error_message = "A service in the code repo deploys under the ID-based subject."
+  }
+}
+
 run "releases_on_github_free" {
   command = plan
   variables {

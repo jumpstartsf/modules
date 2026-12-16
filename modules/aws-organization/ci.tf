@@ -29,10 +29,9 @@ locals {
       Action    = "sts:AssumeRoleWithWebIdentity"
       Principal = { Federated = { Ref = "GitHubOidc" } }
       Condition = {
-        StringEquals = {
-          "${local.github_oidc}:aud" = "sts.amazonaws.com"
-          "${local.github_oidc}:sub" = subjects
-        }
+        StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
+        # Like, not Equals: release subjects end in a tag pattern (refs/tags/v*).
+        StringLike = { "${local.github_oidc}:sub" = subjects }
       }
     }]
   } }

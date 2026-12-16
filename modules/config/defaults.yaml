@@ -299,6 +299,11 @@ scales:
 ci:
   repo: null                       # the code repo in github.org that holds infra/
   environment: infra               # GitHub environment the apply job runs in; deploys from main only
+  # The start of the code repo's GitHub OIDC subject, which the CI roles trust.
+  # null: "repo:<org>/<repo>". A repo with immutable subjects (GitHub's default
+  # for new repos) uses "repo:<org>@<org id>/<repo>@<repo id>": the setup
+  # guide's config script reads it from GitHub and sets it here.
+  oidc_subject_prefix: null
   # Checks every PR to the code repo must pass. "access / approval" is the grant
   # approval check (starter/.github/workflows/infra-access.yml); it passes at
   # once on a PR that adds no grant. "secrets / scan" scans the PR's commits

@@ -15,7 +15,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -38,7 +38,7 @@ data "terraform_remote_state" "aws_org" {
 }
 
 module "sso" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-sso?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-sso?ref=v1.0.1"
   aws         = module.config.aws
   account_ids = data.terraform_remote_state.aws_org.outputs.account_ids
   tags        = merge(module.config.tags, { stack = "aws-sso" })
