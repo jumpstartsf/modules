@@ -40,6 +40,18 @@ module "cloudflare" {
   google_idp_client_secret = var.google_idp_client_secret
 }
 
+# The zone already exists: the guide has you add the domain to Cloudflare
+# first, and the tokens can't create zones. Adopt it on the first apply.
+data "cloudflare_zones" "existing" {
+  account = { id = module.config.cloudflare.account_id }
+  name    = module.config.client.domain
+}
+
+import {
+  to = module.cloudflare.cloudflare_zone.this
+  id = one(data.cloudflare_zones.existing.result).id
+}
+
 # Each site builds from its repo on every push. Cloudflare's GitHub app must
 # be installed on the org first (runbook).
 module "pages" {
