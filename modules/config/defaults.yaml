@@ -178,6 +178,21 @@ databases: {}
 # (docs/runbook.md).
 sites: {}
 
+# How much Jumpstart may reach (docs/monitoring.md).
+jumpstart:
+  # managed: Jumpstart may connect where this file allows (monitoring below,
+  # engineer access). self-managed: the modules and workflows only; turning
+  # on monitoring or engineer access fails the plan.
+  mode: managed
+  # Let Jumpstart engineers (people lines with jumpstart: true and no teams)
+  # hold time-boxed grants. An engineer is active only while this is true and
+  # they hold an unexpired grant; otherwise they are suspended everywhere on
+  # the next apply. false is how a client takes engineer access away.
+  engineer_access: false
+  # Teams whose members approve every grant to a Jumpstart engineer, whatever
+  # access_policy says. The policy's approvals and max_days still apply.
+  engineer_approvers: [admin]
+
 # Jumpstart watching this client's AWS (docs/monitoring.md). Off until the
 # client agrees. Jumpstart then sends the four values below; nothing else
 # about Jumpstart is in this file. Turning it off removes every role, link

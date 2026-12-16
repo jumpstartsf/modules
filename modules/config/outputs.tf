@@ -128,6 +128,22 @@ output "client" {
   }
 }
 
+output "jumpstart" {
+  description = "How much Jumpstart may reach (docs/monitoring.md): mode, whether its engineers may hold grants, who approves them, and the engineers listed in people."
+  value = {
+    mode               = local.jumpstart.mode
+    engineer_access    = local.jumpstart.engineer_access
+    engineer_approvers = local.jumpstart.engineer_approvers
+    engineers          = local.jumpstart_engineers
+    active_engineers   = sort([for e, p in local.active_people : e if p.jumpstart])
+  }
+
+  precondition {
+    condition     = length(local.bad_jumpstart) == 0
+    error_message = "Fix the jumpstart settings (docs/monitoring.md): ${join("; ", local.bad_jumpstart)}."
+  }
+}
+
 output "monitoring" {
   description = "Jumpstart's read access into this client's accounts (docs/monitoring.md), or null when monitoring is off."
   value       = local.monitoring
@@ -135,6 +151,10 @@ output "monitoring" {
   precondition {
     condition     = length(local.bad_monitoring) == 0
     error_message = "Fix the monitoring settings (docs/monitoring.md): ${join("; ", local.bad_monitoring)}."
+  }
+  precondition {
+    condition     = length(local.bad_jumpstart) == 0
+    error_message = "Fix the jumpstart settings (docs/monitoring.md): ${join("; ", local.bad_jumpstart)}."
   }
 }
 

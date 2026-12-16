@@ -1,0 +1,18 @@
+# Jumpstart engineer access on: e has an unexpired grant, f's has lapsed.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [engineers] }
+  - { email: c@test.example, given_name: C, family_name: Three, github: c-three, teams: [admin] }
+  - { email: d@test.example, given_name: D, family_name: Four, github: d-four, teams: [ops] }
+  - { email: e@test.example, given_name: E, family_name: Five, github: e-five, jumpstart: true }
+  - { email: f@test.example, given_name: F, family_name: Six, github: f-six, jumpstart: true }
+github: { org: test, repos: { app: {} } }
+jumpstart: { engineer_access: true }
+# Long limits so these fixed dates stay valid. ops would approve anyone
+# else's grant; a Jumpstart engineer's needs admin.
+access_policy:
+  - { system: "*", scope: "*", role: "*", approvers: [ops, admin], max_days: 36500 }
+grants:
+  - { person: e@test.example, scope: dev, role: readonly, expires: "2099-01-01", ticket: INC-1 }
+  - { person: e@test.example, system: cloudflare, scope: shared, role: readonly, expires: "2099-01-01", ticket: INC-1 }
+  - { person: f@test.example, scope: dev, role: readonly, expires: "2020-01-01", ticket: INC-0 }

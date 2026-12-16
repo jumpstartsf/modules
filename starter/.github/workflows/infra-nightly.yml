@@ -2,7 +2,9 @@
 # stacks so expired grants are removed even when nobody merges anything, then
 # plan every stack and fail if the live infrastructure has drifted from the
 # code: main's stacks against main, and prod's against the latest release,
-# which is what prod runs.
+# which is what prod runs. Then write the Google and Cloudflare status report
+# Jumpstart's console reads (nothing when jumpstart.mode is self-managed;
+# Jumpstart's docs/monitoring.md).
 #
 # The account and region come from the AWS_ACCOUNT_ID and AWS_REGION
 # variables of the infra environment and the repository's
@@ -97,3 +99,19 @@ jobs:
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+
+  # Read-only. Jumpstart can read the report only through its GitHub App,
+  # while this repo has the app installed.
+  report:
+    needs: expire-grants
+    if: always()
+    permissions:
+      contents: read
+      id-token: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@630593aa1e68f18bc11ef44b427fda25dae03671 # main after reusable-workflows#3; re-pin to the release that adds it
+    with:
+      environment: infra   # the Google provider trusts this environment; the job reads none of its secrets
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}

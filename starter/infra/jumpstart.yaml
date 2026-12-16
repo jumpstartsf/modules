@@ -81,6 +81,14 @@ cloudflare:
 #   security: { guardduty: false }
 # network: { mode: hub }    # only if you need the shared Transit Gateway (about $180 a month)
 
+# How much Jumpstart may reach (Jumpstart's docs/monitoring.md). managed
+# allows monitoring and engineer access below, each off until turned on.
+# self-managed: modules and workflows only, and the plan refuses any
+# Jumpstart access.
+# jumpstart:
+#   mode: managed             # or self-managed
+#   engineer_access: false    # true: Jumpstart engineers may hold grants a client admin approves
+
 # Monitoring by Jumpstart: a read-only role, a CloudWatch cross-account link
 # and alert forwarding in every account (Jumpstart's docs/monitoring.md).
 # Jumpstart sends these values; set enabled: false to revoke.

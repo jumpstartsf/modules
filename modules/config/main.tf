@@ -120,13 +120,23 @@ locals {
 
   # ---- people and grants ---------------------------------------------------
 
+  # A Jumpstart engineer (jumpstart: true) is active only while the client
+  # allows engineer access and the engineer holds an unexpired grant, so their
+  # Google account is suspended again once the last grant lapses
+  # (docs/monitoring.md).
   people = [for p in try(local.c.people, []) : {
     email       = lower(p.email)
     given_name  = p.given_name
     family_name = p.family_name
     github      = try(tostring(p.github), null)
     teams       = try(tolist(p.teams), [])
-    status      = try(p.status, "active")
+    jumpstart   = try(p.jumpstart, false) == true
+    declared    = try(p.status, "active")
+    status = (
+      try(p.jumpstart, false) != true ? try(p.status, "active")
+      : local.jumpstart.engineer_access == true && contains(local.active_grant_people, lower(p.email)) ? try(p.status, "active")
+      : "suspended"
+    )
   }]
   active_people = { for p in local.people : p.email => p if p.status == "active" }
 
@@ -147,8 +157,9 @@ locals {
     for g in local.grants : g
     if try(timecmp(plantimestamp(), "${g.expires}T23:59:59Z") < 0, false)
   ]
-  aws_grants        = [for g in local.grants : g if g.system == "aws"]
-  active_aws_grants = [for g in local.active_grants : g if g.system == "aws"]
+  active_grant_people = distinct([for g in local.active_grants : g.person])
+  aws_grants          = [for g in local.grants : g if g.system == "aws"]
+  active_aws_grants   = [for g in local.active_grants : g if g.system == "aws"]
 
   # ---- scopes and accounts -------------------------------------------------
 
@@ -490,6 +501,23 @@ locals {
     name    = "archive" # aws-security-archive-logs-<account id>-s3
     trail   = "aws-mgmt-org-trail"
   })
+
+  # ---- Jumpstart's access (docs/monitoring.md) -------------------------------
+  # mode self-managed: the modules and workflows only. Every Jumpstart
+  # connection this config controls stays off, and turning one on fails the
+  # plan.
+
+  jumpstart           = merge(local.d.jumpstart, try(local.c.jumpstart, {}))
+  jumpstart_engineers = sort([for p in local.people : p.email if p.jumpstart])
+  bad_jumpstart = concat(
+    contains(["managed", "self-managed"], local.jumpstart.mode) ? [] : ["jumpstart.mode must be managed or self-managed"],
+    contains([true, false], local.jumpstart.engineer_access) ? [] : ["jumpstart.engineer_access must be true or false"],
+    length(local.jumpstart.engineer_approvers) > 0 ? [] : ["jumpstart.engineer_approvers is empty, so nobody could approve an engineer's grant"],
+    [for t in local.jumpstart.engineer_approvers : "jumpstart.engineer_approvers: unknown team ${t}" if !contains(keys(local.access), t)],
+    local.jumpstart.mode != "self-managed" || !local.monitoring_in.enabled ? [] : ["jumpstart.mode is self-managed, so monitoring must stay off"],
+    local.jumpstart.mode != "self-managed" || local.jumpstart.engineer_access != true ? [] : ["jumpstart.mode is self-managed, so engineer_access must stay off"],
+    [for p in local.people : "${p.email}: a Jumpstart engineer gets access by grant only, so teams must be empty" if p.jumpstart && length(p.teams) > 0],
+  )
 
   # ---- Monitoring (docs/monitoring.md) ---------------------------------------
   # Client side: a read role in every account that trusts only Jumpstart's
@@ -900,16 +928,21 @@ locals {
 
   # Who may approve a grant: active people with a GitHub username in one of the
   # rule's approving teams, never the grantee.
+  # A Jumpstart engineer's grant is approved by jumpstart.engineer_approvers,
+  # whatever the rule says; the rule still sets approvals and max_days.
   access_grants = [for g in local.grants : merge(g, {
     active    = contains(local.active_grants, g)
+    jumpstart = contains(local.jumpstart_engineers, g.person)
     rule      = local.rule_for["${g.system}/${g.scope}/${g.role}"]
-    approvers = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers, [])
+    approvers = (contains(local.jumpstart_engineers, g.person) ? local.jumpstart.engineer_approvers
+    : try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers, []))
     approvals = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvals, 0)
     max_days  = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].max_days, 0)
     approver_logins = try(sort([
       for e, p in local.active_people : p.github
-      if p.github != null && e != g.person
-      && length(setintersection(p.teams, local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers)) > 0
+      if p.github != null && e != g.person && !p.jumpstart
+      && length(setintersection(p.teams, contains(local.jumpstart_engineers, g.person) ? local.jumpstart.engineer_approvers
+      : local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers)) > 0
     ]), [])
   })]
 
@@ -1108,7 +1141,7 @@ locals {
     if !contains(["rolling", "blue-green", "canary"], s.deployment)
   ]
 
-  bad_status = [for p in local.people : "${p.email}: ${p.status}" if !contains(["active", "suspended"], p.status)]
+  bad_status = [for p in local.people : "${p.email}: ${p.declared}" if !contains(["active", "suspended"], p.declared)]
   duplicate_people = [
     for e in distinct([for p in local.people : p.email]) : e
     if length([for p in local.people : p if p.email == e]) > 1

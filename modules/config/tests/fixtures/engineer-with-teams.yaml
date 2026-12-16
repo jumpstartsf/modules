@@ -1,0 +1,5 @@
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin] }
+  - { email: e@test.example, given_name: E, family_name: Five, jumpstart: true, teams: [engineers] }
+jumpstart: { engineer_access: true }
