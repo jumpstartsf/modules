@@ -1,0 +1,16 @@
+# Three external tunnel apps on a Pro zone: two own rules, the third shares
+# the last one. No runners, so no Orchard app.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: test, plan: team }
+cloudflare:
+  account_id: abc123
+  plan: pro
+tunnels:
+  lab: {}
+services:
+  api: { type: tunnel, tunnel: lab, origin: "http://localhost:8001", exposure: external, rate_limit: { requests: 100, period: 1m } }
+  blog: { type: tunnel, tunnel: lab, origin: "http://localhost:8002", exposure: external, rate_limit: { requests: 30, period: 10s } }
+  cms: { type: tunnel, tunnel: lab, origin: "http://localhost:8003", exposure: external, rate_limit: { requests: 600, period: 1m, timeout: 1h } }

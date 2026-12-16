@@ -177,8 +177,35 @@ golden_paths:
     allow: []                      # Cloudflare roles let in; [] is every role in cloudflare.roles
     session: 24h
 
+  # An app on the client's own machine, published through a Cloudflare Tunnel
+  # (a service with type: tunnel). internal: behind Access for the allowed
+  # Cloudflare roles and teams. external: public, behind the WAF and a rate
+  # limit. docs/tunnels.md.
+  tunnel_service:
+    exposure: internal             # internal | external
+    allow: [admin]                 # Cloudflare roles (internal only)
+    teams: []                      # teams from the access matrix (internal only)
+    session: 24h
+    # external only. Free zones: one zone-wide rule, 10s period and timeout.
+    rate_limit: { requests: 100, period: 10s, timeout: 10s }
+    origin_server_name: null       # the name the origin's certificate carries
+    origin_ca: null                # a CA file name under /etc/cloudflared/ca/ on every replica
+    enabled: true
+
+# Services: name -> { type: ecs-service (the default) | tunnel, ... }. An
+# ecs-service runs in every environment (golden_paths.ecs_service). A tunnel
+# service is an app on the client's own machines (golden_paths.tunnel_service):
+#   { type: tunnel, tunnel: <name under tunnels>, origin: http://10.0.0.20:3000,
+#     host: <name>.<domain>, exposure: internal | external, allow, teams }
 services: {}
 databases: {}
+# Cloudflare Tunnels: one per site or LAN, <prefix>-<name> in Cloudflare.
+# name -> { replicas: 2, connected: false }. Every machine that runs
+# cloudflared with the tunnel's token is a replica (tunnels/install-connector.sh).
+# connected: true once the replicas show as healthy; it turns on the tunnel's
+# health alert. With on-prem runners, the Orchard controller is published as
+# the internal tunnel service orchard (ci.runners.onprem.tunnel).
+tunnels: {}
 # Static sites: name -> { repo, host, and any pages_site field }. Each is a
 # Cloudflare Pages project <prefix>-<name> (served at <prefix>-<name>.pages.dev),
 # deploying repo's branch on every push; host adds a custom domain in the zone.
@@ -384,6 +411,11 @@ ci:
       pools: {}
       # The Orchard controller the bridge talks to, e.g. https://orchard.lan:6120.
       orchard_url: null
+      # The tunnel that publishes the controller as orchard.<domain>, an
+      # internal app for ops and admin (docs/tunnels.md). null: the only
+      # tunnel, if there is exactly one. Override it with a service named
+      # orchard, or set that service's enabled: false.
+      tunnel: null
       # The client's own runner GitHub App (the setup guide makes it): its
       # numeric app ID and installation ID. Its key stays on the bridge host.
       github_app_id: null

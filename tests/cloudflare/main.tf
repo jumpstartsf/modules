@@ -1,4 +1,4 @@
-# Wires config, cf-account and cf-pages together for terraform test, against
+# Wires config, cf-account, cf-pages and cf-tunnel together for terraform test, against
 # a mocked Cloudflare provider. Run from here: terraform init && terraform test
 
 terraform {
@@ -34,4 +34,16 @@ module "pages" {
   # Previews sign in with the same Google login and cf-shared-* groups.
   access_idp_id    = module.cloudflare.access_idp_id
   access_group_ids = module.cloudflare.access_group_ids
+}
+
+module "tunnels" {
+  source       = "../../modules/cf-tunnel"
+  account_id   = module.config.cloudflare.account_id
+  zone_id      = module.cloudflare.zone_id
+  team         = module.config.cloudflare.team
+  idp_id       = module.cloudflare.access_idp_id
+  group_ids    = module.cloudflare.access_group_ids
+  tunnels      = module.config.apps.tunnels
+  services     = module.config.apps.tunnel_services
+  alert_emails = module.config.apps.tunnel_alert_emails
 }

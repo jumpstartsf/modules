@@ -1,7 +1,8 @@
 # Cloudflare: the zone and its TLS and security settings, dashboard members,
 # Zero Trust (Google sign-in, an Access group per Cloudflare role, the
-# internal apps and the access request portal), and the static sites in
-# `sites` on Cloudflare Pages, deployed from GitHub. CI signs in with
+# internal apps and the access request portal), the static sites in `sites`
+# on Cloudflare Pages, deployed from GitHub, and the Cloudflare Tunnels in
+# `tunnels` with the type: tunnel services they publish (docs/tunnels.md). CI signs in with
 # CLOUDFLARE_API_TOKEN; apply also has TF_VAR_google_idp_client_secret.
 #   terraform init -backend-config=backend.hcl
 #
@@ -65,6 +66,21 @@ module "pages" {
   access_group_ids = module.cloudflare.access_group_ids
 }
 
+# Apps on your own machines, through a Cloudflare Tunnel per site. After the
+# first apply, run tunnels/install-connector.sh on each machine with the token
+# token_steps points to.
+module "tunnels" {
+  source       = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-tunnel?ref=v1.0.2"
+  account_id   = module.config.cloudflare.account_id
+  zone_id      = module.cloudflare.zone_id
+  team         = module.config.cloudflare.team
+  idp_id       = module.cloudflare.access_idp_id
+  group_ids    = module.cloudflare.access_group_ids
+  tunnels      = module.config.apps.tunnels
+  services     = module.config.apps.tunnel_services
+  alert_emails = module.config.apps.tunnel_alert_emails
+}
+
 output "name_servers" {
   value = module.cloudflare.name_servers
 }
@@ -85,4 +101,13 @@ output "site_urls" {
 output "saml_app" {
   description = "ACS URL, entity ID, NameID and groups for the Google SAML app that signs people in to Access."
   value       = module.cloudflare.saml_app
+}
+
+output "tunnel_token_steps" {
+  description = "Where to copy each tunnel's token for tunnels/install-connector.sh. Terraform never reads it."
+  value       = module.tunnels.token_steps
+}
+
+output "tunnel_urls" {
+  value = module.tunnels.urls
 }

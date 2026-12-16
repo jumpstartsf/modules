@@ -14,9 +14,11 @@ driven by one `jumpstart.yaml`.
   starter does, against `examples/acme`.
 - `runners/onprem/`: the bridge and install scripts for CI runners on a
   client's own machines, through Orchard.
+- `tunnels/`: the connector install and rotation scripts for apps on a
+  client's own machines, published through Cloudflare Tunnels.
 - `docs/`: how client releases, access requests and CI runners work
-  (`docs/runners.md`), and how much Jumpstart may reach in a client
-  (`docs/monitoring.md`).
+  (`docs/runners.md`), apps on a client's own machines (`docs/tunnels.md`),
+  and how much Jumpstart may reach in a client (`docs/monitoring.md`).
 
 Stacks pin a release:
 
