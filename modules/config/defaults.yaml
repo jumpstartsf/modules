@@ -17,6 +17,10 @@ identity:
   # groups, SAML apps and 2-step verification still work, so Terraform and SSO
   # are unchanged; mail for the domain must come from somewhere else.
   provider: google-workspace
+  # The Google customer ID (C0...: Admin console > Account > Account settings).
+  # The setup guide's config script fills it in from gcloud. null leaves the
+  # identity stack's provider without one.
+  customer_id: null
   github_username_attribute: github_username   # custom Workspace user attribute
   # The Terraform service account's email (<name>@<project>.iam.gserviceaccount.com).
   # Needed when CI signs in through Workload Identity Federation: with no key
