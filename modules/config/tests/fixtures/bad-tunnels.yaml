@@ -1,0 +1,19 @@
+# Every way a tunnel service can be wrong.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin] }
+github: { org: test, plan: team }
+cloudflare:
+  account_id: abc123
+  access_apps: { wiki: { host: wiki.test.example, allow: [admin] } }
+tunnels:
+  office: { replicas: 2 }
+services:
+  nologin: { type: tunnel, tunnel: office, origin: "http://10.0.0.5:80" }
+  local:   { type: tunnel, tunnel: office, origin: "http://localhost:3000", exposure: external }
+  ghost:   { type: tunnel, tunnel: nowhere, origin: "ftp://x", exposure: external }
+  wiki:    { type: tunnel, tunnel: office, origin: "http://10.0.0.6", host: wiki.test.example, exposure: external, allow: [admin] }
+  ecsy:    { type: tunnel, tunnel: office, origin: "http://10.0.0.7", exposure: external, port: 8080, rate_limit: { period: 1m } }
+  away:    { type: tunnel, tunnel: office, origin: "http://10.0.0.8", host: away.other.example, exposure: public }
+  weird:   { type: lambda }

@@ -1,8 +1,10 @@
 # Cloudflare: the zone and its security settings, dashboard members and their
 # roles, and Zero Trust: Google sign-in (a Google SAML app, or an OAuth
 # client), an Access group per Cloudflare role that checks the Google group of
-# the same name at sign-in, the internal apps behind Access, and the access
-# request portal.
+# the same name at sign-in (and per team a tunnel app allows), the internal
+# apps behind Access, and the access request portal. Also the zone's
+# rulesets: rate limits for external tunnel apps and, on paid plans, the
+# Cloudflare Managed Ruleset.
 
 locals {
   cf         = var.cloudflare
@@ -19,6 +21,8 @@ locals {
   group_ids = merge(
     { for k, g in cloudflare_zero_trust_access_group.this : k => g.id },
     { for k, g in cloudflare_zero_trust_access_group.saml : k => g.id },
+    { for k, g in cloudflare_zero_trust_access_group.team : k => g.id },
+    { for k, g in cloudflare_zero_trust_access_group.team_saml : k => g.id },
   )
 }
 
@@ -177,6 +181,32 @@ resource "cloudflare_zero_trust_access_group" "saml" {
   }]
 }
 
+# team-<team>: the people group of a team a tunnel app allows (cf-tunnel).
+resource "cloudflare_zero_trust_access_group" "team" {
+  for_each   = local.oauth ? local.cf.team_groups : {}
+  account_id = local.account_id
+  name       = each.key
+  include = [{
+    gsuite = {
+      email                = each.value.email
+      identity_provider_id = local.idp_id
+    }
+  }]
+}
+
+resource "cloudflare_zero_trust_access_group" "team_saml" {
+  for_each   = local.saml ? local.cf.team_groups : {}
+  account_id = local.account_id
+  name       = each.key
+  include = [{
+    saml = {
+      attribute_name       = "groups"
+      attribute_value      = each.key
+      identity_provider_id = local.idp_id
+    }
+  }]
+}
+
 # Internal apps: cf-shared-<name>-app, allowing the listed Cloudflare roles.
 resource "cloudflare_zero_trust_access_policy" "app" {
   for_each         = local.zero_trust ? local.cf.apps : {}
@@ -245,5 +275,50 @@ resource "cloudflare_zero_trust_access_application" "portal" {
   policies = [{
     id         = local.saml ? cloudflare_zero_trust_access_policy.portal_saml[0].id : cloudflare_zero_trust_access_policy.portal[0].id
     precedence = 1
+  }]
+}
+
+# ---- Zone rulesets ---------------------------------------------------------------
+# A zone has one entry ruleset per phase, so these live here, not in each
+# golden path. The rules come from the config module.
+
+# Rate limits for external tunnel apps. Free: one zone-wide rule on the path;
+# Pro and Business: one per app by host (config's rate_limits).
+resource "cloudflare_ruleset" "ratelimit" {
+  count   = length(local.cf.rate_limits) > 0 ? 1 : 0
+  zone_id = cloudflare_zone.this.id
+  name    = "Jumpstart rate limits"
+  kind    = "zone"
+  phase   = "http_ratelimit"
+  rules = [for r in local.cf.rate_limits : {
+    ref         = r.ref
+    description = r.description
+    expression  = r.expression
+    action      = "block"
+    ratelimit = {
+      characteristics     = ["ip.src", "cf.colo.id"]
+      period              = r.period
+      requests_per_period = r.requests
+      mitigation_timeout  = r.timeout
+    }
+  }]
+}
+
+# The Cloudflare Managed Ruleset, on Pro and up once an external tunnel app
+# exists. Free zones get the Free Managed Ruleset from Cloudflare by default.
+resource "cloudflare_ruleset" "managed_waf" {
+  count   = local.cf.managed_waf ? 1 : 0
+  zone_id = cloudflare_zone.this.id
+  name    = "Jumpstart managed WAF"
+  kind    = "zone"
+  phase   = "http_request_firewall_managed"
+  rules = [{
+    ref         = "cloudflare-managed-ruleset"
+    description = "Cloudflare Managed Ruleset"
+    expression  = "true"
+    action      = "execute"
+    action_parameters = {
+      id = "efb7b8c949ac4650a09736fc376e9aee"
+    }
   }]
 }

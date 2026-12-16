@@ -1132,3 +1132,87 @@ run "rejects_bad_runners" {
   }
   expect_failures = [output.client]
 }
+
+run "tunnel_services" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/tunnels.yaml"
+  }
+
+  assert {
+    condition     = output.apps.tunnels["office"].name == "test-office" && output.apps.tunnels["office"].replicas == 2
+    error_message = "A tunnel is <prefix>-<name>, with its replicas."
+  }
+  assert {
+    condition     = output.apps.tunnel_services["grafana"].host == "grafana.test.example" && output.apps.tunnel_services["grafana"].internal
+    error_message = "A tunnel service is internal at <name>.<domain> by default."
+  }
+  assert {
+    condition     = jsonencode(output.apps.tunnel_services["grafana"].access_groups) == jsonencode(["cf-shared-admin", "cf-shared-readonly", "team-ops"])
+    error_message = "An internal app allows its Cloudflare roles and teams."
+  }
+  assert {
+    condition     = length([for k in keys(output.apps.services) : k if endswith(k, "/grafana")]) == 0
+    error_message = "Tunnel services are not ECS services."
+  }
+  assert {
+    condition     = output.apps.tunnel_services["orchard"].origin == "https://controller.local:6120" && output.apps.tunnel_services["orchard"].origin_server_name == "orchard-controller"
+    error_message = "With on-prem runners, the Orchard controller is published from its LAN address, checked against its own certificate."
+  }
+  assert {
+    condition     = output.apps.tunnel_services["orchard"].ca_pool == "/etc/cloudflared/ca/orchard.crt" && jsonencode(output.apps.tunnel_services["orchard"].access_groups) == jsonencode(["team-ops", "team-admin"])
+    error_message = "Orchard is internal, for the ops and admin teams."
+  }
+  assert {
+    condition     = keys(output.cloudflare.team_groups) == ["team-admin", "team-ops"]
+    error_message = "Only the teams a tunnel app allows get an Access group."
+  }
+  assert {
+    condition     = length(output.cloudflare.rate_limits) == 1 && output.cloudflare.rate_limits[0].requests == 50 && output.cloudflare.rate_limits[0].period == 10
+    error_message = "A Free zone gets one zone-wide rate limit, the tightest of its external apps."
+  }
+  assert {
+    condition     = strcontains(output.cloudflare.rate_limits[0].expression, "http.request.uri.path") && !output.cloudflare.managed_waf
+    error_message = "Free rules match on the path only, and the paid managed ruleset stays off."
+  }
+  assert {
+    condition     = output.apps.tunnel_services["status"].rate_limit == null ? false : output.apps.tunnel_services["status"].rate_limit.timeout == 10
+    error_message = "An external app's rate limit takes the golden-path defaults."
+  }
+  assert {
+    condition     = output.apps.tunnel_alert_emails == ["team-ops@test.example", "team-admin@test.example"]
+    error_message = "Tunnel health alerts go to the ops and admin teams."
+  }
+}
+
+run "tunnel_rate_limits_pro" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/tunnels-pro.yaml"
+  }
+
+  assert {
+    condition     = [for r in output.cloudflare.rate_limits : r.ref] == ["jumpstart-tunnel-api", "jumpstart-tunnel-shared"]
+    error_message = "Pro has two rules: the first app gets its own, the rest share the last."
+  }
+  assert {
+    condition     = output.cloudflare.rate_limits[0].expression == "(http.host eq \"api.test.example\")" && output.cloudflare.rate_limits[0].period == 60
+    error_message = "Paid plans match each app by host, with its own period."
+  }
+  assert {
+    condition     = output.cloudflare.rate_limits[1].requests == 30 && strcontains(output.cloudflare.rate_limits[1].expression, "\"cms.test.example\"")
+    error_message = "A shared rule covers every remaining host with the tightest limit among them."
+  }
+  assert {
+    condition     = output.cloudflare.managed_waf && !contains(keys(output.apps.tunnel_services), "orchard")
+    error_message = "Pro runs the managed ruleset; no runners means no Orchard app."
+  }
+}
+
+run "bad_tunnels" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-tunnels.yaml"
+  }
+  expect_failures = [output.client]
+}

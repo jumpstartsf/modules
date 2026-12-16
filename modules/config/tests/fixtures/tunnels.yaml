@@ -1,0 +1,50 @@
+# Apps on the client's own machines through a Cloudflare Tunnel, on a Free
+# zone with Google SAML sign-in, plus on-prem runners whose Orchard controller
+# is published on the same tunnel.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin] }
+  - { email: o@test.example, given_name: O, family_name: Ops, teams: [ops] }
+github: { org: test, plan: team, repos: { app: {} } }
+ci:
+  repo: app
+  runners:
+    package: github-onprem
+    onprem:
+      orchard_url: https://controller.local:6120
+      github_app_id: 1
+      github_app_installation_id: 2
+      classes: { terraform: linux }
+      pools:
+        linux: { os: linux, image: ghcr.io/cirruslabs/ubuntu-runner-arm64:latest }
+cloudflare:
+  account_id: abc123
+  team: testco
+  google_saml:
+    sso_url: https://accounts.google.com/o/saml2/idp?idpid=C0abc
+    entity_id: https://accounts.google.com/o/saml2?idpid=C0abc
+    certificate: "-----BEGIN CERTIFICATE-----\nMIIfake\n-----END CERTIFICATE-----"
+tunnels:
+  office: { replicas: 2, connected: true }
+services:
+  grafana:
+    type: tunnel
+    tunnel: office
+    origin: http://10.0.0.20:3000
+    allow: [admin, readonly]
+    teams: [ops]
+    session: 8h
+  status:
+    type: tunnel
+    tunnel: office
+    origin: http://10.0.0.21:8080
+    exposure: external
+    rate_limit: { requests: 50 }
+  shop:
+    type: tunnel
+    tunnel: office
+    origin: https://10.0.0.22
+    host: shop.test.example
+    exposure: external
+    rate_limit: { requests: 200 }

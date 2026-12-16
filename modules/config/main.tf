@@ -363,8 +363,15 @@ locals {
   gp_db   = merge(local.d.golden_paths.postgres, try(local.c.golden_paths.postgres, {}))
   gp_site = merge(local.d.golden_paths.pages_site, try(local.c.golden_paths.pages_site, {}))
 
-  services_in  = merge(local.d.services, try(local.c.services, {}))
-  databases_in = merge(local.d.databases, try(local.c.databases, {}))
+  # Every service in config; services_in is the ECS ones, tunnel_services_in
+  # the apps on the client's own machines (see Tunnels below). A client's
+  # services.orchard is laid over the Orchard controller's default service.
+  services_all = merge(local.d.services, local.orchard_service, {
+    for name, s in try(local.c.services, {}) : name => merge(try(local.orchard_service[name], {}), s)
+  })
+  services_in        = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") != "tunnel" }
+  tunnel_services_in = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") == "tunnel" }
+  databases_in       = merge(local.d.databases, try(local.c.databases, {}))
 
   # DNS: prod-like environments serve <name>.<domain>; others <name>.<env>.<domain>.
   env_subdomain = { for k, e in local.environments : k => try(e.subdomain, k == "prod" ? "" : k) }
@@ -934,6 +941,16 @@ locals {
       allow   = [for r in a.allow : "cf-shared-${r}"]
       session = try(a.session, "24h")
     } }
+    # Access groups for the teams a tunnel app allows (team-<team>), as the
+    # SAML app sends them or by Google group email with OAuth.
+    team_groups = { for team in local.tunnel_teams : "team-${team}" => {
+      team  = team
+      email = "team-${team}@${local.client.domain}"
+    } }
+    # The zone's rate limiting rules for external tunnel apps, and whether the
+    # Cloudflare Managed Ruleset runs (Pro and up; Free has its own free one).
+    rate_limits = local.rate_limits
+    managed_waf = local.cloudflare.plan != "free" && length(local.external_apps) > 0
     # Everyone in people may open the portal; it decides what they can ask for.
     portal = local.cloudflare.access_portal.host == null ? null : {
       host    = local.cloudflare.access_portal.host
@@ -961,6 +978,121 @@ locals {
     previews      = try(s.previews, local.gp_site.previews)
     host          = try(s.host, null)
   } }
+
+  # ---- Tunnels -------------------------------------------------------------------
+  # Apps on the client's own machines, published through a Cloudflare Tunnel
+  # (cf-tunnel). One tunnel per site or LAN; every machine running cloudflared
+  # with its token is a replica. A service with type: tunnel names its tunnel,
+  # its origin as the replicas see it, and whether it is internal (Access) or
+  # external (WAF and a rate limit). docs/tunnels.md.
+
+  gp_tunnel  = merge(local.d.golden_paths.tunnel_service, try(local.c.golden_paths.tunnel_service, {}))
+  tunnels_in = merge(local.d.tunnels, try(local.c.tunnels, {}))
+  tunnels = { for name, t in local.tunnels_in : name => {
+    name      = "${local.prefix}-${name}"
+    replicas  = try(tonumber(t.replicas), 1)
+    connected = try(t.connected, false) == true
+  } }
+
+  # With on-prem runners, the Orchard controller is an internal app for ops
+  # and admin, on ci.runners.onprem.tunnel (or the only tunnel). Its origin is
+  # the controller's LAN address; its certificate is self-signed and always
+  # names orchard-controller, so the replicas check it against that CA.
+  orchard_tunnel = (local.runners_onprem && local.runners_in.onprem.orchard_url != null
+    ? try(coalesce(local.runners_in.onprem.tunnel, length(local.tunnels_in) == 1 ? one(keys(local.tunnels_in)) : null), null)
+  : null)
+  orchard_service = local.orchard_tunnel == null ? {} : {
+    orchard = {
+      type               = "tunnel"
+      tunnel             = local.orchard_tunnel
+      origin             = local.runners_in.onprem.orchard_url
+      exposure           = "internal"
+      allow              = []
+      teams              = [for t in ["ops", "admin"] : t if contains(keys(local.access), t)]
+      origin_server_name = "orchard-controller"
+      origin_ca          = "orchard.crt"
+    }
+  }
+
+  # Durations a rate limit may use, in seconds.
+  durations = { "10s" = 10, "1m" = 60, "2m" = 120, "5m" = 300, "10m" = 600, "1h" = 3600, "1d" = 86400 }
+  # What each Cloudflare plan allows for rate limiting rules.
+  rate_limit_plans = {
+    free     = { rules = 1, by_host = false, periods = [10], timeouts = [10] }
+    pro      = { rules = 2, by_host = true, periods = [10, 60], timeouts = [10, 60, 120, 300, 600, 3600] }
+    business = { rules = 5, by_host = true, periods = [10, 60, 120, 300, 600], timeouts = [10, 60, 120, 300, 600, 3600, 86400] }
+  }
+  rl_plan = try(local.rate_limit_plans[local.cloudflare.plan], local.rate_limit_plans.free)
+
+  ts_exposure = { for name, s in local.tunnel_services_in : name => try(tostring(s.exposure), local.gp_tunnel.exposure) }
+  ts_rate     = { for name, s in local.tunnel_services_in : name => merge(local.gp_tunnel.rate_limit, try(s.rate_limit, {})) }
+
+  tunnel_services = { for name, s in local.tunnel_services_in : name => {
+    tunnel      = try(tostring(s.tunnel), null)
+    tunnel_name = try(local.tunnels[tostring(s.tunnel)].name, null)
+    origin      = try(tostring(s.origin), null)
+    host        = try(tostring(s.host), "${name}.${local.client.domain}")
+    exposure    = local.ts_exposure[name]
+    internal    = local.ts_exposure[name] != "external"
+    enabled     = try(s.enabled, local.gp_tunnel.enabled) == true
+    session     = try(tostring(s.session), local.gp_tunnel.session)
+    # The Access groups (cf-account) the app's policy includes.
+    access_groups = local.ts_exposure[name] == "external" ? [] : concat(
+      [for r in try(tolist(s.allow), local.gp_tunnel.allow) : "cf-shared-${r}"],
+      [for t in try(tolist(s.teams), local.gp_tunnel.teams) : "team-${t}"],
+    )
+    origin_server_name = try(tostring(s.origin_server_name), local.gp_tunnel.origin_server_name)
+    ca_pool            = try(s.origin_ca, local.gp_tunnel.origin_ca) == null ? null : "/etc/cloudflared/ca/${try(s.origin_ca, local.gp_tunnel.origin_ca)}"
+    rate_limit = local.ts_exposure[name] != "external" ? null : {
+      requests = try(tonumber(local.ts_rate[name].requests), 0)
+      period   = try(local.durations[tostring(local.ts_rate[name].period)], tonumber(local.ts_rate[name].period), 0)
+      timeout  = try(local.durations[tostring(local.ts_rate[name].timeout)], tonumber(local.ts_rate[name].timeout), 0)
+    }
+    app_name    = "cf-shared-${name}-app"
+    policy_name = "cf-shared-${name}-policy"
+  } }
+
+  # The zone's rate limiting rules, written by cf-account into the zone's one
+  # http_ratelimit ruleset. Pro and Business match each external app by host,
+  # one rule each; when there are more apps than rules, the last rule covers
+  # the rest with the tightest limit among them. Free can match only on the
+  # path, so one zone-wide rule takes the tightest limit of all.
+  external_apps = sort([for n, t in local.tunnel_services : n if t.enabled && !t.internal])
+  rl_own        = length(local.external_apps) <= local.rl_plan.rules ? local.external_apps : slice(local.external_apps, 0, local.rl_plan.rules - 1)
+  rl_shared     = [for n in local.external_apps : n if !contains(local.rl_own, n)]
+  # The tightest app of a group: fewest requests a second.
+  rl_tightest = { for k, g in { all = local.external_apps, shared = local.rl_shared } : k => (length(g) == 0 ? null : split("|", sort([
+    for n in g : format("%020.6f|%s", local.tunnel_services[n].rate_limit.requests / max(local.tunnel_services[n].rate_limit.period, 1), n)
+  ])[0])[1]) }
+  rate_limits = length(local.external_apps) == 0 ? [] : (!local.rl_plan.by_host ? [{
+    ref         = "jumpstart-tunnel-apps"
+    description = "Tunnel apps ${join(", ", local.external_apps)}: zone-wide, Free plans match on path only"
+    expression  = "(http.request.uri.path contains \"/\")"
+    requests    = local.tunnel_services[local.rl_tightest.all].rate_limit.requests
+    period      = local.tunnel_services[local.rl_tightest.all].rate_limit.period
+    timeout     = local.tunnel_services[local.rl_tightest.all].rate_limit.timeout
+    }] : concat([for n in local.rl_own : {
+      ref         = "jumpstart-tunnel-${n}"
+      description = "Tunnel app ${n}"
+      expression  = "(http.host eq \"${local.tunnel_services[n].host}\")"
+      requests    = local.tunnel_services[n].rate_limit.requests
+      period      = local.tunnel_services[n].rate_limit.period
+      timeout     = local.tunnel_services[n].rate_limit.timeout
+      }], length(local.rl_shared) == 0 ? [] : [{
+      ref         = "jumpstart-tunnel-shared"
+      description = "Tunnel apps ${join(", ", local.rl_shared)}: share one rule, the plan's last"
+      expression  = "(http.host in {${join(" ", [for n in local.rl_shared : "\"${local.tunnel_services[n].host}\""])}})"
+      requests    = local.tunnel_services[local.rl_tightest.shared].rate_limit.requests
+      period      = local.tunnel_services[local.rl_tightest.shared].rate_limit.period
+      timeout     = local.tunnel_services[local.rl_tightest.shared].rate_limit.timeout
+  }]))
+
+  # Teams whose Access group (team-<team>) a tunnel app allows.
+  tunnel_teams = sort(distinct(flatten([
+    for n, t in local.tunnel_services : [for g in t.access_groups : trimprefix(g, "team-") if startswith(g, "team-")]
+  ])))
+  # Who a tunnel's health alert emails: the ops and admin teams' groups.
+  tunnel_alert_emails = [for t in ["ops", "admin"] : "team-${t}@${local.client.domain}" if contains(keys(local.access), t)]
 
   # ---- Access policy -------------------------------------------------------------
   # What can be granted, who approves it and for how long. The first
@@ -1174,12 +1306,54 @@ locals {
   long_permission_sets = [for n in keys(local.permission_sets) : n if length(n) > 32]
 
   bad_services = flatten([
-    for name, s in local.services_in : concat(
+    for name, s in local.services_all : concat(
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
-      try(s.type, "ecs-service") == "ecs-service" ? [] : ["${name}: type must be ecs-service"],
+      contains(["ecs-service", "tunnel"], try(s.type, "ecs-service")) ? [] : ["${name}: type must be ecs-service or tunnel"],
       [for e in try(s.envs, []) : "${name}: unknown environment ${e}" if !contains(local.env_names, e)],
     )
   ])
+  # Hosts already taken in the zone, by what holds them.
+  taken_hosts = concat(
+    [for n, x in local.sites : { host = x.host, by = "sites.${n}" } if x.host != null],
+    [for n, a in local.cloudflare.access_apps : { host = a.host, by = "cloudflare.access_apps.${n}" }],
+    local.cloudflare.access_portal.host == null ? [] : [{ host = local.cloudflare.access_portal.host, by = "cloudflare.access_portal" }],
+    [for n, t in local.tunnel_services : { host = t.host, by = "services.${n}" }],
+  )
+  zero_trust_ready = local.cloudflare.zero_trust && local.cf_sign_in != null && local.cloudflare.team != null
+  ecs_only_fields  = ["port", "database", "scale", "env_overrides", "envs", "cpu", "memory", "health_check", "architecture", "repo"]
+
+  bad_tunnels = concat(
+    flatten([for name, t in local.tunnels_in : concat(
+      can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["tunnels.${name}: name must be 2-20 lowercase letters, digits or dashes"],
+      local.tunnels[name].replicas >= 1 ? [] : ["tunnels.${name}: replicas must be 1 or more"],
+    )]),
+    flatten([for name, s in local.tunnel_services_in : concat(
+      local.tunnel_services[name].tunnel != null && contains(keys(local.tunnels_in), coalesce(local.tunnel_services[name].tunnel, "-")) ? [] : ["services.${name}: tunnel must name a key under tunnels"],
+      can(regex("^https?://[^/\\s]+$", coalesce(local.tunnel_services[name].origin, "-"))) ? [] : ["services.${name}: origin must be http:// or https:// with a host and an optional port, as the replicas reach it"],
+      can(regex("^https?://(localhost|127\\.[0-9.]+|\\[::1\\])(:|$)", coalesce(local.tunnel_services[name].origin, "-"))) && try(local.tunnels[local.tunnel_services[name].tunnel].replicas, 1) > 1
+      ? ["services.${name}: origin is localhost, but tunnel ${local.tunnel_services[name].tunnel} has more than one replica; use the app's LAN address so every replica reaches it"] : [],
+      endswith(local.tunnel_services[name].host, ".${local.client.domain}") || local.tunnel_services[name].host == local.client.domain ? [] : ["services.${name}: host ${local.tunnel_services[name].host} must be in ${local.client.domain}"],
+      length([for h in local.taken_hosts : h if h.host == local.tunnel_services[name].host]) == 1 ? [] : ["services.${name}: host ${local.tunnel_services[name].host} is also used by ${join(", ", [for h in local.taken_hosts : h.by if h.host == local.tunnel_services[name].host && h.by != "services.${name}"])}"],
+      contains(["internal", "external"], local.tunnel_services[name].exposure) ? [] : ["services.${name}: exposure must be internal or external"],
+      [for f in local.ecs_only_fields : "services.${name}: ${f} is for ecs-service services, not tunnel ones" if can(s[f])],
+      can(regex("^[A-Za-z0-9._-]+$", coalesce(try(s.origin_ca, null), "x"))) ? [] : ["services.${name}: origin_ca must be a file name, without a path"],
+      local.tunnel_services[name].internal ? concat(
+        [for r in try(tolist(s.allow), local.gp_tunnel.allow) : "services.${name}: allow: no Cloudflare role ${r}" if !contains(keys(local.cloudflare.roles), r)],
+        [for t in try(tolist(s.teams), local.gp_tunnel.teams) : "services.${name}: teams: no team ${t} in the access matrix" if !contains(keys(local.access), t)],
+        length(local.tunnel_services[name].access_groups) > 0 ? [] : ["services.${name}: an internal app must allow at least one Cloudflare role or team"],
+        !local.tunnel_services[name].enabled || local.zero_trust_ready ? [] : ["services.${name}: an internal app needs Zero Trust sign-in (cloudflare.team and google_saml or google_idp_client_id), or it would be published with no login"],
+        ) : concat(
+        can(s.allow) || can(s.teams) ? ["services.${name}: an external app is public, so allow and teams don't apply; remove them or set exposure: internal"] : [],
+        local.tunnel_services[name].rate_limit.requests >= 1 ? [] : ["services.${name}: rate_limit.requests must be a number of 1 or more"],
+        contains(local.rl_plan.periods, local.tunnel_services[name].rate_limit.period) ? [] : ["services.${name}: rate_limit.period on the ${local.cloudflare.plan} plan must be one of ${join(", ", [for v in local.rl_plan.periods : "${v}s"])}"],
+        contains(local.rl_plan.timeouts, local.tunnel_services[name].rate_limit.timeout) ? [] : ["services.${name}: rate_limit.timeout on the ${local.cloudflare.plan} plan must be one of ${join(", ", [for v in local.rl_plan.timeouts : "${v}s"])}"],
+      ),
+    )]),
+    local.runners_in.onprem.tunnel == null || contains(keys(local.tunnels_in), coalesce(local.runners_in.onprem.tunnel, "-")) ? [] : ["ci.runners.onprem.tunnel: no tunnel ${local.runners_in.onprem.tunnel} under tunnels"],
+    local.runners_onprem && local.runners_in.onprem.orchard_url != null && length(local.tunnels_in) > 1 && local.runners_in.onprem.tunnel == null
+    ? ["ci.runners.onprem.tunnel: there is more than one tunnel, so name the one on the Orchard controller's network"] : [],
+  )
+
   bad_databases = flatten([
     for name, d in local.databases_in : concat(
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
