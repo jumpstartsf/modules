@@ -1,4 +1,4 @@
-# Jumpstart Terraform
+# Jumpstart modules
 
 The Terraform modules and client starter behind [Jumpstart](https://github.com/jumpstartsf):
 a secure AWS, GitHub, Google Workspace and Cloudflare foundation for a startup,
@@ -18,7 +18,7 @@ Stacks pin a release:
 
 ```hcl
 module "config" {
-  source      = "git::https://github.com/jumpstartsf/terraform.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1.0.0"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 ```
