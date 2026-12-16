@@ -58,6 +58,9 @@ locals {
 
   ci_settings = merge(local.d.ci, try(local.c.ci, {}))
   ci_repo     = try("${local.github.org}/${local.ci_settings.repo}", null)
+  # GitHub's OIDC subject starts "repo:<org>/<repo>", or with immutable
+  # subjects (the default for repos created since 2026) "repo:<org>@<id>/<repo>@<id>".
+  ci_sub = coalesce(try(local.ci_settings.oidc_subject_prefix, null), "repo:${coalesce(local.ci_repo, "-")}")
   ci = {
     repo        = local.ci_repo
     environment = local.ci_settings.environment
@@ -73,8 +76,8 @@ locals {
     # it trusts both. GitHub Free has no environments on private repos, so
     # there the roles trust main and release tags directly.
     plan_subjects = local.ci_repo == null ? [] : [
-      "repo:${local.ci_repo}:pull_request",
-      "repo:${local.ci_repo}:ref:refs/heads/main",
+      "${local.ci_sub}:pull_request",
+      "${local.ci_sub}:ref:refs/heads/main",
     ]
     apply_subjects = local.ci_repo == null ? [] : concat(local.ci_main_subjects, flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
     # Every account gets the same pair, named by its scope, so CI signs in to
@@ -99,13 +102,13 @@ locals {
   }
   ci_main_subjects = local.ci_repo == null ? [] : (
     local.github.plan == "free"
-    ? ["repo:${local.ci_repo}:ref:refs/heads/main"]
-    : ["repo:${local.ci_repo}:environment:${local.ci_settings.environment}"]
+    ? ["${local.ci_sub}:ref:refs/heads/main"]
+    : ["${local.ci_sub}:environment:${local.ci_settings.environment}"]
   )
   ci_release_subjects = { for e in local.release_envs : e => local.ci_repo == null ? [] : (
     local.github.plan == "free"
-    ? [for p in local.github.tag_ruleset.patterns : "repo:${local.ci_repo}:ref:refs/tags/${p}"]
-    : ["repo:${local.ci_repo}:environment:${local.ci_settings.environment}-${e}"]
+    ? [for p in local.github.tag_ruleset.patterns : "${local.ci_sub}:ref:refs/tags/${p}"]
+    : ["${local.ci_sub}:environment:${local.ci_settings.environment}-${e}"]
   ) }
 
   cloudflare = merge(local.d.cloudflare, try(local.c.cloudflare, {}), {
@@ -377,13 +380,16 @@ locals {
         # named after this env, which deploys only from main or only from
         # release tags. GitHub Free has no environments on private repos, so
         # there it trusts those refs directly.
-        deploy_subjects = try(
-          local.github.plan != "free"
-          ? ["repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:environment:${env}"]
+        # A service in the code repo uses its OIDC subject prefix
+        # (ci.oidc_subject_prefix); one in another repo, the plain form.
+        deploy_subjects = try([for sub in [
+          try(s.repo, local.ci_settings.repo) == local.ci_settings.repo ? local.ci_sub : "repo:${local.github.org}/${s.repo}"
+          ] : local.github.plan != "free"
+          ? ["${sub}:environment:${env}"]
           : local.deploys_from[env] == "release"
-          ? [for p in local.github.tag_ruleset.patterns : "repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:ref:refs/tags/${p}"]
-          : ["repo:${local.github.org}/${try(s.repo, local.ci_settings.repo)}:ref:refs/heads/main"],
-        [])
+          ? [for p in local.github.tag_ruleset.patterns : "${sub}:ref:refs/tags/${p}"]
+          : ["${sub}:ref:refs/heads/main"]
+        ][0], [])
         deploys_from = local.deploys_from[env]
         # A release environment copies the image its source environment ran
         # for the tagged commit, from that environment's registry.

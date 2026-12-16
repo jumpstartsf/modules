@@ -28,7 +28,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.0"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -58,7 +58,7 @@ provider "googleworkspace" {
 }
 
 module "identity" {
-  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1.0.0"
+  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1.0.1"
   google = module.config.google
 }
 

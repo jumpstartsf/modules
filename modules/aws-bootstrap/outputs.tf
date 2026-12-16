@@ -18,7 +18,7 @@ output "oidc_provider_arn" {
 output "trusted_subjects" {
   description = "GitHub OIDC subjects each CI role accepts, read back from the trust policies."
   value = {
-    plan  = jsondecode(aws_iam_role.plan.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
-    apply = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.StringEquals["token.actions.githubusercontent.com:sub"]
+    plan  = jsondecode(aws_iam_role.plan.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:sub"]
+    apply = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:sub"]
   }
 }
