@@ -1,8 +1,8 @@
 # CI runners
 
 Every job in Jumpstart's reusable workflows has a class, and
-`ci.runners` in `infra/jumpstart.yaml` says where each class runs. Applying
-`infra/foundation/ci-runners` writes the answer to the `JUMPSTART_RUNNERS`
+`ci.runners` in `infra/jumpstart.yaml` says where each class runs. The
+`foundation/github` stack writes the answer to the `JUMPSTART_RUNNERS`
 variable on every managed repo. With nothing set, every job runs on
 GitHub-hosted runners, as before.
 
@@ -23,8 +23,8 @@ ci:
 
 - **`github`** (default): everything on GitHub-hosted runners.
 - **`github-onprem`**: classes you map under `onprem.classes` run on your own
-  machines through Orchard ([runners/onprem](../runners/onprem/README.md));
-  the rest stay on GitHub.
+  machines through Orchard ([runners/onprem](../runners/onprem/README.md)),
+  once `onprem.connected` is true; the rest stay on GitHub.
 - **`hybrid`**: adds a `shared-ci` AWS account with a CodeBuild Lambda
   project (`aws-shared-ci-light-cb`, arm64, 1 GB) for the `light` class at
   about $0.0006 a minute, a tenth of GitHub's Linux rate. Docker jobs stay

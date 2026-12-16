@@ -1087,6 +1087,17 @@ run "runners_default_sets_nothing" {
   }
 }
 
+run "runners_onprem_waits_for_connected" {
+  command = plan
+  variables {
+    config_file = "./tests/fixtures/runners-pending.yaml"
+  }
+  assert {
+    condition     = length(output.runners.labels) == 0 && try(output.github.repos.app.variables.JUMPSTART_RUNNERS, null) == null
+    error_message = "On-prem classes must stay on GitHub until onprem.connected is true."
+  }
+}
+
 run "runners_hybrid" {
   command = plan
   variables {

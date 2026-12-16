@@ -29,8 +29,7 @@ outbound calls to GitHub and LAN calls to the controller.
    app ID and installation ID in the config and keep its private key.
 3. **Apply** `infra/foundation/ci-runners`, then save the bridge settings:
    `terraform output -json onprem_bridge > jumpstart-runners.json`.
-   Applying also sets `JUMPSTART_RUNNERS` on every repo, so jobs start
-   asking for `jumpstart-<pool>` labels.
+   Jobs stay on GitHub until step 6.
 4. **Controller** (one always-on Mac):
    `./install-controller.sh orchard.<domain> jumpstart-runners.json runner-app.pem`.
    It installs Orchard, runs the controller and the bridge as launchd
@@ -44,8 +43,13 @@ outbound calls to GitHub and LAN calls to the controller.
    Pass labels as a third argument (`size=large`) and target them with a
    pool's `worker_labels`.
 
-Check it: `orchard list workers`, `orchard list vms`, and the org's
-Settings > Actions > Runners page.
+6. **Switch jobs over.** Once the org's Settings > Actions > Runners page
+   shows an idle `jumpstart-<pool>` runner for each pool, set
+   `ci.runners.onprem.connected: true` and merge. The `foundation/github`
+   apply then sets `JUMPSTART_RUNNERS` on every repo, and the mapped classes
+   start asking for `jumpstart-<pool>` labels.
+
+Check it: `orchard list workers` and `orchard list vms`.
 
 ## Pools
 

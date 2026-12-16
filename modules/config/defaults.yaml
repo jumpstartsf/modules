@@ -367,8 +367,10 @@ ci:
       # Class -> pool, e.g. { terraform: linux, docker: linux }. A job of that
       # class runs on a VM from the pool, labelled jumpstart-<pool>.
       classes: {}
-      # name -> { os: macos | linux, image, cpu, memory_mb, disk_gb, idle, max,
-      # worker_labels }. idle VMs stay booted and registered, waiting for jobs;
+      # name -> { os: macos | linux, runtime: tart | vetu, image, cpu,
+      # memory_mb, disk_gb, idle, max, worker_labels }. runtime defaults to
+      # tart for macos (Mac workers) and vetu for linux (Linux workers); a
+      # linux pool can use tart to run on Macs. idle VMs stay booted and registered, waiting for jobs;
       # max caps the pool. worker_labels picks Orchard workers (orchard worker
       # run --labels), e.g. { size: large }.
       pools: {}
@@ -378,6 +380,10 @@ ci:
       # numeric app ID and installation ID. Its key stays on the bridge host.
       github_app_id: null
       github_app_installation_id: null
+      # Set true once the bridge and at least one worker are running. Until
+      # then onprem.classes stay on GitHub-hosted runners, so no job waits
+      # for a machine that isn't there.
+      connected: false
 
 github:
   plan: team                       # free | team | enterprise

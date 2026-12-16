@@ -42,6 +42,7 @@ ci:
   #     orchard_url: https://orchard.<client domain>:6120
   #     github_app_id: <runner app ID>
   #     github_app_installation_id: <installation ID>
+  #     connected: false      # true once each pool shows an idle runner on GitHub
   #     pools:                # runtime tart runs on Mac workers; vetu on Linux workers
   #       linux: { os: linux, runtime: tart, image: ghcr.io/cirruslabs/ubuntu-runner-arm64:latest, idle: 1, max: 4 }
   #       mac:   { os: macos, image: ghcr.io/cirruslabs/macos-runner:sequoia, cpu: 4, memory_mb: 8192, idle: 0, max: 2 }

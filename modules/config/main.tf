@@ -149,7 +149,7 @@ locals {
     worker_labels = { for k, v in try(p.worker_labels, {}) : k => tostring(v) }
   } }
   runner_labels = merge(
-    local.runners_onprem ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {},
+    local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {},
     local.runners_connected ? { for c, p in local.codebuild_projects : c => "codebuild-${p.name}-{0}-{1}" } : {},
     { for c, l in local.runners_in.classes : c => tostring(l) if l != null },
   )
