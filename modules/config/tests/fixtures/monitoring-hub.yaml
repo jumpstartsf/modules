@@ -22,3 +22,5 @@ monitoring_hub:
   clients:
     acme:   { org_id: o-acme000001, external_id: jumpstart-acme-0001 }
     globex: { org_id: o-globex00001, external_id: jumpstart-globex-0001 }
+  # A team group and an outside pager address.
+  alert_emails: [team-ops@jumpstart.example, Pager@Oncall.example]

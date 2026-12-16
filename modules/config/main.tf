@@ -551,6 +551,7 @@ locals {
     rule              = "aws-org-jumpstart-alerts-rule"
     stackset          = "aws-org-jumpstart-monitoring-stackset"
     external_id       = tostring(local.monitoring_in.external_id)
+    hub_account_id    = tostring(local.monitoring_in.jumpstart_account_id)
     trusted_principal = "arn:aws:iam::${local.monitoring_in.jumpstart_account_id}:role/${local.monitoring_hub_names.reader_role}"
     sink_arn          = try(tostring(local.monitoring_in.sink_arn), null)
     share             = sort(distinct(local.monitoring_in.share))
@@ -559,7 +560,8 @@ locals {
     read_logs         = local.monitoring_in.read_logs
   } : null
 
-  monitoring_hub_regions = sort(distinct(length(local.monitoring_hub_in.regions) == 0 ? [local.client.regions.primary] : local.monitoring_hub_in.regions))
+  monitoring_alert_emails = local.monitoring_hub_in.enabled ? sort(distinct([for e in local.monitoring_hub_in.alert_emails : lower(tostring(e))])) : []
+  monitoring_hub_regions  = sort(distinct(length(local.monitoring_hub_in.regions) == 0 ? [local.client.regions.primary] : local.monitoring_hub_in.regions))
   monitoring_hub = local.monitoring_hub_in.enabled ? merge(local.monitoring_hub_names, {
     account = local.monitoring_hub_in.account
     # Sinks per region; the bus, rule, topic and reader role in the primary.
@@ -569,6 +571,7 @@ locals {
     # Identity Center role names embed the permission set name.
     reader_permission_sets = sort(distinct(local.monitoring_hub_in.reader_permission_sets))
     clients                = { for k, c in local.monitoring_hub_in.clients : k => { org_id = c.org_id, external_id = c.external_id } }
+    alert_emails           = local.monitoring_alert_emails
     org_ids                = sort(distinct([for c in local.monitoring_hub_in.clients : c.org_id]))
     share                  = local.monitoring_share_types
     events                 = local.monitoring_events
@@ -598,6 +601,7 @@ locals {
       length(local.monitoring_hub_in.readers) + length(local.monitoring_hub_in.reader_permission_sets) > 0 ? [] : ["monitoring_hub needs reader_permission_sets or readers, or nobody can use the reader role"],
       [for r in local.monitoring_hub_in.readers : "monitoring_hub.readers: ${r} must be an IAM role ARN (wildcards allowed after role/), never an account root" if !can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", r))],
       [for ps in local.monitoring_hub_in.reader_permission_sets : "monitoring_hub.reader_permission_sets: ${ps} is not a permission set this config makes" if !contains(keys(local.permission_sets), ps)],
+      [for e in local.monitoring_alert_emails : "monitoring_hub.alert_emails: ${e} is not an email address" if !can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))],
       [for r in local.monitoring_hub_regions : "monitoring_hub.regions: ${r} must be in client.regions.allowed, or the region guardrail blocks the sink" if !contains(local.client.regions.allowed, r)],
       flatten([for k, c in local.monitoring_hub_in.clients : concat(
         can(regex("^o-[a-z0-9]{10,32}$", try(c.org_id, ""))) ? [] : ["monitoring_hub.clients.${k}: org_id must look like o-abcd123456"],
@@ -670,6 +674,8 @@ locals {
     } }
     groups = { for name, g in local.google_groups : name => merge(g, {
       email = "${name}@${local.client.domain}"
+      # A group that receives the monitoring hub's alerts takes AWS's mail.
+      external_mail = contains(local.monitoring_alert_emails, "${name}@${local.client.domain}")
     }) }
     admin_roles = local.identity.admin_roles
     admin_assignments = { for x in local.google_admin_pairs : "${x.role}/${x.email}" => {

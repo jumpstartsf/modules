@@ -19,6 +19,9 @@
 
 locals {
   monitoring = try(var.aws.monitoring, null)
+  monitoring_skip = local.monitoring == null ? [] : [
+    for a in aws_organizations_account.this : a.id if a.id == local.monitoring.hub_account_id
+  ]
 
   monitoring_trust = local.monitoring == null ? null : {
     Version = "2012-10-17"
@@ -179,6 +182,10 @@ resource "aws_cloudformation_stack_set_instance" "monitoring" {
   deployment_targets {
     # Suspended denies everything, the StackSet too; nothing there to watch.
     organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != "Suspended"]
+    # When Jumpstart watches itself, the hub account is in this org: OAM
+    # can't link an account to its own sink, and the hub reads itself anyway.
+    account_filter_type = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
+    accounts            = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
   }
 }
 

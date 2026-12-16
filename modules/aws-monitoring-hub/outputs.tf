@@ -14,7 +14,7 @@ output "reader_role_arn" {
 }
 
 output "alerts_topic_arn" {
-  description = "Pages for client alarms, high GuardDuty findings and Health issues. Subscribe on-call to it."
+  description = "Pages for client alarms, high GuardDuty findings and Health issues; monitoring_hub.alert_emails are subscribed."
   value       = aws_sns_topic.alerts.arn
 }
 

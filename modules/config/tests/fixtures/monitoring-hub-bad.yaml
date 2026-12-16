@@ -9,6 +9,7 @@ monitoring_hub:
   regions: [eu-west-1]               # not an allowed region
   reader_permission_sets: [aws-nowhere-admin-ps]
   readers: ["arn:aws:iam::222222222222:root"]
+  alert_emails: [not-an-email]
   clients:
     acme:   { org_id: o-acme000001, external_id: jumpstart-same-0001 }
     globex: { org_id: o-globex00001, external_id: jumpstart-same-0001 }
