@@ -8,8 +8,8 @@
 # request plans use the read-only app.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo. Bump
-# ?ref= to upgrade. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
+# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
 # The code repo and its two repository variables exist before this stack
 # first runs; the import blocks below take them over.
 
@@ -29,7 +29,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -76,7 +76,7 @@ import {
 }
 
 module "github" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1.0.2"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1"
   github      = module.config.github
   account_ids = data.terraform_remote_state.aws_org.outputs.account_ids
 }

@@ -20,16 +20,21 @@ driven by one `jumpstart.yaml`.
   (`docs/runners.md`), apps on a client's own machines (`docs/tunnels.md`),
   and how much Jumpstart may reach in a client (`docs/monitoring.md`).
 
-Stacks pin a release:
+Stacks follow the major release:
 
 ```hcl
 module "config" {
-  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1.0.2"
+  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 ```
 
-Bump `?ref=` to upgrade. CI runs through
+Every merge to `main` that passes CI is released automatically
+(`.github/workflows/release.yml`): a `vX.Y.Z` tag, a GitHub release, and
+`v1` moved to it, so stacks on `?ref=v1` get it on their next plan with
+nothing to bump. Title a PR `feat: ...` for a minor release; `feat!: ...`
+or a `BREAKING CHANGE:` line starts `v2`, which stacks move to by PR.
+To hold a stack still, pin a release tag (`?ref=v1.3.0`) instead. CI runs through
 [reusable-workflows](https://github.com/jumpstartsf/reusable-workflows).
 
 

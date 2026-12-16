@@ -5,8 +5,8 @@
 # delegation (see the runbook). Locally, GOOGLE_CREDENTIALS works too.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo. Bump
-# ?ref= to upgrade. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
+# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -28,7 +28,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -58,7 +58,7 @@ provider "googleworkspace" {
 }
 
 module "identity" {
-  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1.0.2"
+  source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1"
   google = module.config.google
 }
 

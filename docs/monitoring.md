@@ -31,9 +31,9 @@ jumpstart:
 - `self-managed`: the modules and workflows only. The plan fails if
   `monitoring` or `engineer_access` is turned on, the nightly report writes
   nothing, and Jumpstart engineers in `people` stay suspended. The client
-  should not install the Jumpstart GitHub App. Upgrades are the client's to
-  do: bump `?ref=` on the stacks and the workflow SHAs, or let Dependabot
-  open those PRs.
+  should not install the Jumpstart GitHub App. Upgrades are the client's
+  choice: stay on `?ref=v1` and `@v1` to take each 1.x release, or pin a
+  release tag or SHA and bump it by PR.
 
 A self-managed client can check all of this without trusting Jumpstart:
 
