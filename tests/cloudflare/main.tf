@@ -31,4 +31,7 @@ module "pages" {
   account_id = module.config.cloudflare.account_id
   sites      = module.config.apps.sites
   zone_id    = module.cloudflare.zone_id
+  # Previews sign in with the same Google login and cf-shared-* groups.
+  access_idp_id    = module.cloudflare.access_idp_id
+  access_group_ids = module.cloudflare.access_group_ids
 }

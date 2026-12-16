@@ -169,12 +169,20 @@ golden_paths:
     output_dir: dist
     root_dir: ""                   # the folder in the repo the site builds from; "" is the root
     previews: true                 # every other branch and PR gets a preview URL
+    # Who has to sign in with Access (Google, as for every Access app):
+    # none | previews (every preview URL, *.<project>.pages.dev) | all (the
+    # custom host and <project>.pages.dev too). Needs Zero Trust with a Google
+    # sign-in; until cloudflare has one, previews stay public and all is refused.
+    protect: previews
+    allow: []                      # Cloudflare roles let in; [] is every role in cloudflare.roles
+    session: 24h
 
 services: {}
 databases: {}
 # Static sites: name -> { repo, host, and any pages_site field }. Each is a
 # Cloudflare Pages project <prefix>-<name> (served at <prefix>-<name>.pages.dev),
 # deploying repo's branch on every push; host adds a custom domain in the zone.
+# protect puts previews (or the whole site) behind Access as cf-shared-site-<name>-app.
 # repo defaults to ci.repo. Cloudflare's GitHub app must be on the org first
 # (docs/runbook.md).
 sites: {}

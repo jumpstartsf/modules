@@ -824,6 +824,26 @@ run "rejects_site_outside_managed_repos" {
   expect_failures = [output.client]
 }
 
+run "rejects_site_access_it_cant_give" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-site-access.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "site_previews_protected_once_access_signs_in" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/sites.yaml"
+  }
+
+  assert {
+    condition     = output.apps.sites["web"].access == null
+    error_message = "Without a Google sign-in a site gets no Access, and previews stay public."
+  }
+}
+
 run "cloudflare_saml_sign_in" {
   command = plan
   variables {

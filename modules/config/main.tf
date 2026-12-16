@@ -960,7 +960,26 @@ locals {
     root_dir      = try(s.root_dir, local.gp_site.root_dir)
     previews      = try(s.previews, local.gp_site.previews)
     host          = try(s.host, null)
+    # Asked for in config; access below is what gets applied.
+    protect = try(s.protect, local.gp_site.protect)
+    allow   = [for r in try(tolist(s.allow), tolist(local.gp_site.allow)) : tostring(r)]
+    session = try(s.session, local.gp_site.session)
   } }
+  # Access only exists once Zero Trust signs in with Google, the same gate
+  # cf-account uses; before that previews stay public (and "all" is refused).
+  cf_access_on = local.cloudflare.zero_trust && local.cf_sign_in != null
+  sites_out = { for name, s in local.sites : name => merge(
+    { for k, v in s : k => v if !contains(["protect", "allow", "session"], k) },
+    {
+      access = !local.cf_access_on || s.protect == "none" ? null : {
+        protect = s.protect
+        app     = "cf-shared-site-${name}-app"
+        policy  = "cf-shared-site-${name}-policy"
+        allow   = [for r in(length(s.allow) > 0 ? s.allow : keys(local.cloudflare.roles)) : "cf-shared-${r}"]
+        session = s.session
+      }
+    },
+  ) }
 
   # ---- Access policy -------------------------------------------------------------
   # What can be granted, who approves it and for how long. The first
@@ -1159,6 +1178,9 @@ locals {
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
       s.repo != null && contains(keys(local.github.repos), coalesce(s.repo, "-")) ? [] : ["${name}: repo ${coalesce(s.repo, "(none)")} must be listed under github.repos"],
       s.host == null || endswith(coalesce(s.host, "-"), ".${local.client.domain}") || s.host == local.client.domain ? [] : ["${name}: host ${coalesce(s.host, "")} must be in ${local.client.domain}"],
+      contains(["none", "previews", "all"], s.protect) ? [] : ["${name}: protect must be none, previews or all"],
+      s.protect != "all" || local.cf_access_on ? [] : ["${name}: protect: all needs Zero Trust with a Google sign-in (cloudflare.google_saml or google_idp_client_id)"],
+      [for r in s.allow : "${name}: allow names ${r}, which isn't in cloudflare.roles" if !contains(keys(local.cloudflare.roles), r)],
     )
   ])
 

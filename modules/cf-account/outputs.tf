@@ -26,3 +26,8 @@ output "saml_app" {
   description = "What the Google SAML app for Access is set up with: ACS URL, entity ID, NameID and the groups to send. Null until cloudflare.team is set."
   value       = local.cf.saml_app
 }
+
+output "access_idp_id" {
+  description = "The Google identity provider Access signs people in with; null until Zero Trust has a Google sign-in."
+  value       = local.idp_id
+}

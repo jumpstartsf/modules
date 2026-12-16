@@ -83,10 +83,13 @@ cloudflare:
 
 # Static sites on Cloudflare Pages, built from a repo in github.repos on every
 # push (see the runbook for Cloudflare's GitHub app). The project is
-# <prefix>-<name>.pages.dev; host adds a custom domain. Defaults: pages_site in
-# Jumpstart's defaults.yaml.
+# <prefix>-<name>.pages.dev; host adds a custom domain. Preview URLs sign in
+# with Google through Access once Zero Trust has a Google sign-in; protect: all
+# puts the whole site behind it, protect: none leaves previews public.
+# Defaults: pages_site in Jumpstart's defaults.yaml.
 # sites:
 #   web: { repo: <repo>, host: www.<client domain> }
+#   handbook: { repo: <repo>, host: handbook.<client domain>, protect: all, allow: [apps] }
 
 # Lean setup (about $0 a month with the free choices above). Uncomment to use;
 # "Running it cheap" in Jumpstart's docs/plan.md lists what each gives up.
