@@ -1,0 +1,10 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github:
+  org: test
+  plan: free
+  unenforced_main_ok: true
+  repos: { app: {} }
+ci: { repo: app, oidc_subject_prefix: "repo:test@111/app@222" }
+services:
+  api: {}

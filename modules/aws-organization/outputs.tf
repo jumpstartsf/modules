@@ -21,7 +21,7 @@ output "ci_stacksets" {
 
 output "ci_apply_subjects" {
   description = "Scope to the GitHub OIDC subjects its accounts' apply role trusts, as written into the StackSet."
-  value       = { for scope, s in local.ci_stacksets : scope => local.ci_trust["${scope}/apply"].Statement[0].Condition.StringEquals["${local.github_oidc}:sub"] }
+  value       = { for scope, s in local.ci_stacksets : scope => local.ci_trust["${scope}/apply"].Statement[0].Condition.StringLike["${local.github_oidc}:sub"] }
 }
 
 output "ci_role_arns" {
