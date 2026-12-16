@@ -1,5 +1,6 @@
-# Proposes updates to the other actions this repo uses. Jumpstart's own
-# workflows are called @latest and update themselves.
+# Proposes updates to every action this repo uses, Jumpstart's reusable
+# workflows included: they're pinned to a commit (with its release in a
+# comment), so each upgrade arrives as a pull request you review.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -52,7 +52,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read   # reads each grant's PR reviews
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       mode: main
 
@@ -62,7 +62,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       environment: infra   # set to "" on GitHub Free, which has no environments in private repos
       skip_envs: prod      # applied by releases only
@@ -96,14 +96,14 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
 
   prod:
     needs: release
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       environment: infra-prod   # release tags only; holds the write credentials prod's stacks need
       only_envs: prod

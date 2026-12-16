@@ -22,6 +22,6 @@ concurrency:
 
 jobs:
   access:
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       mode: pr

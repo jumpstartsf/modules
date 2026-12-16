@@ -57,7 +57,7 @@ differ, this file wins in this repo.
 ## CI
 
 - The steps of every workflow live in Jumpstart's `reusable-workflows`
-  repo, called `@latest`. Here, change only the inputs in
+  repo, pinned to a release commit that Dependabot bumps. Here, change only the inputs in
   `.github/workflows/*.yml`; to change what a workflow does, change it in
   `reusable-workflows`.
 - A stack that reaches a member account gets a provider for that account

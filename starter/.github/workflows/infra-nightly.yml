@@ -22,7 +22,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       mode: main
 
@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-apply.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       environment: infra
       stacks: ${{ needs.access.outputs.access_stacks }}
@@ -45,7 +45,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write   # requested by the plan workflow; unused without a PR
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
@@ -84,7 +84,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
