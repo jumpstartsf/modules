@@ -31,6 +31,9 @@ module "pages" {
   account_id = module.config.cloudflare.account_id
   sites      = module.config.apps.sites
   zone_id    = module.cloudflare.zone_id
+  # Previews sign in with the same Google login and cf-shared-* groups.
+  access_idp_id    = module.cloudflare.access_idp_id
+  access_group_ids = module.cloudflare.access_group_ids
 }
 
 module "tunnels" {
@@ -38,7 +41,7 @@ module "tunnels" {
   account_id   = module.config.cloudflare.account_id
   zone_id      = module.cloudflare.zone_id
   team         = module.config.cloudflare.team
-  idp_id       = module.cloudflare.idp_id
+  idp_id       = module.cloudflare.access_idp_id
   group_ids    = module.cloudflare.access_group_ids
   tunnels      = module.config.apps.tunnels
   services     = module.config.apps.tunnel_services

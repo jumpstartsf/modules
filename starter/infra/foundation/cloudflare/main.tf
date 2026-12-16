@@ -28,14 +28,14 @@ variable "google_idp_client_secret" {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.8"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
 provider "cloudflare" {}
 
 module "cloudflare" {
-  source                   = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-account?ref=v1.0.2"
+  source                   = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-account?ref=v1.0.8"
   cloudflare               = module.config.cloudflare
   domain                   = module.config.client.domain
   google_idp_client_secret = var.google_idp_client_secret
@@ -54,12 +54,16 @@ import {
 }
 
 # Each site builds from its repo on every push. Cloudflare's GitHub app must
-# be installed on the org first (runbook).
+# be installed on the org first (runbook). Preview URLs sign in with Google
+# through Access, like the internal apps (sites.<name>.protect).
 module "pages" {
-  source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-pages?ref=v1.0.2"
+  source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-pages?ref=v1.0.8"
   account_id = module.config.cloudflare.account_id
   sites      = module.config.apps.sites
   zone_id    = module.cloudflare.zone_id
+
+  access_idp_id    = module.cloudflare.access_idp_id
+  access_group_ids = module.cloudflare.access_group_ids
 }
 
 # Apps on your own machines, through a Cloudflare Tunnel per site. After the
@@ -70,7 +74,7 @@ module "tunnels" {
   account_id   = module.config.cloudflare.account_id
   zone_id      = module.cloudflare.zone_id
   team         = module.config.cloudflare.team
-  idp_id       = module.cloudflare.idp_id
+  idp_id       = module.cloudflare.access_idp_id
   group_ids    = module.cloudflare.access_group_ids
   tunnels      = module.config.apps.tunnels
   services     = module.config.apps.tunnel_services

@@ -15,7 +15,7 @@ variable "team" {
 }
 
 variable "idp_id" {
-  description = "The Google identity provider Access signs in with (cf-account's idp_id). Needed when any service is internal."
+  description = "The Google identity provider Access signs in with (cf-account's access_idp_id). Needed when any service is internal."
   type        = string
   default     = null
 }

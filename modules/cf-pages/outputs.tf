@@ -7,3 +7,13 @@ output "projects" {
   description = "Site -> Pages project name."
   value       = { for k, p in cloudflare_pages_project.this : k => p.name }
 }
+
+output "access_apps" {
+  description = "Protected site -> the hostnames its Access app covers."
+  value       = local.destinations
+}
+
+output "access_app_names" {
+  description = "Protected site -> its Access app's name."
+  value       = { for k, a in cloudflare_zero_trust_access_application.site : k => a.name }
+}

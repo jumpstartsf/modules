@@ -254,7 +254,7 @@ output "apps" {
     services  = local.services
     databases = local.databases
     # Static sites on Cloudflare Pages, by name.
-    sites = local.sites
+    sites = local.sites_out
     # Cloudflare Tunnels by name, the apps they publish (type: tunnel
     # services, by name), and who a tunnel's health alert emails.
     tunnels             = local.tunnels

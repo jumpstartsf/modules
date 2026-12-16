@@ -27,8 +27,8 @@ output "saml_app" {
   value       = local.cf.saml_app
 }
 
-output "idp_id" {
-  description = "The Google identity provider Access signs in with, or null without Zero Trust sign-in. Tunnel apps use it (cf-tunnel)."
+output "access_idp_id" {
+  description = "The Google identity provider Access signs people in with; null until Zero Trust has a Google sign-in."
   value       = local.idp_id
 }
 

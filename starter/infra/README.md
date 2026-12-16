@@ -17,8 +17,8 @@ Agents (and people new to this repo) start with [AGENTS.md](AGENTS.md).
 ## CI
 
 The workflows in `.github/workflows/` only pass this client's values to
-Jumpstart's reusable workflows (`reusable-workflows`, tag `latest`, so
-Jumpstart's fixes arrive without a PR here). They hold no account IDs: each
+Jumpstart's reusable workflows (`reusable-workflows`, pinned by commit SHA; Jumpstart's
+update PRs move the pin). They hold no account IDs: each
 GitHub environment has `AWS_ACCOUNT_ID` and `AWS_REGION` variables, and the
 repo `AWS_MGMT_ACCOUNT_ID` and `AWS_REGION`, all set by the `github` stack.
 Those two repo variables are created first, before the stack's first run (the

@@ -83,7 +83,7 @@ jobs:
       !cancelled() && needs.changes.outputs.exists == 'true' && (
         (github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true') ||
         (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/container-build.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/container-build.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       service: api
       context: services/api
@@ -120,7 +120,7 @@ jobs:
     permissions:
       contents: read
       id-token: write   # GitHub OIDC sign-in to dev's account
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       service: api
       environment: dev
@@ -138,14 +138,14 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
 
   prod:
     needs: release
     permissions:
       contents: read
       id-token: write   # GitHub OIDC sign-in to prod's account
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/ecs-deploy.yml@109d8c9ebe4193f15d73342a8d220ca5a481010e # main after reusable-workflows#6
     with:
       service: api
       environment: prod
