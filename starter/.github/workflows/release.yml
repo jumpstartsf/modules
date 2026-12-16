@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-tag.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-tag.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
 
@@ -43,7 +43,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write   # one plan comment per stack
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@latest
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@10155c5a49294b4e34aa298ab1794a299f250dbd # v1.0.0
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
