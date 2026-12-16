@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@630593aa1e68f18bc11ef44b427fda25dae03671 # main after reusable-workflows#3; re-pin to the release that adds it
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@760cfe57e4f60fb6d3355d3997c68d4df131e133 # main after reusable-workflows#4; re-pin to the release that adds it
     with:
       environment: infra   # the Google provider trusts this environment; the job reads none of its secrets
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
