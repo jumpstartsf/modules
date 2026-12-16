@@ -17,3 +17,13 @@ output "access_app_names" {
   description = "Protected site -> its Access app's name."
   value       = { for k, a in cloudflare_zero_trust_access_application.site : k => a.name }
 }
+
+output "access_auds" {
+  description = "Protected site -> its Access app's AUD tag, which the site's functions check in Cf-Access-Jwt-Assertion."
+  value       = { for k, a in cloudflare_zero_trust_access_application.site : k => a.aud }
+}
+
+output "public_apps" {
+  description = "Site -> the paths under its host that skip Access."
+  value       = local.bypass
+}

@@ -272,6 +272,10 @@ output "monitoring_hub" {
   value = one(module.monitoring_hub[*].clients)
 }
 
+output "monitoring_console" {
+  value = one(module.monitoring_hub[*].console)
+}
+
 output "monitoring_sinks" {
   value = one(module.monitoring_hub[*].sink_arns)
 }

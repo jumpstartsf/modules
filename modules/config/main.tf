@@ -603,11 +603,14 @@ locals {
   monitoring_in     = merge(local.d.monitoring, try(local.c.monitoring, {}))
   monitoring_hub_in = merge(local.d.monitoring_hub, try(local.c.monitoring_hub, {}))
   monitoring_hub_names = {
-    reader_role  = "aws-security-monitoring-reader-role"
-    sink         = "aws-security-monitoring-sink"
-    bus          = "aws-security-monitoring-bus"
-    alerts_rule  = "aws-security-monitoring-alerts-rule"
-    alerts_topic = "aws-security-monitoring-alerts-sns"
+    reader_role   = "aws-security-monitoring-reader-role"
+    sink          = "aws-security-monitoring-sink"
+    bus           = "aws-security-monitoring-bus"
+    alerts_rule   = "aws-security-monitoring-alerts-rule"
+    alerts_topic  = "aws-security-monitoring-alerts-sns"
+    console_role  = "aws-security-monitoring-console-role"
+    console_rule  = "aws-security-monitoring-console-rule"
+    console_topic = "aws-security-monitoring-console-sns"
     # The roles the reader role may assume in every client account.
     client_roles = ["aws-org-jumpstart-monitor-role", "aws-mgmt-jumpstart-monitor-role"]
   }
@@ -629,10 +632,19 @@ locals {
     hub_account_id    = tostring(local.monitoring_in.jumpstart_account_id)
     trusted_principal = "arn:aws:iam::${local.monitoring_in.jumpstart_account_id}:role/${local.monitoring_hub_names.reader_role}"
     sink_arn          = try(tostring(local.monitoring_in.sink_arn), null)
-    share             = sort(distinct(local.monitoring_in.share))
-    event_bus_arn     = try(tostring(local.monitoring_in.event_bus_arn), null)
-    forward           = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(local.monitoring_in.forward) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
-    read_logs         = local.monitoring_in.read_logs
+    # Region -> sink: the primary's sink_arn plus sink_arns for other regions.
+    sinks = merge(
+      { for r, a in try(local.monitoring_in.sink_arns, {}) : r => tostring(a) if r != local.client.regions.primary },
+      local.monitoring_in.sink_arn == null ? {} : { (local.client.regions.primary) = tostring(local.monitoring_in.sink_arn) },
+    )
+    primary_region = local.client.regions.primary
+    # The alert rule goes in every allowed region; IAM roles only in the
+    # primary, since IAM is global.
+    regions       = sort(distinct(concat([local.client.regions.primary], local.client.regions.allowed)))
+    share         = sort(distinct(local.monitoring_in.share))
+    event_bus_arn = try(tostring(local.monitoring_in.event_bus_arn), null)
+    forward       = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(local.monitoring_in.forward) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
+    read_logs     = local.monitoring_in.read_logs
   } : null
 
   monitoring_alert_emails = local.monitoring_hub_in.enabled ? sort(distinct([for e in local.monitoring_hub_in.alert_emails : lower(tostring(e))])) : []
@@ -650,7 +662,13 @@ locals {
     org_ids                = sort(distinct([for c in local.monitoring_hub_in.clients : c.org_id]))
     share                  = local.monitoring_share_types
     events                 = local.monitoring_events
+    console = local.monitoring_console_in.enabled ? {
+      issuer     = trimsuffix(tostring(local.monitoring_console_in.issuer), "/")
+      audience   = tostring(local.monitoring_console_in.audience)
+      ingest_url = try(tostring(local.monitoring_console_in.ingest_url), null)
+    } : null
   }) : null
+  monitoring_console_in = merge(local.d.monitoring_hub.console, try(local.c.monitoring_hub.console, {}))
 
   # RE2 caps a repeat at 1000; AWS allows external IDs up to 1224.
   monitoring_external_id_re = "^[A-Za-z0-9+=,.@:/-]{16,1000}$"
@@ -669,6 +687,11 @@ locals {
       [for t in local.monitoring_in.share : "monitoring.share: unknown type ${t}; use ${join(", ", local.monitoring_share_types)}" if !contains(local.monitoring_share_types, t)],
       [for k in local.monitoring_in.forward : "monitoring.forward: unknown ${k}; use ${join(", ", keys(local.monitoring_events))}" if !contains(keys(local.monitoring_events), k)],
       contains([true, false], local.monitoring_in.read_logs) ? [] : ["monitoring.read_logs must be true or false"],
+      [for r, a in try(local.monitoring_in.sink_arns, {}) : "monitoring.sink_arns.${r}: ${r} is not in client.regions.allowed" if !contains(local.client.regions.allowed, r)],
+      [
+        for r, a in try(local.monitoring_in.sink_arns, {}) : "monitoring.sink_arns.${r} must be an OAM sink in monitoring.jumpstart_account_id and in ${r}"
+        if !can(regex("^arn:aws:oam:${r}:${local.monitoring_in.jumpstart_account_id}:sink/[A-Za-z0-9-]+$", tostring(a)))
+      ],
     ),
     !local.monitoring_hub_in.enabled ? [] : concat(
       contains(keys(local.accounts), coalesce(try(tostring(local.monitoring_hub_in.account), null), "-"))
@@ -678,6 +701,10 @@ locals {
       [for ps in local.monitoring_hub_in.reader_permission_sets : "monitoring_hub.reader_permission_sets: ${ps} is not a permission set this config makes" if !contains(keys(local.permission_sets), ps)],
       [for e in local.monitoring_alert_emails : "monitoring_hub.alert_emails: ${e} is not an email address" if !can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))],
       [for r in local.monitoring_hub_regions : "monitoring_hub.regions: ${r} must be in client.regions.allowed, or the region guardrail blocks the sink" if !contains(local.client.regions.allowed, r)],
+      !local.monitoring_console_in.enabled ? [] : concat(
+        can(regex("^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$", try(tostring(local.monitoring_console_in.issuer), ""))) ? [] : ["monitoring_hub.console.issuer must be an https URL, like https://console.example.com/api/public/oidc"],
+        try(local.monitoring_console_in.ingest_url, null) == null || can(regex("^https://", try(tostring(local.monitoring_console_in.ingest_url), ""))) ? [] : ["monitoring_hub.console.ingest_url must be an https URL"],
+      ),
       flatten([for k, c in local.monitoring_hub_in.clients : concat(
         can(regex("^o-[a-z0-9]{10,32}$", try(c.org_id, ""))) ? [] : ["monitoring_hub.clients.${k}: org_id must look like o-abcd123456"],
         can(regex(local.monitoring_external_id_re, try(c.external_id, ""))) ? [] : ["monitoring_hub.clients.${k}: external_id must be 16 or more of letters, digits and +=,.@:/-"],

@@ -1,0 +1,16 @@
+# A sink for a region the client can't use, and one in the wrong region.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2, eu-west-1] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+github: { org: test, plan: team }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  sink_arns:
+    ap-south-1: arn:aws:oam:ap-south-1:999999999999:sink/abc-123
+    eu-west-1: arn:aws:oam:us-east-1:999999999999:sink/def-456

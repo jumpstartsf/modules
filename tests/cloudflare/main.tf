@@ -15,6 +15,16 @@ variable "config_file" {
   type = string
 }
 
+variable "functions" {
+  type    = any
+  default = {}
+}
+
+variable "bypass_paths" {
+  type    = map(list(string))
+  default = {}
+}
+
 module "config" {
   source      = "../../modules/config"
   config_file = var.config_file
@@ -34,6 +44,9 @@ module "pages" {
   # Previews sign in with the same Google login and cf-shared-* groups.
   access_idp_id    = module.cloudflare.access_idp_id
   access_group_ids = module.cloudflare.access_group_ids
+  functions        = var.functions
+  function_secrets = { for k in keys(var.functions) : k => { API_KEY = "test" } }
+  bypass_paths     = var.bypass_paths
 }
 
 module "tunnels" {

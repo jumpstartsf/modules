@@ -238,6 +238,10 @@ monitoring:
   jumpstart_account_id: null       # Jumpstart's monitoring account
   external_id: null                # unique to this client, issued by Jumpstart
   sink_arn: null                   # Jumpstart's CloudWatch OAM sink; null: share nothing
+  # Jumpstart's sinks in this client's other allowed regions: region -> sink
+  # ARN. OAM is regional, so each region links to its own sink; a region
+  # left out shares nothing. Alerts are forwarded from every allowed region.
+  sink_arns: {}
   event_bus_arn: null              # Jumpstart's event bus; null: forward nothing
   # What the OAM link shares into Jumpstart's monitoring account. Free for
   # metrics and logs; traces are billed as X-Ray traces read.
@@ -273,6 +277,15 @@ monitoring_hub:
   # once from AWS's email). A Google group of this config also gets told to
   # accept mail from outside the domain, or AWS's mail would bounce.
   alert_emails: []
+  # Jumpstart's console (jumpstartsf/console). With it on, the hub trusts the
+  # console's OIDC issuer for aws-security-monitoring-console-role, which may
+  # only assume the reader role, and sends every client event to the
+  # console's ingest URL through aws-security-monitoring-console-sns.
+  console:
+    enabled: false
+    issuer: null                   # https://<console host>/api/public/oidc
+    audience: sts.amazonaws.com
+    ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
 
 # ---- Scale -------------------------------------------------------------------
 # How much the client pays for: free, startup, growth or enterprise. Each
