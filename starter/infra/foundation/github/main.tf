@@ -29,7 +29,7 @@ terraform {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.1"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -76,7 +76,7 @@ import {
 }
 
 module "github" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1.0.1"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1.0.2"
   github      = module.config.github
   account_ids = data.terraform_remote_state.aws_org.outputs.account_ids
 }

@@ -36,7 +36,7 @@ variable "oidc_token_file" {
 }
 
 module "config" {
-  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.1"
+  source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1.0.2"
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
@@ -88,7 +88,7 @@ provider "aws" {
 }
 
 module "monitoring_hub" {
-  source    = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-monitoring-hub?ref=v1.0.1"
+  source    = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-monitoring-hub?ref=v1.0.2"
   providers = { aws = aws.hub }
   hub       = module.config.monitoring_hub
   tags      = merge(module.config.tags, { stack = "monitoring-hub" })
