@@ -54,6 +54,12 @@ One app, owned by Jumpstart, installed by each managed client on the code
 repo that holds `infra/` only. It mints a token per client per request,
 which lasts an hour.
 
+- Name: **Jumpstart-sf**, App ID `6254810`, owned by the `jumpstartsf` org.
+- A client installs it from https://github.com/apps/jumpstart-sf/installations/new,
+  choosing "Only select repositories" and their code repo.
+- Its private key stays in Jumpstart's password manager until the console's
+  backend holds it. It never goes in a repo.
+
 | Permission | Access | Why |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
