@@ -83,6 +83,9 @@ resource "googleworkspace_group_settings" "this" {
   who_can_join           = "INVITED_CAN_JOIN"
   allow_external_members = false
   who_can_leave_group    = "NONE_CAN_LEAVE"
+  # Only a group that receives alerts (monitoring_hub.alert_emails) takes
+  # mail from outside the domain; the rest keep Google's default.
+  who_can_post_message = try(each.value.external_mail, false) ? "ANYONE_CAN_POST" : null
 
   lifecycle {
     # Google sets these itself after creation (en_US, OWNERS_AND_MANAGERS);

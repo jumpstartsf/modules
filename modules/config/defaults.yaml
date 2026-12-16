@@ -233,6 +233,10 @@ monitoring_hub:
   # One entry per monitored client: name -> { org_id: o-..., external_id: ... }.
   # external_id is what that client puts in monitoring.external_id.
   clients: {}
+  # Who gets paged: emails subscribed to the alerts topic (each confirms
+  # once from AWS's email). A Google group of this config also gets told to
+  # accept mail from outside the domain, or AWS's mail would bounce.
+  alert_emails: []
 
 # ---- Scale -------------------------------------------------------------------
 # How much the client pays for: free, startup, growth or enterprise. Each

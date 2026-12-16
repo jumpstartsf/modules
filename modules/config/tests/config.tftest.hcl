@@ -923,6 +923,10 @@ run "acme_monitoring" {
     error_message = "Client roles trust Jumpstart's reader role only, not its whole account."
   }
   assert {
+    condition     = output.monitoring.hub_account_id == "999999999999"
+    error_message = "aws-org needs the hub's account ID to keep it out of the StackSet when Jumpstart monitors itself."
+  }
+  assert {
     condition     = output.monitoring.role == "aws-org-jumpstart-monitor-role" && output.monitoring.mgmt_role == "aws-mgmt-jumpstart-monitor-role" && output.monitoring.stackset == "aws-org-jumpstart-monitoring-stackset"
     error_message = "Monitoring names follow aws-<env>-<name>-<type>."
   }
@@ -953,6 +957,14 @@ run "monitoring_hub_is_valid" {
   assert {
     condition     = join(",", output.monitoring_hub.regions) == "us-east-1,us-west-2" && output.monitoring_hub.primary_region == "us-west-2"
     error_message = "The hub has a sink per listed region and the bus in the primary."
+  }
+  assert {
+    condition     = join(",", output.monitoring_hub.alert_emails) == "pager@oncall.example,team-ops@jumpstart.example"
+    error_message = "Alert emails are lowercased and sorted for the topic's subscriptions."
+  }
+  assert {
+    condition     = output.google.groups["team-ops"].external_mail && !output.google.groups["aws-security-admin"].external_mail
+    error_message = "Only a group that receives alerts takes mail from outside the domain."
   }
   assert {
     condition     = output.aws.state_region == "us-west-1" && output.aws.primary_region == "us-west-2"

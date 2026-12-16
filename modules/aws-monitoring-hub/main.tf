@@ -7,7 +7,7 @@
 #                                       in the primary region (rules in other
 #                                       regions send to it across regions)
 #   aws-security-monitoring-alerts-rule   pages on the alerts that need a person
-#   aws-security-monitoring-alerts-sns    the page; subscribe on-call by hand
+#   aws-security-monitoring-alerts-sns    the page; monitoring_hub.alert_emails get it
 #   aws-security-monitoring-reader-role   the only principal client read roles
 #                                       trust; assumes them with each client's
 #                                       external ID
@@ -126,6 +126,14 @@ resource "aws_sns_topic_policy" "alerts" {
       Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.alerts.arn } }
     }]
   })
+}
+
+# Each address confirms once from AWS's email; until then it gets nothing.
+resource "aws_sns_topic_subscription" "alerts" {
+  for_each  = toset(try(var.hub.alert_emails, []))
+  topic_arn = aws_sns_topic.alerts.arn
+  protocol  = "email"
+  endpoint  = each.value
 }
 
 # Everything clients send lands on the bus; only these page a person.

@@ -55,7 +55,15 @@ locals {
           Description              = "Terraform plan from GitHub Actions: read-only. Managed by Jumpstart; do not edit."
           AssumeRolePolicyDocument = local.ci_trust["${scope}/plan"]
           ManagedPolicyArns        = ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
-          MaxSessionDuration       = 3600
+          # Reads Terraform refreshes that ReadOnlyAccess leaves out.
+          Policies = [{
+            PolicyName = "read-gaps"
+            PolicyDocument = {
+              Version   = "2012-10-17"
+              Statement = [{ Effect = "Allow", Action = ["oam:ListTagsForResource"], Resource = "*" }]
+            }
+          }]
+          MaxSessionDuration = 3600
         }
       }
       ApplyRole = {
