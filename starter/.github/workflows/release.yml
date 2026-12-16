@@ -32,6 +32,9 @@ jobs:
       contents: read
       actions: read
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-tag.yml@v1
+    # The release app's key is a secret of the release environment; a called
+    # workflow sees environment secrets only with inherit.
+    secrets: inherit
     with:
       app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
 
