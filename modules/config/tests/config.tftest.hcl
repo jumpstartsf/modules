@@ -1091,3 +1091,64 @@ run "rejects_access_in_self_managed_mode" {
   }
   expect_failures = [output.jumpstart, output.monitoring]
 }
+
+run "runners_default_sets_nothing" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+  assert {
+    condition     = output.runners.package == "github" && length(output.runners.labels) == 0 && output.runners.codebuild == null && output.runners.onprem == null
+    error_message = "The default github package sets no runner labels and builds nothing."
+  }
+  assert {
+    condition     = !contains(keys(output.github.repos.app.variables), "JUMPSTART_RUNNERS") && !contains(keys(output.aws.accounts), "shared-ci")
+    error_message = "Without a runner package no repo gets JUMPSTART_RUNNERS and no shared-ci account is made."
+  }
+}
+
+run "runners_onprem_waits_for_connected" {
+  command = plan
+  variables {
+    config_file = "./tests/fixtures/runners-pending.yaml"
+  }
+  assert {
+    condition     = length(output.runners.labels) == 0 && try(output.github.repos.app.variables.JUMPSTART_RUNNERS, null) == null
+    error_message = "On-prem classes must stay on GitHub until onprem.connected is true."
+  }
+}
+
+run "runners_hybrid" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/runners.yaml"
+  }
+  assert {
+    condition     = output.runners.labels.light == "codebuild-aws-shared-ci-light-cb-{0}-{1}" && output.runners.labels.terraform == "jumpstart-linux"
+    error_message = "hybrid puts light jobs on CodeBuild and the on-prem classes on their pools."
+  }
+  assert {
+    condition     = jsondecode(output.github.repos.app.variables.JUMPSTART_RUNNERS).light == output.runners.labels.light
+    error_message = "Every managed repo gets the labels in JUMPSTART_RUNNERS."
+  }
+  assert {
+    condition     = output.aws.accounts["shared-ci"].scope == "shared" && output.aws.accounts["shared-ci"].ou == "Infrastructure"
+    error_message = "hybrid creates the shared-ci account in Infrastructure."
+  }
+  assert {
+    condition     = join(",", output.runners.codebuild.repositories) == "app" && output.runners.codebuild.projects.light.compute_type == "BUILD_LAMBDA_1GB"
+    error_message = "The CodeBuild runner serves the managed repos on Lambda compute."
+  }
+  assert {
+    condition     = output.runners.onprem.pools.mac.memory_mb == 7168 && output.runners.onprem.pools.linux.max == 3 && output.runners.onprem.pools.mac.worker_labels.kind == "mac"
+    error_message = "On-prem pools keep their sizes and worker labels for the bridge."
+  }
+}
+
+run "rejects_bad_runners" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-runners.yaml"
+  }
+  expect_failures = [output.client]
+}

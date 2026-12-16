@@ -43,6 +43,10 @@ output "client" {
     error_message = "Fix the github settings: ${join("; ", local.bad_github)}."
   }
   precondition {
+    condition     = length(local.bad_runners) == 0
+    error_message = "Fix ci.runners: ${join("; ", local.bad_runners)}."
+  }
+  precondition {
     condition     = length(local.cidr_overlaps) == 0
     error_message = "Network CIDRs overlap: ${join(", ", local.cidr_overlaps)}."
   }
@@ -261,6 +265,11 @@ output "backup" {
 output "logs" {
   description = "The org log archive: which account holds it, retention and lock, and what feeds it."
   value       = local.logs
+}
+
+output "runners" {
+  description = "Where each class of CI job runs: the labels for JUMPSTART_RUNNERS, the CodeBuild runners the ci-runners stack builds, and the on-prem bridge's settings."
+  value       = local.runners
 }
 
 output "ci" {

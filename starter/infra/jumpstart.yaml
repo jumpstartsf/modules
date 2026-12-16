@@ -34,6 +34,19 @@ grants: []
 
 ci:
   repo: <code repo>         # the repo in the GitHub org that holds infra/
+  # runners:                 # where CI jobs run (docs/runners.md). Default: GitHub-hosted.
+  #   package: hybrid         # github | github-onprem | hybrid
+  #   codebuild:
+  #     connected: false      # true once the AWS Connector for GitHub is approved
+  #   onprem:                 # github-onprem or hybrid with your own machines
+  #     orchard_url: https://<controller Mac>.local:6120   # LAN address; orchard.<domain> is the Access app for people
+  #     github_app_id: <runner app ID>
+  #     github_app_installation_id: <installation ID>
+  #     connected: false      # true once each pool shows an idle runner on GitHub
+  #     pools:                # runtime tart runs on Mac workers; vetu on Linux workers
+  #       linux: { os: linux, runtime: tart, image: ghcr.io/cirruslabs/ubuntu-runner-arm64:latest, idle: 1, max: 4 }
+  #       mac:   { os: macos, image: ghcr.io/cirruslabs/macos-runner:sequoia, cpu: 4, memory_mb: 8192, idle: 0, max: 2 }
+  #     classes: { terraform: linux, build: mac }
 
 github:
   org: <GitHub org>

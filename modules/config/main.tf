@@ -111,6 +111,72 @@ locals {
     : ["${local.ci_sub}:environment:${local.ci_settings.environment}-${e}"]
   ) }
 
+  # ---- CI runners ------------------------------------------------------------
+  # Each job of Jumpstart's workflows has a class; JUMPSTART_RUNNERS tells
+  # the workflows which label each class runs on (reusable-workflows README,
+  # "Runner classes"). A class with no label runs on GitHub-hosted runners.
+  runners_in = merge(local.d.ci.runners, try(local.c.ci.runners, {}), {
+    classes   = merge(local.d.ci.runners.classes, try(local.c.ci.runners.classes, {}))
+    codebuild = merge(local.d.ci.runners.codebuild, try(local.c.ci.runners.codebuild, {}))
+    onprem    = merge(local.d.ci.runners.onprem, try(local.c.ci.runners.onprem, {}))
+  })
+  runner_classes    = ["light", "terraform", "docker", "build"]
+  runner_packages   = ["github", "github-onprem", "hybrid"]
+  runners_codebuild = local.runners_in.package == "hybrid"
+  runners_onprem    = contains(["github-onprem", "hybrid"], local.runners_in.package)
+  runners_connected = local.runners_codebuild && try(local.runners_in.codebuild.connected, false) == true
+  # CodeBuild runs a job whose label is codebuild-<project>-<run id>-<attempt>;
+  # the workflows put the run ID and attempt in for {0} and {1}.
+  codebuild_projects = local.runners_codebuild ? {
+    light = {
+      name             = "aws-shared-ci-light-cb"
+      log_group        = "aws-shared-ci-light-logs"
+      compute_type     = tostring(local.runners_in.codebuild.compute_type)
+      environment_type = tostring(local.runners_in.codebuild.environment_type)
+      image            = tostring(local.runners_in.codebuild.image)
+    }
+  } : {}
+  onprem_pools = { for name, p in local.runners_in.onprem.pools : name => {
+    label         = "jumpstart-${name}"
+    os            = try(tostring(p.os), "linux")
+    runtime       = try(tostring(p.runtime), try(tostring(p.os), "linux") == "macos" ? "tart" : "vetu")
+    image         = try(tostring(p.image), null)
+    cpu           = try(tonumber(p.cpu), 4)
+    memory_mb     = try(tonumber(p.memory_mb), 8192)
+    disk_gb       = try(tonumber(p.disk_gb), 50)
+    idle          = try(tonumber(p.idle), 1)
+    max           = try(tonumber(p.max), 2)
+    worker_labels = { for k, v in try(p.worker_labels, {}) : k => tostring(v) }
+  } }
+  runner_labels = merge(
+    local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {},
+    local.runners_connected ? { for c, p in local.codebuild_projects : c => "codebuild-${p.name}-{0}-{1}" } : {},
+    { for c, l in local.runners_in.classes : c => tostring(l) if l != null },
+  )
+  runners = {
+    package = local.runners_in.package
+    labels  = local.runner_labels
+    # The ci-runners stack builds this in the shared-ci account.
+    codebuild = local.runners_codebuild ? {
+      account            = "shared-ci"
+      connection         = "aws-shared-ci-github-conn"
+      role               = "aws-shared-ci-runner-role"
+      connected          = local.runners_connected
+      github_org         = local.github.org
+      repositories       = sort(keys(local.github.repos))
+      projects           = local.codebuild_projects
+      log_retention_days = tonumber(local.runners_in.codebuild.log_retention_days)
+    } : null
+    # What the on-prem bridge reads (runners/onprem in Jumpstart's modules).
+    onprem = local.runners_onprem ? {
+      orchard_url                = local.runners_in.onprem.orchard_url
+      github_org                 = local.github.org
+      github_app_id              = local.runners_in.onprem.github_app_id
+      github_app_installation_id = local.runners_in.onprem.github_app_installation_id
+      pools                      = local.onprem_pools
+    } : null
+  }
+
   cloudflare = merge(local.d.cloudflare, try(local.c.cloudflare, {}), {
     zone_security = merge(local.d.cloudflare.zone_security, try(local.c.cloudflare.zone_security, {}))
     roles         = { for k, v in merge(local.d.cloudflare.roles, try(local.c.cloudflare.roles, {})) : k => v if v != null }
@@ -184,6 +250,7 @@ locals {
 
   # An account with network_mode exists only in that mode (shared-network: hub),
   # and one with feature only when that org feature is on (security-backup).
+  # One with runners only with a runner package that uses it (shared-ci).
   # Accounts are slow to remove, so they are never created just in case.
   accounts_base = merge(
     { for k, a in local.aws_settings.accounts : k => {
@@ -193,7 +260,8 @@ locals {
       ou     = a.ou
       create = try(a.create, true)
       } if try(a.network_mode, local.network.mode) == local.network.mode
-    && (try(a.feature, null) == null || try(local.features.org[a.feature], false) == true) },
+      && (try(a.feature, null) == null || try(local.features.org[a.feature], false) == true)
+    && (try(a.runners, null) == null || (a.runners == "codebuild" && local.runners_codebuild)) },
     { for e in local.env_names : "${e}-workloads" => {
       key    = "${e}-workloads"
       name   = "${local.prefix}-${e}-workloads"
@@ -782,7 +850,10 @@ locals {
     ))
     environments = local.github_environments[name]
     # Repository variables, for jobs outside any environment (PR plans).
-    variables         = name == try(local.ci_settings.repo, null) ? local.region_variables : {}
+    variables = merge(
+      name == try(local.ci_settings.repo, null) ? local.region_variables : {},
+      length(local.runner_labels) > 0 ? { JUMPSTART_RUNNERS = jsonencode(local.runner_labels) } : {},
+    )
     account_variables = name == try(local.ci_settings.repo, null) ? { AWS_MGMT_ACCOUNT_ID = local.mgmt_account } : {}
     # A repo's teams entry overrides the access matrix; "none" drops the team.
     teams = {
@@ -1070,6 +1141,26 @@ locals {
       for name, repo in local.service_repo : "services.${name}: repo ${repo} must be listed under github.repos, so its environments and required checks are managed"
       if try(local.github.org, null) != null && repo != null && !contains(keys(local.github.repos), coalesce(repo, "-"))
     ],
+  )
+
+  bad_runners = concat(
+    contains(local.runner_packages, local.runners_in.package) ? [] : ["ci.runners.package must be ${join(", ", local.runner_packages)}"],
+    [for c in keys(local.runners_in.classes) : "ci.runners.classes.${c}: the classes are ${join(", ", local.runner_classes)}" if !contains(local.runner_classes, c)],
+    [for c in keys(local.runners_in.onprem.classes) : "ci.runners.onprem.classes.${c}: the classes are ${join(", ", local.runner_classes)}" if !contains(local.runner_classes, c)],
+    [for c, p in local.runners_in.onprem.classes : "ci.runners.onprem.classes.${c}: no pool ${p} under onprem.pools" if p != null && !contains(keys(local.onprem_pools), coalesce(p, "-"))],
+    local.runners_codebuild && local.github.org == null ? ["ci.runners.package hybrid needs github.org"] : [],
+    local.runners_onprem && length(local.runners_in.onprem.classes) > 0 && (
+      local.runners_in.onprem.orchard_url == null || local.runners_in.onprem.github_app_id == null || local.runners_in.onprem.github_app_installation_id == null
+    ) ? ["ci.runners.onprem needs orchard_url, github_app_id and github_app_installation_id"] : [],
+    local.runners_in.onprem.orchard_url == null || startswith(coalesce(local.runners_in.onprem.orchard_url, "-"), "https://") ? [] : ["ci.runners.onprem.orchard_url must start with https://"],
+    flatten([for name, p in local.onprem_pools : concat(
+      can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["ci.runners.onprem.pools.${name}: name must be 2-20 lowercase letters, digits or dashes"],
+      contains(["macos", "linux"], p.os) ? [] : ["ci.runners.onprem.pools.${name}: os must be macos or linux"],
+      contains(["tart", "vetu"], p.runtime) && !(p.os == "macos" && p.runtime == "vetu") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs) or vetu (Linux workers, linux VMs)"],
+      p.image != null ? [] : ["ci.runners.onprem.pools.${name}: image is required (a Tart or Vetu VM image)"],
+      p.max >= 1 && p.idle >= 0 && p.idle <= p.max ? [] : ["ci.runners.onprem.pools.${name}: need 0 <= idle <= max and max >= 1"],
+      p.cpu >= 1 && p.memory_mb >= 1024 ? [] : ["ci.runners.onprem.pools.${name}: cpu must be 1 or more and memory_mb 1024 or more"],
+    )]),
   )
 
   bad_sign_in = concat(
