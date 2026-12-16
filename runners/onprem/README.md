@@ -31,15 +31,22 @@ outbound calls to GitHub and LAN calls to the controller.
    `terraform output -json onprem_bridge > jumpstart-runners.json`.
    Jobs stay on GitHub until step 6.
 4. **Controller** (one always-on Mac):
-   `./install-controller.sh orchard.<domain> jumpstart-runners.json runner-app.pem`.
+   `./install-controller.sh <controller Mac>.local jumpstart-runners.json runner-app.pem`.
    It installs Orchard, runs the controller and the bridge as launchd
    services, keeps their tokens in the login keychain, and gives the bridge
-   a service account with compute rights only. Point `orchard.<domain>` at
-   this Mac on your LAN (port 6120). It asks you once to confirm the
-   controller's certificate fingerprint.
+   a service account with compute rights only. Use the Mac's LAN name
+   (System Settings > General > Sharing > Local hostname), the same host as
+   `orchard_url`: the bridge and workers reach the controller only on your
+   LAN, port 6120. It asks you once to confirm the controller's certificate
+   fingerprint, and prints the certificate's path.
+
+   People reach the controller at `orchard.<domain>`, an internal
+   Cloudflare Access app for ops and admin that the Cloudflare tunnel stack
+   adds when `ci.runners.onprem` is set. The tunnel's origin is the LAN
+   address, checked against that certificate. Machines never go through it.
 5. **Workers** (every machine, including the controller Mac if it should
    run jobs): on the controller run `orchard get bootstrap-token <name>`,
-   then on the machine `./install-worker.sh https://orchard.<domain>:6120 <token>`.
+   then on the machine `./install-worker.sh https://<controller Mac>.local:6120 <token>`.
    Pass labels as a third argument (`size=large`) and target them with a
    pool's `worker_labels`.
 

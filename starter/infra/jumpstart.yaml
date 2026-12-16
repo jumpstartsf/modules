@@ -39,7 +39,7 @@ ci:
   #   codebuild:
   #     connected: false      # true once the AWS Connector for GitHub is approved
   #   onprem:                 # github-onprem or hybrid with your own machines
-  #     orchard_url: https://orchard.<client domain>:6120
+  #     orchard_url: https://<controller Mac>.local:6120   # LAN address; orchard.<domain> is the Access app for people
   #     github_app_id: <runner app ID>
   #     github_app_installation_id: <installation ID>
   #     connected: false      # true once each pool shows an idle runner on GitHub
