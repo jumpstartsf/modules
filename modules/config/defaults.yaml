@@ -130,6 +130,7 @@ aws:
     security-audit: { scope: security, ou: Security, create: true }
     shared-network: { scope: shared,   ou: Infrastructure, create: true, network_mode: hub }   # only in hub mode
     security-backup: { scope: security, ou: BusinessContinuity, create: true, feature: backup_account }  # only with features.org.backup_account
+    shared-ci:      { scope: shared,   ou: Infrastructure, create: true, runners: codebuild }   # only with a CodeBuild runner package (ci.runners)
   # Role templates behind every permission set. Sessions are ISO 8601.
   # boundary: the set carries aws-org-workload-boundary-policy.
   # iam_with_boundary: may create IAM roles under /app/ that carry the boundary.
@@ -333,6 +334,56 @@ ci:
   # for secrets (starter/.github/workflows/secrets.yml). Another repo
   # that copies secrets.yml lists it in github.repos.<repo>.required_checks.
   required_checks: ["access / approval", "secrets / scan"]
+  # Where CI jobs run. Every job of Jumpstart's workflows has a class: light
+  # (short scripts: access checks, secret scans, releases), terraform (plans,
+  # applies, module tests), docker (Trivy scans, deploys) or build (image
+  # builds, native arm64). The github stack writes the label each class runs
+  # on into the JUMPSTART_RUNNERS variable of every repo in github.repos; a
+  # class with no label runs on GitHub-hosted runners.
+  runners:
+    # github:        every job on GitHub-hosted runners. Nothing is set.
+    # github-onprem: the classes in onprem.classes run on your own machines
+    #                (an Orchard cluster of Macs and Linux boxes), the rest on GitHub.
+    # hybrid:        light jobs on CodeBuild Lambda in the shared-ci account
+    #                (about $0.0006 a minute), onprem.classes on your machines,
+    #                the rest on GitHub. Creates the shared-ci account.
+    package: github
+    # Labels by class that win over the package: { light: <label>, ... }.
+    classes: {}
+    codebuild:
+      # The ci-runners stack creates a GitHub connection in shared-ci that
+      # starts PENDING: someone opens it in the AWS console once and installs
+      # the AWS Connector for GitHub app (the setup guide's runner step).
+      # Then set this true: the next apply creates the webhooks and light
+      # jobs move to CodeBuild. Until then they stay on GitHub.
+      connected: false
+      # Lambda compute: no Docker, no root, writes only under /tmp, 15
+      # minutes at most, no VPC. Only the light class runs here.
+      compute_type: BUILD_LAMBDA_1GB
+      environment_type: ARM_LAMBDA_CONTAINER
+      image: aws/codebuild/amazonlinux-aarch64-lambda-standard:nodejs20
+      log_retention_days: 30
+    onprem:
+      # Class -> pool, e.g. { terraform: linux, docker: linux }. A job of that
+      # class runs on a VM from the pool, labelled jumpstart-<pool>.
+      classes: {}
+      # name -> { os: macos | linux, runtime: tart | vetu, image, cpu,
+      # memory_mb, disk_gb, idle, max, worker_labels }. runtime defaults to
+      # tart for macos (Mac workers) and vetu for linux (Linux workers); a
+      # linux pool can use tart to run on Macs. idle VMs stay booted and registered, waiting for jobs;
+      # max caps the pool. worker_labels picks Orchard workers (orchard worker
+      # run --labels), e.g. { size: large }.
+      pools: {}
+      # The Orchard controller the bridge talks to, e.g. https://orchard.lan:6120.
+      orchard_url: null
+      # The client's own runner GitHub App (the setup guide makes it): its
+      # numeric app ID and installation ID. Its key stays on the bridge host.
+      github_app_id: null
+      github_app_installation_id: null
+      # Set true once the bridge and at least one worker are running. Until
+      # then onprem.classes stay on GitHub-hosted runners, so no job waits
+      # for a machine that isn't there.
+      connected: false
 
 github:
   plan: team                       # free | team | enterprise

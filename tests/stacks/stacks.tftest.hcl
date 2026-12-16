@@ -2,6 +2,15 @@
 # Checks wiring, counts and SCP sizes, not AWS-side behaviour.
 
 mock_provider "aws" {
+  mock_resource "aws_codeconnections_connection" {
+    defaults = {
+      arn               = "arn:aws:codeconnections:us-west-2:111111111111:connection/00000000-0000-0000-0000-000000000000"
+      connection_status = "AVAILABLE"
+    }
+  }
+  mock_data "aws_iam_policy_document" {
+    defaults = { json = "{}" }
+  }
   override_data {
     target = module.bootstrap.data.aws_caller_identity.current
     values = { account_id = "000000000000" }
@@ -287,5 +296,23 @@ run "enterprise_applies" {
   assert {
     condition     = output.services["prod/api"] == "aws-prod-api-svc"
     error_message = "The blue-green service applies."
+  }
+}
+
+# The hybrid runner package: CodeBuild runners in shared-ci, webhooks on.
+run "runners_applies" {
+  command   = apply
+  state_key = "runners"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/runners.yaml"
+  }
+
+  assert {
+    condition     = output.ci_runner_projects.light == "codebuild-aws-shared-ci-light-cb-$${{ github.run_id }}-$${{ github.run_attempt }}"
+    error_message = "The light class gets a CodeBuild Lambda project."
+  }
+  assert {
+    condition     = contains(keys(output.account_ids), "shared-ci")
+    error_message = "The hybrid package creates the shared-ci account."
   }
 }

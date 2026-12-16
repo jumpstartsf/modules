@@ -12,8 +12,11 @@ driven by one `jumpstart.yaml`.
   Jumpstart's setup guide copies it in and fills in the placeholders.
 - `tests/`: mocked `terraform test` harnesses wiring the modules the way the
   starter does, against `examples/acme`.
-- `docs/`: how client releases and access requests work, and how much
-  Jumpstart may reach in a client (`docs/monitoring.md`).
+- `runners/onprem/`: the bridge and install scripts for CI runners on a
+  client's own machines, through Orchard.
+- `docs/`: how client releases, access requests and CI runners work
+  (`docs/runners.md`), and how much Jumpstart may reach in a client
+  (`docs/monitoring.md`).
 
 Stacks pin a release:
 
