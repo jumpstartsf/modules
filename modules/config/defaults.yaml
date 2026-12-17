@@ -173,6 +173,10 @@ golden_paths:
     # none | previews (every preview URL, *.<project>.pages.dev) | all (the
     # custom host and <project>.pages.dev too). Needs Zero Trust with a Google
     # sign-in; until cloudflare has one, previews stay public and all is refused.
+    # Access takes *.<project>.pages.dev only once the project exists, so if
+    # a new site's first apply fails with "domain does not belong to zone"
+    # (a project waiting on an Access AUD in its own secrets), add it with
+    # protect: none, then raise protect in a second change.
     protect: previews
     allow: []                      # Cloudflare roles let in; [] is every role in cloudflare.roles
     session: 24h

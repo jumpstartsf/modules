@@ -156,11 +156,6 @@ resource "cloudflare_zero_trust_access_application" "site" {
     precedence = 1
   }]
 
-  # Access accepts a <project>.pages.dev destination only once the project
-  # exists ("domain does not belong to zone" otherwise), and the custom host
-  # only once its domain is added.
-  depends_on = [cloudflare_pages_project.this, cloudflare_pages_domain.this]
-
   lifecycle {
     precondition {
       condition     = var.access_idp_id != null && alltrue([for g in each.value.access.allow : contains(keys(var.access_group_ids), g)])
