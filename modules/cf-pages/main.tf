@@ -44,8 +44,17 @@ resource "cloudflare_pages_project" "this" {
     root_dir        = each.value.root_dir
   }
 
+  # Cloudflare refuses to create a project whose production and preview
+  # fail_open differ, so both are set, and previews get the same
+  # compatibility settings but still no bindings.
   deployment_configs = contains(keys(var.functions), each.key) ? {
+    preview = {
+      compatibility_date  = var.functions[each.key].compatibility_date
+      compatibility_flags = var.functions[each.key].compatibility_flags
+      fail_open           = true
+    }
     production = {
+      fail_open           = true
       compatibility_date  = var.functions[each.key].compatibility_date
       compatibility_flags = var.functions[each.key].compatibility_flags
       d1_databases        = { for k, id in var.functions[each.key].d1 : k => { id = id } }
