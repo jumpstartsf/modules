@@ -452,6 +452,7 @@ github:
   # GitHub Free enforces rulesets on public repos only, so on Free nothing
   # stops a push straight to main of a private repo. The config refuses
   # plan: free while any environment is protected, unless this is true.
+  # Free only: Team and Enterprise always enforce main's rules and ignore it.
   unenforced_main_ok: false
   org_settings:
     two_factor_required: true
