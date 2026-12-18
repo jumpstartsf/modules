@@ -8,7 +8,9 @@ laptops or application.
 
 ```yaml
 compliance:
-  soc2: readiness   # readiness (the default) | enforced | off
+  soc2: readiness          # readiness (the default) | enforced | off
+  evidence_locker: null    # null: on once enforced. true: on now (see "The evidence locker")
+  evidence_days: 400       # how long each night's snapshot is kept, locked; 365 or more
 ```
 
 | Mode | Scale | What it does |
@@ -44,6 +46,7 @@ client's application, which no infrastructure setting covers.
 | `dependabot` | CC7.1 | Dependabot alerts and security updates are on |
 | `tls` | CC6.7 | Cloudflare `ssl: strict`, TLS 1.2 or above, Always Use HTTPS |
 | `db_backups` | CC7.5 | `features.database.backup_days` is 7 or more |
+| `evidence_locker` | CC4.1 | The evidence locker is on: `compliance.evidence_locker: true`, or `soc2: enforced`, which turns it on |
 
 What Jumpstart doesn't let a client turn off isn't checked, because there is
 nothing in the file to get wrong: SSO only, no IAM users or access keys in
@@ -84,6 +87,45 @@ The nightly report (reusable-workflows' `jumpstart-report`) grades the config
 the same way and keeps the result, which is where the client app reads it.
 It sets the config module's `grade_only`, so an enforced config with gaps is
 reported rather than stopping the report. Stacks never set it.
+
+## The evidence locker
+
+A Type 2 auditor doesn't test today's settings once. They pick dates across
+the observation window (3 to 12 months) and ask what was true on each. The
+evidence locker answers that: one JSON snapshot a night, kept where nobody
+can change or delete it.
+
+It turns on with `soc2: enforced`, or earlier with `evidence_locker: true`
+(any scale, `free` included), so the record already covers the weeks before
+the window starts. Turning it on adds, through the logs stack (module
+`aws-log-archive`), in the log account (security-audit, or security-logs
+when split out):
+
+| What | Name | Why |
+| --- | --- | --- |
+| Bucket | `aws-security-evidence-logs-<account id>-s3` | Object Lock on every object for `evidence_days` (default 400: a 12-month window plus the audit), in `features.logs.lock_mode`, then deleted. Versioned, SSE-S3, no public access. The name matches the log archive's, so the baseline SCP stops anyone deleting a snapshot or shortening its lock, and anyone but CI changing the bucket |
+| Role | `aws-security-evidence-role` | Trusts GitHub OIDC from the ci repo's main branch (and its `infra` environment on GitHub Team). It may add objects under `snapshots/` and nothing else: no reading, deleting or unlocking |
+| Bucket policy | | Denies writes from anyone but that role, so the record holds only what the nightly job wrote |
+| Variable | `AWS_EVIDENCE_ACCOUNT_ID` on the ci repo | Set by the github stack, so the nightly job knows where to write |
+
+Each night the `evidence` job of the nightly workflow (reusable-workflows'
+`jumpstart-evidence`) writes `snapshots/<yyyy>/<mm>/<dd>/<repo>-<run id>-<attempt>.json`
+with:
+
+- **access** (CC6.2, CC6.3): everyone in `people` with their teams, and
+  every grant in force with the pull request that added it, its author and
+  who approved it.
+- **changes** (CC8.1): each pull request merged into the default branch the
+  day before (UTC), with its author, approving reviews and the result of
+  every check on the merged commit, and each release tag made that day.
+- **soc2** (CC4.1): the grades in the config module's `compliance` output,
+  as of that night's commit.
+- **report**: that night's Jumpstart report (Google users' 2-Step
+  Verification and suspension, Cloudflare zone settings), when the report
+  job ran.
+
+The bucket and role cost nothing to speak of: a few KB a night is well under
+a cent a month.
 
 ## GuardDuty
 

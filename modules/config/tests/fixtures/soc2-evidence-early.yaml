@@ -1,0 +1,12 @@
+# SOC 2 readiness at free, with the evidence locker on before enforcement so
+# the record starts early. GitHub Free: CI trusts main, not an environment.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: cloud-identity-free }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: free
+github: { org: test, plan: free, unenforced_main_ok: true, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+compliance:
+  soc2: readiness
+  evidence_locker: true

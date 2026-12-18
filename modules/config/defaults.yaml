@@ -303,6 +303,14 @@ monitoring_hub:
 #   off        report nothing.
 compliance:
   soc2: readiness
+  # The evidence locker: a dated snapshot each night of who has access and
+  # why, what merged with its reviews and checks, and these grades, kept
+  # where nobody can change or delete it for evidence_days (an Object Lock
+  # bucket in the log account). A Type 2 auditor samples it across the
+  # observation window. null: on once soc2 is enforced. true: on now, so
+  # the record starts before enforcement. A few cents a year.
+  evidence_locker: null
+  evidence_days: 400               # a 12-month window plus the audit itself
 
 # ---- Scale -------------------------------------------------------------------
 # How much the client pays for: free, startup, growth or enterprise. Each

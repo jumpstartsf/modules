@@ -575,6 +575,8 @@ locals {
     account = local.log_account
     name    = "archive" # aws-security-archive-logs-<account id>-s3
     trail   = "aws-mgmt-org-trail"
+    # The SOC 2 evidence locker (soc2.tf), in the same account, or null.
+    evidence = local.evidence
   })
 
   # ---- Jumpstart's access (docs/monitoring.md) -------------------------------
@@ -889,7 +891,10 @@ locals {
       name == try(local.ci_settings.repo, null) ? local.region_variables : {},
       length(local.runner_labels) > 0 ? { JUMPSTART_RUNNERS = jsonencode(local.runner_labels) } : {},
     )
-    account_variables = name == try(local.ci_settings.repo, null) ? { AWS_MGMT_ACCOUNT_ID = local.mgmt_account } : {}
+    account_variables = name == try(local.ci_settings.repo, null) ? merge(
+      { AWS_MGMT_ACCOUNT_ID = local.mgmt_account },
+      local.evidence == null ? {} : { (local.evidence.account_variable) = local.evidence.account },
+    ) : {}
     # A repo's teams entry overrides the access matrix; "none" drops the team.
     teams = {
       for slug, t in local.github_teams : slug => local.github_permission[try(r.teams[t.team], t.permission)]
