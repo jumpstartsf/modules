@@ -40,13 +40,33 @@ locals {
     folder    = "access-reviews"
   }
 
+  # Availability and Confidentiality: opt-in categories for a report that
+  # covers them. Each adds its checks and its people controls; Security, the
+  # one every report includes, is always on. Processing Integrity and Privacy
+  # are about the client's application, which no setting here covers.
+  availability_setting    = try(local.compliance.availability, false)
+  confidentiality_setting = try(local.compliance.confidentiality, false)
+  availability_on         = local.availability_setting == true
+  confidentiality_on      = local.confidentiality_setting == true
+  soc2_categories = concat(["security"],
+    local.availability_on ? ["availability"] : [],
+  local.confidentiality_on ? ["confidentiality"] : [])
+
+  soc2_services    = { for k, s in local.services : k => s if s.protected }
+  soc2_databases   = { for k, d in local.databases : k => d if d.protected }
+  soc2_one_task    = sort([for k, s in local.soc2_services : k if s.scale.min < 2])
+  soc2_one_az      = sort([for k, d in local.soc2_databases : k if !d.multi_az])
+  soc2_logs_kept   = sort([for k, s in local.soc2_services : k if s.log_retention == 0])
+  soc2_forwarded   = keys(try(local.monitoring.forward, {}))
+  soc2_backup_copy = local.features.backup.copy_to_backup_account || local.features.backup.copy_region != null
+
   soc2_private_repos = sort([for n, r in local.github.repos : n if try(r.visibility, "private") != "public"])
   soc2_zone          = local.cloudflare.zone_security
 
   # Settings Jumpstart can't turn off at all (SSO only, no IAM users or keys
   # in protected envs, time-boxed grants, encrypted private databases) are
   # left out: there is nothing in this file to get wrong.
-  soc2_checks = [
+  soc2_security_checks = [
     {
       id       = "org_trail"
       title    = "One org CloudTrail, with file validation, into the locked log archive"
@@ -133,12 +153,72 @@ locals {
     },
   ]
 
+  # Availability (A1): capacity watched, no single task or database between
+  # the client and an outage, backups kept apart and proven by restoring.
+  # Each passes when there is nothing in a protected environment to check.
+  soc2_availability_checks = [
+    {
+      id       = "capacity_alarms"
+      title    = "Alarms on service errors and unhealthy tasks, and AWS Health events, reach someone who responds"
+      criteria = ["A1.1", "A1.2"]
+      pass     = local.features.service.alarms && local.monitoring != null && contains(local.soc2_forwarded, "alarms") && contains(local.soc2_forwarded, "health")
+      fix      = "Keep features.service.alarms: true, and turn on monitoring with alarms and health in monitoring.forward."
+    },
+    {
+      id       = "service_redundancy"
+      title    = "Every service in a protected environment runs at least 2 tasks, which ECS spreads across zones"
+      criteria = ["A1.2"]
+      pass     = length(local.soc2_one_task) == 0
+      fix      = "Set features.service.min_tasks: 2, or scale.min: 2 on ${join(", ", local.soc2_one_task)}."
+    },
+    {
+      id       = "db_standby"
+      title    = "Every protected database has a standby in a second availability zone"
+      criteria = ["A1.2"]
+      pass     = length(local.soc2_one_az) == 0
+      fix      = "Set features.database.multi_az: true, which doubles the instance price (single-zone now: ${join(", ", local.soc2_one_az)})."
+    },
+    {
+      id       = "backup_copies"
+      title    = "Protected databases are backed up daily by AWS Backup, with a copy in another account or region"
+      criteria = ["A1.2"]
+      pass     = length(local.soc2_databases) == 0 || (local.features.backup.plan && local.soc2_backup_copy)
+      fix      = "Set features.backup.plan: true and backup.copy_region to a second region in client.regions.allowed (or org.backup_account and backup.copy_to_backup_account: true)."
+    },
+    {
+      id       = "restore_tests"
+      title    = "Each protected database is restored from its backup every month, to prove recovery works"
+      criteria = ["A1.3"]
+      pass     = length(local.soc2_databases) == 0 || (local.features.backup.plan && local.features.backup.restore_testing)
+      fix      = "Set features.backup.plan: true and features.backup.restore_testing: true."
+    },
+  ]
+
+  # Confidentiality (C1): encryption, private databases and SSO-only access
+  # are always on, so C1.1 has nothing to get wrong here. What's left is
+  # disposal: nothing in a protected environment kept forever.
+  soc2_confidentiality_checks = [
+    {
+      id       = "retention_bounded"
+      title    = "Every log and backup in a protected environment expires, so confidential data doesn't outlive its retention"
+      criteria = ["C1.2"]
+      pass     = length(local.soc2_logs_kept) == 0
+      fix      = "Give ${join(", ", local.soc2_logs_kept)} a log_retention_days above 0 (0 keeps its logs forever)."
+    },
+  ]
+
+  soc2_checks = concat(
+    [for c in local.soc2_security_checks : merge(c, { category = "security" })],
+    local.availability_on ? [for c in local.soc2_availability_checks : merge(c, { category = "availability" })] : [],
+    local.confidentiality_on ? [for c in local.soc2_confidentiality_checks : merge(c, { category = "confidentiality" })] : [],
+  )
+
   soc2_gaps = [for c in local.soc2_checks : c.id if !c.pass]
 
   # What an auditor also asks for that no setting can show: these need a
   # person, and the client app lists them as "yours to do". ask is what the
   # auditor will want to see.
-  soc2_people = [
+  soc2_security_people = [
     {
       id       = "policies"
       title    = "Written security policies, approved by leadership and read by staff"
@@ -178,7 +258,7 @@ locals {
     {
       id       = "continuity"
       title    = "A business continuity and disaster recovery plan"
-      criteria = ["CC9.1"]
+      criteria = concat(["CC9.1"], local.availability_on ? ["A1.2", "A1.3"] : [])
       ask      = "The plan and when it was last tested."
     },
     {
@@ -189,8 +269,47 @@ locals {
     },
   ]
 
+  soc2_availability_people = [
+    {
+      id       = "availability_commitments"
+      title    = "Availability commitments to customers, and capacity reviewed against them"
+      criteria = ["A1.1"]
+      ask      = "Your uptime commitment, recovery time and point objectives, and the last capacity review."
+    },
+  ]
+
+  soc2_confidentiality_people = [
+    {
+      id       = "data_inventory"
+      title    = "Confidential data classified, with a list of the systems that hold it"
+      criteria = ["C1.1"]
+      ask      = "The classification policy and the inventory."
+    },
+    {
+      id       = "confidentiality_agreements"
+      title    = "Staff and vendors bound by confidentiality agreements"
+      criteria = ["C1.1"]
+      ask      = "Signed agreements for everyone who joined during the window, and the confidentiality terms of each vendor that holds confidential data."
+    },
+    {
+      id       = "disposal"
+      title    = "Confidential data deleted when its retention ends, including when a customer leaves"
+      criteria = ["C1.2"]
+      ask      = "The retention schedule, and records of the deletions made during the window."
+    },
+  ]
+
+  soc2_people = concat(
+    [for p in local.soc2_security_people : merge(p, { category = "security" })],
+    local.availability_on ? [for p in local.soc2_availability_people : merge(p, { category = "availability" })] : [],
+    local.confidentiality_on ? [for p in local.soc2_confidentiality_people : merge(p, { category = "confidentiality" })] : [],
+  )
+
   soc2 = {
     mode = local.soc2_mode
+    # The categories graded: security, and availability and confidentiality
+    # when the client turns them on.
+    categories = local.soc2_mode == "off" ? [] : local.soc2_categories
     # Enforcing needs the startup scale or above; readiness works at any.
     can_enforce = local.scale != "free"
     checks      = local.soc2_mode == "off" ? [] : local.soc2_checks
@@ -212,6 +331,9 @@ locals {
     local.evidence_days >= 365 && floor(local.evidence_days) == local.evidence_days ? [] : ["compliance.evidence_days must be a whole number of days, 365 or more, so the record covers a 12-month window"],
     !local.evidence_on || contains(keys(local.accounts), local.log_account) ? [] : ["the evidence locker lives in the log account, so aws.accounts needs ${local.log_account}"],
     !local.evidence_on || local.ci_repo != null ? [] : ["the evidence locker is written by the nightly workflow, so it needs ci.repo"],
+    try(contains(["true", "false"], tostring(local.availability_setting)), false) ? [] : ["compliance.availability must be true or false"],
+    try(contains(["true", "false"], tostring(local.confidentiality_setting)), false) ? [] : ["compliance.confidentiality must be true or false"],
+    local.soc2_mode != "off" || !(local.availability_on || local.confidentiality_on) ? [] : ["compliance.availability and confidentiality need compliance.soc2: readiness or enforced"],
     length(local.access_reviewers) > 0 ? [] : ["compliance.access_reviewers needs at least one team to sign off access reviews"],
     [for t in local.access_reviewers : "compliance.access_reviewers: unknown team ${t}" if !contains(keys(local.access), t)],
   )

@@ -1,0 +1,33 @@
+# SOC 2 readiness with Availability and Confidentiality on, on a startup
+# client that meets none of their checks: one task, a single-zone database,
+# no AWS Backup plan, a service whose logs never expire, and monitoring that
+# forwards GuardDuty only.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2, eu-west-1] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: startup
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+services:
+  api:
+    port: 8080
+    database: main
+    env_overrides:
+      prod: { log_retention_days: 0 }
+databases:
+  main: { mode: rds }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  sink_arn: arn:aws:oam:us-west-2:999999999999:sink/abc-123
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus
+  forward: [guardduty]
+compliance:
+  soc2: readiness
+  availability: true
+  confidentiality: true

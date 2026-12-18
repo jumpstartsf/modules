@@ -12,6 +12,8 @@ compliance:
   evidence_locker: null    # null: on once enforced. true: on now (see "The evidence locker")
   evidence_days: 400       # how long each night's snapshot is kept, locked; 365 or more
   access_reviewers: [admin]  # teams that sign off the quarterly access review
+  availability: false      # true adds the Availability checks (see "Availability and Confidentiality")
+  confidentiality: false   # true adds the Confidentiality checks
 ```
 
 | Mode | Scale | What it does |
@@ -30,9 +32,10 @@ that fails does so before the window, not inside it.
 ## The floor
 
 Security (the Common Criteria) is the only category every SOC 2 report
-includes, so the floor covers it. Availability and Confidentiality come
-later as their own switches; Processing Integrity and Privacy are about the
-client's application, which no infrastructure setting covers.
+includes, so the floor covers it. Availability and Confidentiality are
+switches of their own, for a report that covers them (below). Processing
+Integrity and Privacy are about the client's application, which no
+infrastructure setting covers.
 
 | Check | Criteria | Holds when |
 | --- | --- | --- |
@@ -74,16 +77,69 @@ these under `people`, and the client app's Compliance tab shows them as
 | `access_reviews` | CC6.2, CC6.3 | Access reviewed every quarter, leavers removed promptly. Jumpstart opens the review PR (below); approving it is the sign-off |
 | `endpoints` | CC6.8 | Laptops encrypted, screen-locked and up to date |
 | `incident_response` | CC7.4, CC7.5 | An incident response plan, tested yearly |
-| `continuity` | CC9.1 | A business continuity and disaster recovery plan |
+| `continuity` | CC9.1 (and A1.2, A1.3 with Availability on) | A business continuity and disaster recovery plan |
 | `vendors` | CC9.2 | A vendor list, with critical vendors' SOC 2 reports reviewed |
+
+Availability and Confidentiality add their own (below).
+
+## Availability and Confidentiality
+
+A client adds a category when its customers ask for it in the report, most
+often Availability for a service with an uptime commitment. Each one adds
+its checks to the floor, graded or enforced like the rest, and its controls
+to what needs a person. A check passes when there is nothing in a protected
+environment for it to check.
+
+```yaml
+compliance:
+  availability: true
+  confidentiality: true
+```
+
+**Availability** (A1):
+
+| Check | Criteria | Holds when | Cost |
+| --- | --- | --- | --- |
+| `capacity_alarms` | A1.1, A1.2 | `features.service.alarms` is on and `monitoring.forward` has `alarms` and `health`, so Jumpstart pages on errors, unhealthy tasks and AWS outages | None |
+| `service_redundancy` | A1.2 | Every service in a protected environment runs 2 or more tasks (`features.service.min_tasks`, or the service's `scale.min`), which ECS spreads across zones | A second task per service |
+| `db_standby` | A1.2 | Every protected database has `multi_az` (`features.database.multi_az`) | Doubles the instance price |
+| `backup_copies` | A1.2 | `features.backup.plan`, with `copy_region` (a second allowed region) or `copy_to_backup_account` | Backup storage, and the copy's |
+| `restore_tests` | A1.3 | `features.backup.restore_testing`: each protected database is restored monthly and checked | A short-lived restored instance each month |
+
+| Id | Criteria | What |
+| --- | --- | --- |
+| `availability_commitments` | A1.1 | The uptime commitment to customers, recovery time and point objectives, and a capacity review against them |
+
+The `growth` scale has `service_redundancy` and `db_standby` already, and
+`enterprise` has all five but `capacity_alarms`, which needs monitoring.
+
+**Confidentiality** (C1): databases encrypted at rest and private,
+SSO-only access, and public access blocked on every bucket Jumpstart makes
+are always on, so C1.1 has nothing in the file to get wrong. What's left is
+disposal:
+
+| Check | Criteria | Holds when |
+| --- | --- | --- |
+| `retention_bounded` | C1.2 | No service in a protected environment keeps its logs forever (`log_retention_days: 0`). Everything else Jumpstart stores already expires: the log archive, backups, the evidence locker |
+
+| Id | Criteria | What |
+| --- | --- | --- |
+| `data_inventory` | C1.1 | Confidential data classified, with a list of the systems that hold it |
+| `confidentiality_agreements` | C1.1 | Staff and vendors bound by confidentiality agreements |
+| `disposal` | C1.2 | Confidential data deleted when its retention ends, including when a customer leaves |
+
+Left out on purpose: the data perimeter RCP, CloudTrail data events and
+Macie. None is needed for C1, and they stay with the `enterprise` scale.
 
 ## The output
 
-The `compliance` output, for each check: `id`, `title`, `criteria`, `pass`
-and `fix` (what to change). It also carries `mode`, `gaps` (the ids that
-fail), `people` (above), `can_enforce` (the scale isn't `free`), `ready`
-(it could be enforced today), `evidence` (where the evidence locker is, or
-null) and `access_review` (its reviewer teams and folder).
+The `compliance` output, for each check: `id`, `title`, `criteria`,
+`category` (`security`, `availability` or `confidentiality`), `pass` and
+`fix` (what to change). It also carries `mode`, `categories` (those graded),
+`gaps` (the ids that fail), `people` (above, each with its `category`),
+`can_enforce` (the scale isn't `free`), `ready` (it could be enforced
+today), `evidence` (where the evidence locker is, or null) and
+`access_review` (its reviewer teams and folder).
 
 The nightly report (reusable-workflows' `jumpstart-report`) grades the config
 the same way and keeps the result, which is where the client app reads it.

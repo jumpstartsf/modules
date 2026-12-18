@@ -1,0 +1,32 @@
+# SOC 2 enforced with Availability and Confidentiality, on a startup client
+# that meets every check: two tasks, a standby database, daily AWS Backup with
+# a copy in a second region and monthly restore tests, and monitoring that
+# forwards alarms, GuardDuty and AWS Health.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2, eu-west-1] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: startup
+features:
+  service: { min_tasks: 2 }
+  database: { multi_az: true }
+  backup: { plan: true, copy_region: eu-west-1, restore_testing: true }
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+services:
+  api: { port: 8080, database: main }
+databases:
+  main: { mode: rds }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  sink_arn: arn:aws:oam:us-west-2:999999999999:sink/abc-123
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus
+compliance:
+  soc2: enforced
+  availability: true
+  confidentiality: true

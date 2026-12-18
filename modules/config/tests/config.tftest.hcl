@@ -1363,6 +1363,75 @@ run "rejects_unknown_access_reviewers" {
   expect_failures = [output.compliance]
 }
 
+run "soc2_categories_off_by_default" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = jsonencode(output.compliance.soc2.categories) == jsonencode(["security"]) && alltrue([for c in output.compliance.soc2.checks : c.category == "security"])
+    error_message = "Security is the only category until the client turns another on."
+  }
+  assert {
+    condition     = jsonencode([for p in output.compliance.soc2.people : p.criteria if p.id == "continuity"][0]) == jsonencode(["CC9.1"])
+    error_message = "Without Availability, the continuity plan backs CC9.1 only."
+  }
+}
+
+run "soc2_categories_report_their_gaps" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-categories-gaps.yaml"
+  }
+
+  assert {
+    condition     = jsonencode(output.compliance.soc2.categories) == jsonencode(["security", "availability", "confidentiality"])
+    error_message = "Availability and Confidentiality join Security once turned on."
+  }
+  assert {
+    condition = alltrue([for id in ["capacity_alarms", "service_redundancy", "db_standby", "backup_copies", "restore_tests", "retention_bounded"] :
+    contains(output.compliance.soc2.gaps, id)])
+    error_message = "One task, a single-zone database, no backup plan, logs kept forever and no alarms or Health forwarded are each a gap."
+  }
+  assert {
+    condition     = length([for c in output.compliance.soc2.checks : c if c.category == "availability" && alltrue([for k in c.criteria : startswith(k, "A1.")])]) == 5
+    error_message = "Availability adds five checks, each backing A1 criteria."
+  }
+  assert {
+    condition     = length(regexall("prod/api", [for c in output.compliance.soc2.checks : c.fix if c.id == "service_redundancy"][0])) == 1 && length(regexall("prod/main", [for c in output.compliance.soc2.checks : c.fix if c.id == "db_standby"][0])) == 1
+    error_message = "The fixes name the protected service and database that fall short, and nothing in dev."
+  }
+  assert {
+    condition     = alltrue([for id in ["availability_commitments", "data_inventory", "confidentiality_agreements", "disposal"] : contains([for p in output.compliance.soc2.people : p.id], id)])
+    error_message = "Each category adds the controls that need a person."
+  }
+  assert {
+    condition     = contains([for p in output.compliance.soc2.people : p.criteria if p.id == "continuity"][0], "A1.3")
+    error_message = "With Availability, the continuity plan's test backs A1.3 too."
+  }
+}
+
+run "soc2_categories_enforced" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-categories-enforced.yaml"
+  }
+
+  assert {
+    condition     = output.compliance.soc2.ready && length(output.compliance.soc2.gaps) == 0 && length(output.compliance.soc2.checks) == 18
+    error_message = "Two tasks, a standby, copied and restore-tested backups and alarms with Health forwarded meet all 18 checks."
+  }
+}
+
+run "rejects_categories_with_soc2_off" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-categories-off.yaml"
+  }
+  expect_failures = [output.compliance]
+}
+
 run "soc2_readiness_at_free" {
   command = plan
   variables {
