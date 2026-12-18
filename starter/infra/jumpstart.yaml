@@ -10,6 +10,12 @@ scale: startup
 # features:
 #   backup: { plan: true }
 
+# SOC 2 (Jumpstart's docs/soc2.md): readiness grades the floor at any scale
+# and changes nothing. enforced (startup and above, a paid add-on turned on
+# from the client app) fails any plan that falls below it.
+compliance:
+  soc2: readiness
+
 client:
   name: <Client name>
   prefix: <prefix>          # 2-10 chars, lowercase, never changes

@@ -199,6 +199,11 @@ output "scale" {
   }
 }
 
+output "security" {
+  description = "Org-wide security services run from the security-audit account as delegated administrator (aws-security-services): GuardDuty's regions, protection plans and finding frequency, or null when off."
+  value       = local.security
+}
+
 output "tags" {
   description = "Default tags for every provider that supports them."
   value       = local.tags

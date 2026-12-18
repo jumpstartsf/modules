@@ -1308,3 +1308,101 @@ run "auto_release" {
     error_message = "With release_app_id set, only the release app creates or moves v* tags."
   }
 }
+
+# ---- SOC 2 and security services ---------------------------------------------
+
+run "soc2_readiness_by_default" {
+  command = plan
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+
+  assert {
+    condition     = output.compliance.soc2.mode == "readiness" && output.compliance.soc2.can_enforce
+    error_message = "SOC 2 starts in readiness, and a growth client could enforce it."
+  }
+  assert {
+    condition     = length(output.compliance.soc2.checks) > 0 && alltrue([for c in output.compliance.soc2.checks : length(c.criteria) > 0 && c.fix != ""])
+    error_message = "Every check names the criteria it backs and how to fix it."
+  }
+  assert {
+    condition     = !output.github.soc2_enforced
+    error_message = "Readiness doesn't make the github stack fail on 2FA."
+  }
+  assert {
+    condition     = output.security.admin_account == "security-audit" && join(",", output.security.guardduty.regions) == "us-west-2"
+    error_message = "GuardDuty runs from security-audit in every allowed region."
+  }
+  assert {
+    condition     = length(output.security.guardduty.features) == 6 && !anytrue(values(output.security.guardduty.features))
+    error_message = "Every protection plan is set, and all are off by default."
+  }
+}
+
+run "soc2_readiness_at_free" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/free.yaml"
+  }
+
+  assert {
+    condition     = output.compliance.soc2.mode == "readiness" && !output.compliance.soc2.can_enforce && !output.compliance.soc2.ready
+    error_message = "Readiness works at free, which can't enforce."
+  }
+  assert {
+    condition     = contains(output.compliance.soc2.gaps, "org_trail") && contains(output.compliance.soc2.gaps, "guardduty")
+    error_message = "At free, readiness reports the org trail and GuardDuty as gaps without failing the plan."
+  }
+  assert {
+    condition     = output.security.guardduty == null
+    error_message = "Free has no GuardDuty."
+  }
+}
+
+run "soc2_enforced" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-enforced.yaml"
+  }
+
+  assert {
+    condition     = output.compliance.soc2.ready && length(output.compliance.soc2.gaps) == 0
+    error_message = "A startup client with monitoring forwarding GuardDuty meets the floor."
+  }
+  assert {
+    condition     = output.github.soc2_enforced
+    error_message = "Enforced, the github stack checks the org's live 2FA setting."
+  }
+  assert {
+    condition     = join(",", output.security.guardduty.regions) == "eu-west-1,us-west-2"
+    error_message = "GuardDuty covers every allowed region."
+  }
+  assert {
+    condition     = output.security.guardduty.features["S3_DATA_EVENTS"] && output.security.guardduty.features["RDS_LOGIN_EVENTS"] && !output.security.guardduty.features["EBS_MALWARE_PROTECTION"]
+    error_message = "Only the named protection plans are on."
+  }
+}
+
+run "rejects_soc2_enforced_with_gaps" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-enforced-gaps.yaml"
+  }
+  expect_failures = [output.compliance]
+}
+
+run "rejects_soc2_enforced_at_free" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-enforced-free.yaml"
+  }
+  expect_failures = [output.compliance]
+}
+
+run "rejects_unknown_guardduty_plan" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/guardduty-bad-plan.yaml"
+  }
+  expect_failures = [output.client]
+}

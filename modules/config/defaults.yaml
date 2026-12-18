@@ -291,6 +291,19 @@ monitoring_hub:
     audience: sts.amazonaws.com
     ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
 
+# ---- SOC 2 ---------------------------------------------------------------------
+# docs/soc2.md. The floor a SOC 2 Type 2 auditor expects from the settings
+# in this file, checked on every plan.
+#   readiness  any scale: report which floor settings fall short (the config
+#              module's compliance output, read by the scorecard and the
+#              client app). Changes nothing and fails nothing.
+#   enforced   startup scale and above: every floor setting must hold or the
+#              plan fails, and the github stack checks the org's live 2FA
+#              setting. Switch to it 4 to 6 weeks before the observation window.
+#   off        report nothing.
+compliance:
+  soc2: readiness
+
 # ---- Scale -------------------------------------------------------------------
 # How much the client pays for: free, startup, growth or enterprise. Each
 # scale is a preset of the feature switches below; a client picks one with
@@ -303,7 +316,13 @@ scale: startup
 
 features:                          # the startup values
   security:
-    guardduty: true                # threat detection; a few dollars a month for a small org (off in free)
+    guardduty: true                # threat detection in every account and allowed region, run from
+                                   # security-audit; a few dollars a month for a small org (off in free)
+    # GuardDuty's protection plans, each billed on its own: any of s3, eks,
+    # malware, rds, lambda, runtime. Empty: foundational detection only
+    # (CloudTrail management events, VPC flow logs, DNS logs), which is what
+    # docs/scaling.md prices and what SOC 2 needs.
+    guardduty_protections: []
     security_hub: false            # posture checks, paid per check
     config: false                  # resource history, paid per change recorded
     inspector: false               # vulnerability scans of images in ECR
