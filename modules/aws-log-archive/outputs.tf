@@ -21,3 +21,8 @@ output "evidence_role_arn" {
   description = "The role the nightly workflow writes snapshots with, or null."
   value       = one(aws_iam_role.evidence[*].arn)
 }
+
+output "evidence_reader_role_arn" {
+  description = "The role the auditor export reads snapshots with, or null."
+  value       = one(aws_iam_role.evidence_reader[*].arn)
+}

@@ -1,0 +1,30 @@
+# The SOC 2 evidence for an auditor: every nightly snapshot in the evidence
+# locker from one day to another, with an index by Trust Services Criteria
+# ID, as one artifact (Jumpstart's docs/soc2.md, "Exporting for the
+# auditor"). Run it from main in the Actions tab. Replace JUMPSTART_OWNER.
+name: Export SOC 2 evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: First day, YYYY-MM-DD (UTC)
+        required: true
+        type: string
+      to:
+        description: Last day, YYYY-MM-DD (UTC), at most 400 days later
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    permissions:
+      contents: read
+      id-token: write   # the evidence locker's read-only role
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-evidence-export.yml@v1
+    with:
+      from: ${{ inputs.from }}
+      to: ${{ inputs.to }}

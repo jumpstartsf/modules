@@ -13,7 +13,9 @@
 #                   (docs/soc2.md): one JSON snapshot a night from the ci
 #                   repo's nightly workflow, locked like the archive for its
 #                   own retention_days. Only aws-security-evidence-role may
-#                   write it, and that role may do nothing else.
+#                   write it, and that role may do nothing else;
+#                   aws-security-evidence-reader-role only reads it, for the
+#                   auditor export.
 #
 # Every name matches aws-security-*-logs-*-s3, so the baseline SCP stops anyone
 # but CI changing their settings and anyone at all deleting their objects.
@@ -254,6 +256,41 @@ resource "aws_iam_role" "evidence" {
         StringLike   = { "token.actions.githubusercontent.com:sub" = local.evidence.subjects }
       }
     }]
+  })
+}
+
+# The auditor export's role: the same trust, allowed to list and read
+# snapshots and their locks, and nothing else. It can't add to the record.
+resource "aws_iam_role" "evidence_reader" {
+  count                = local.evidence == null ? 0 : 1
+  name                 = local.evidence.reader_role
+  description          = "Reads the SOC 2 evidence locker for the auditor export from GitHub Actions. Read only."
+  max_session_duration = 3600
+  tags                 = var.tags
+  assume_role_policy   = aws_iam_role.evidence[0].assume_role_policy
+}
+
+resource "aws_iam_role_policy" "evidence_reader" {
+  count = local.evidence == null ? 0 : 1
+  name  = "read-snapshots"
+  role  = aws_iam_role.evidence_reader[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "ListSnapshots"
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = aws_s3_bucket.this["evidence"].arn
+        Condition = { StringLike = { "s3:prefix" = ["${local.evidence.prefix}*"] } }
+      },
+      {
+        Sid      = "ReadSnapshots"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:GetObjectRetention"]
+        Resource = "${aws_s3_bucket.this["evidence"].arn}/${local.evidence.prefix}*"
+      },
+    ]
   })
 }
 

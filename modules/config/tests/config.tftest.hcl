@@ -1406,7 +1406,7 @@ run "soc2_enforced" {
     error_message = "Only the named protection plans are on."
   }
   assert {
-    condition     = output.logs.evidence.retention_days == 400 && output.logs.evidence.lock_mode == "GOVERNANCE" && output.logs.evidence.role == "aws-security-evidence-role"
+    condition     = output.logs.evidence.retention_days == 400 && output.logs.evidence.lock_mode == "GOVERNANCE" && output.logs.evidence.role == "aws-security-evidence-role" && output.logs.evidence.reader_role == "aws-security-evidence-reader-role"
     error_message = "Enforced turns the evidence locker on: 400 days, locked like the log archive."
   }
   assert {

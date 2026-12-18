@@ -24,6 +24,7 @@ locals {
     prefix           = "snapshots/"
     region           = local.client.regions.primary
     role             = "aws-security-evidence-role"
+    reader_role      = "aws-security-evidence-reader-role" # the auditor export's
     retention_days   = local.evidence_days
     lock_mode        = local.features.logs.lock_mode
     # The nightly workflow: scheduled runs are on main, and on GitHub Team

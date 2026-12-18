@@ -240,6 +240,7 @@ output "evidence" {
   value = {
     bucket   = module.log_archive.evidence_bucket
     role_arn = module.log_archive.evidence_role_arn
+    reader   = module.log_archive.evidence_reader_role_arn
   }
 }
 
