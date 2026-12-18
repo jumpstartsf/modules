@@ -1326,6 +1326,10 @@ run "soc2_readiness_by_default" {
     error_message = "Every check names the criteria it backs and how to fix it."
   }
   assert {
+    condition     = length(output.compliance.soc2.people) > 0 && alltrue([for p in output.compliance.soc2.people : length(p.criteria) > 0 && p.ask != ""])
+    error_message = "The controls that need a person each name their criteria and what the auditor asks for."
+  }
+  assert {
     condition     = !output.github.soc2_enforced
     error_message = "Readiness doesn't make the github stack fail on 2FA."
   }
@@ -1389,6 +1393,19 @@ run "rejects_soc2_enforced_with_gaps" {
     config_file = "tests/fixtures/soc2-enforced-gaps.yaml"
   }
   expect_failures = [output.compliance]
+}
+
+run "soc2_grade_only_reports_enforced_gaps" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-enforced-gaps.yaml"
+    grade_only  = true
+  }
+
+  assert {
+    condition     = output.compliance.soc2.mode == "enforced" && contains(output.compliance.soc2.gaps, "log_retention") && contains(output.compliance.soc2.gaps, "findings_routed")
+    error_message = "With grade_only, the nightly report sees an enforced config's gaps instead of a failed plan."
+  }
 }
 
 run "rejects_soc2_enforced_at_free" {

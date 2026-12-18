@@ -96,12 +96,67 @@ locals {
 
   soc2_gaps = [for c in local.soc2_checks : c.id if !c.pass]
 
+  # What an auditor also asks for that no setting can show: these need a
+  # person, and the client app lists them as "yours to do". ask is what the
+  # auditor will want to see.
+  soc2_people = [
+    {
+      id       = "policies"
+      title    = "Written security policies, approved by leadership and read by staff"
+      criteria = ["CC1.1", "CC2.2", "CC5.3"]
+      ask      = "The policy set, when it was approved, and each person's acknowledgement."
+    },
+    {
+      id       = "people"
+      title    = "Background checks, security training and an org chart"
+      criteria = ["CC1.3", "CC1.4", "CC2.2"]
+      ask      = "Training records and background checks for everyone who joined during the window."
+    },
+    {
+      id       = "risk_assessment"
+      title    = "A risk assessment, reviewed at least once a year"
+      criteria = ["CC3.1", "CC3.2", "CC3.3", "CC3.4"]
+      ask      = "The risk register and the date of its last review."
+    },
+    {
+      id       = "access_reviews"
+      title    = "Access reviewed every quarter, and leavers removed promptly"
+      criteria = ["CC6.2", "CC6.3"]
+      ask      = "Each quarter's review and its sign-off, and when each leaver lost access."
+    },
+    {
+      id       = "endpoints"
+      title    = "Company laptops encrypted, screen-locked and kept up to date"
+      criteria = ["CC6.8"]
+      ask      = "A device management report, or a screenshot per laptop."
+    },
+    {
+      id       = "incident_response"
+      title    = "An incident response plan, tested once a year"
+      criteria = ["CC7.4", "CC7.5"]
+      ask      = "The plan, and notes from the last exercise or real incident."
+    },
+    {
+      id       = "continuity"
+      title    = "A business continuity and disaster recovery plan"
+      criteria = ["CC9.1"]
+      ask      = "The plan and when it was last tested."
+    },
+    {
+      id       = "vendors"
+      title    = "A vendor list, with each critical vendor's own SOC 2 report reviewed"
+      criteria = ["CC9.2"]
+      ask      = "The list, and the reports you reviewed with the date of each review."
+    },
+  ]
+
   soc2 = {
     mode = local.soc2_mode
     # Enforcing needs the startup scale or above; readiness works at any.
     can_enforce = local.scale != "free"
     checks      = local.soc2_mode == "off" ? [] : local.soc2_checks
     gaps        = local.soc2_mode == "off" ? [] : local.soc2_gaps
+    people      = local.soc2_mode == "off" ? [] : local.soc2_people
     ready       = local.scale != "free" && length(local.soc2_gaps) == 0
   }
 
@@ -109,11 +164,11 @@ locals {
     contains(["off", "readiness", "enforced"], local.soc2_mode) ? [] : ["compliance.soc2 must be off, readiness or enforced"],
     local.soc2_mode != "enforced" || local.scale != "free" ? [] : ["compliance.soc2: enforced needs the startup scale or above (readiness works at any scale)"],
   )
-  soc2_enforced_gaps = local.soc2_mode == "enforced" ? [for c in local.soc2_checks : "${c.id}: ${c.fix}" if !c.pass] : []
+  soc2_enforced_gaps = local.soc2_mode == "enforced" && !var.grade_only ? [for c in local.soc2_checks : "${c.id}: ${c.fix}" if !c.pass] : []
 }
 
 output "compliance" {
-  description = "SOC 2 (docs/soc2.md): the mode, and each floor setting with the Trust Services Criteria it backs and whether this config meets it. Read by the scorecard and the client app."
+  description = "SOC 2 (docs/soc2.md): the mode, each floor setting with the Trust Services Criteria it backs and whether this config meets it, and the controls that need a person. Read by the nightly report and the client app."
   value       = { soc2 = local.soc2 }
 
   precondition {

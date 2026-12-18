@@ -56,10 +56,34 @@ Config and its SOC 2 conformance pack, Inspector, WAF, the data perimeter
 RCP, flow logs, Object Lock compliance mode and 7-year retention. They stay
 with the `growth` and `enterprise` scales.
 
+## What needs a person
+
+An auditor also asks for evidence no setting can show. The output lists
+these under `people`, and the client app's Compliance tab shows them as
+"yours to do", with what the auditor will ask to see:
+
+| Id | Criteria | What |
+| --- | --- | --- |
+| `policies` | CC1.1, CC2.2, CC5.3 | Written security policies, approved and read by staff |
+| `people` | CC1.3, CC1.4, CC2.2 | Background checks, security training, an org chart |
+| `risk_assessment` | CC3.1 to CC3.4 | A risk assessment, reviewed at least yearly |
+| `access_reviews` | CC6.2, CC6.3 | Access reviewed every quarter, leavers removed promptly |
+| `endpoints` | CC6.8 | Laptops encrypted, screen-locked and up to date |
+| `incident_response` | CC7.4, CC7.5 | An incident response plan, tested yearly |
+| `continuity` | CC9.1 | A business continuity and disaster recovery plan |
+| `vendors` | CC9.2 | A vendor list, with critical vendors' SOC 2 reports reviewed |
+
+## The output
+
 The `compliance` output, for each check: `id`, `title`, `criteria`, `pass`
 and `fix` (what to change). It also carries `mode`, `gaps` (the ids that
-fail), `can_enforce` (the scale isn't `free`) and `ready` (it could be
-enforced today).
+fail), `people` (above), `can_enforce` (the scale isn't `free`) and `ready`
+(it could be enforced today).
+
+The nightly report (reusable-workflows' `jumpstart-report`) grades the config
+the same way and keeps the result, which is where the client app reads it.
+It sets the config module's `grade_only`, so an enforced config with gaps is
+reported rather than stopping the report. Stacks never set it.
 
 ## GuardDuty
 
