@@ -1,0 +1,25 @@
+# Each quarter: a PR that adds infra/access-reviews/<yyyy>-q<n>.md, listing
+# everyone's access from jumpstart.yaml and what changed since the last
+# review. The compliance.access_reviewers teams (default admin) sign it off
+# by approving (SOC 2 CC6.2, CC6.3; Jumpstart's docs/soc2.md, "Access
+# reviews"). Opened with the access agent's GitHub App, so the PR's checks
+# run. Replace JUMPSTART_OWNER.
+name: access review
+
+on:
+  schedule:
+    - cron: "41 8 2 1,4,7,10 *"   # 08:41 UTC on the 2nd of each quarter
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    permissions:
+      contents: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-review.yml@v1
+    with:
+      app_client_id: ${{ vars.ACCESS_AGENT_CLIENT_ID }}
+    secrets:
+      app_private_key: ${{ secrets.ACCESS_AGENT_APP_KEY }}

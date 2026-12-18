@@ -1349,6 +1349,18 @@ run "soc2_readiness_by_default" {
     condition     = !contains(keys(output.github.repos["app"].account_variables), "AWS_EVIDENCE_ACCOUNT_ID")
     error_message = "With the locker off, the ci repo gets no evidence account variable."
   }
+  assert {
+    condition     = jsonencode(output.compliance.soc2.access_review) == jsonencode({ folder = "access-reviews", reviewers = ["admin"] })
+    error_message = "The admin team signs off the quarterly access review by default."
+  }
+}
+
+run "rejects_unknown_access_reviewers" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-bad-reviewers.yaml"
+  }
+  expect_failures = [output.compliance]
 }
 
 run "soc2_readiness_at_free" {

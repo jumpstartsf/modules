@@ -311,6 +311,9 @@ compliance:
   # the record starts before enforcement. A few cents a year.
   evidence_locker: null
   evidence_days: 400               # a 12-month window plus the audit itself
+  # Teams whose members sign off the quarterly access review: the pull
+  # request infra-access-review.yml opens each quarter, listing who has what.
+  access_reviewers: [admin]
 
 # ---- Scale -------------------------------------------------------------------
 # How much the client pays for: free, startup, growth or enterprise. Each
