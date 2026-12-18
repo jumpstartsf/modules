@@ -136,5 +136,9 @@ jobs:
       pull-requests: read   # merged PRs and their reviews
       checks: read          # the checks on each merged PR
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-evidence.yml@v1
+    # To cover every managed repo, not just this one: a GitHub App on the org
+    # with Pull requests and Checks read.
+    # with:
+    #   app_client_id: <client ID>
     # secrets:
-    #   github_token: <a read-only app token, to cover every managed repo, not just this one>
+    #   app_private_key: ${{ secrets.<its private key> }}
