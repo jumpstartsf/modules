@@ -8,3 +8,9 @@ variable "defaults_file" {
   type        = string
   default     = null
 }
+
+variable "grade_only" {
+  description = "Grade SOC 2 without failing on gaps, even when compliance.soc2 is enforced. For the nightly report, which reads the grades and applies nothing. Stacks leave it false."
+  type        = bool
+  default     = false
+}
