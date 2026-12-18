@@ -4,7 +4,8 @@
 # code: main's stacks against main, and prod's against the latest release,
 # which is what prod runs. Then write the Google and Cloudflare status report
 # Jumpstart's console reads (nothing when jumpstart.mode is self-managed;
-# Jumpstart's docs/monitoring.md).
+# Jumpstart's docs/monitoring.md), and with the SOC 2 evidence locker on,
+# the night's snapshot into it (modules' docs/soc2.md).
 #
 # The account and region come from the AWS_ACCOUNT_ID and AWS_REGION
 # variables of the infra environment and the repository's
@@ -122,3 +123,18 @@ jobs:
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+
+  # SOC 2 evidence locker (compliance.evidence_locker, or soc2 enforced):
+  # tonight's access, merged PRs and grades, written where nobody can change
+  # them. With the locker off it writes nothing.
+  evidence:
+    needs: report
+    if: always()
+    permissions:
+      contents: read
+      id-token: write       # the locker's add-only role
+      pull-requests: read   # merged PRs and their reviews
+      checks: read          # the checks on each merged PR
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-evidence.yml@v1
+    # secrets:
+    #   github_token: <a read-only app token, to cover every managed repo, not just this one>

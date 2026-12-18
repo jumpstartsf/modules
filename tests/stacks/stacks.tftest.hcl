@@ -153,6 +153,10 @@ run "acme_applies" {
     error_message = "Every scale but free has the org trail."
   }
   assert {
+    condition     = output.evidence.bucket == null && output.evidence.role_arn == null
+    error_message = "SOC 2 readiness leaves the evidence locker off."
+  }
+  assert {
     condition     = join(",", output.guardduty.regions) == "us-west-2" && length(output.guardduty.admin_detectors) == 1 && length(output.guardduty.mgmt_detectors) == 1
     error_message = "GuardDuty has a detector in security-audit and the management account in each allowed region."
   }
@@ -378,5 +382,9 @@ run "soc2_enforced_applies" {
   assert {
     condition     = join(",", output.guardduty.protections) == "RDS_LOGIN_EVENTS,S3_DATA_EVENTS" && length(output.guardduty.admin_detectors) == 2
     error_message = "The named protection plans are on, in both regions."
+  }
+  assert {
+    condition     = output.evidence.bucket != null && output.evidence.role_arn != null
+    error_message = "Enforced, the log archive adds the evidence locker and its writer role."
   }
 }

@@ -11,3 +11,13 @@ output "trail_arn" {
   description = "Null when logs.org_trail is false."
   value       = one(aws_cloudtrail.org[*].arn)
 }
+
+output "evidence_bucket" {
+  description = "The SOC 2 evidence locker, or null when it is off."
+  value       = try(aws_s3_bucket.this["evidence"].id, null)
+}
+
+output "evidence_role_arn" {
+  description = "The role the nightly workflow writes snapshots with, or null."
+  value       = one(aws_iam_role.evidence[*].arn)
+}

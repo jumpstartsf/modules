@@ -1341,6 +1341,14 @@ run "soc2_readiness_by_default" {
     condition     = length(output.security.guardduty.features) == 6 && !anytrue(values(output.security.guardduty.features))
     error_message = "Every protection plan is set, and all are off by default."
   }
+  assert {
+    condition     = output.compliance.soc2.evidence == null && output.logs.evidence == null && contains(output.compliance.soc2.gaps, "evidence_locker")
+    error_message = "Readiness leaves the evidence locker off, and reports it as a gap."
+  }
+  assert {
+    condition     = !contains(keys(output.github.repos["app"].account_variables), "AWS_EVIDENCE_ACCOUNT_ID")
+    error_message = "With the locker off, the ci repo gets no evidence account variable."
+  }
 }
 
 run "soc2_readiness_at_free" {
@@ -1385,6 +1393,50 @@ run "soc2_enforced" {
     condition     = output.security.guardduty.features["S3_DATA_EVENTS"] && output.security.guardduty.features["RDS_LOGIN_EVENTS"] && !output.security.guardduty.features["EBS_MALWARE_PROTECTION"]
     error_message = "Only the named protection plans are on."
   }
+  assert {
+    condition     = output.logs.evidence.retention_days == 400 && output.logs.evidence.lock_mode == "GOVERNANCE" && output.logs.evidence.role == "aws-security-evidence-role"
+    error_message = "Enforced turns the evidence locker on: 400 days, locked like the log archive."
+  }
+  assert {
+    condition     = jsonencode(sort(output.logs.evidence.subjects)) == jsonencode(["repo:test/infra:environment:infra", "repo:test/infra:ref:refs/heads/main"])
+    error_message = "On GitHub Team the writer role trusts the nightly job on main or in the infra environment, nothing else."
+  }
+  assert {
+    condition     = output.github.repos["infra"].account_variables["AWS_EVIDENCE_ACCOUNT_ID"] == "security-audit" && output.compliance.soc2.evidence.bucket_format == "aws-security-evidence-logs-%s-s3"
+    error_message = "The nightly job finds the locker from the ci repo's AWS_EVIDENCE_ACCOUNT_ID and the bucket format."
+  }
+}
+
+run "soc2_evidence_locker_before_enforcing" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-evidence-early.yaml"
+  }
+
+  assert {
+    condition     = output.compliance.soc2.mode == "readiness" && output.compliance.soc2.evidence.account == "security-audit" && !contains(output.compliance.soc2.gaps, "evidence_locker")
+    error_message = "Readiness, even at free, can start the evidence locker early."
+  }
+  assert {
+    condition     = jsonencode(output.logs.evidence.subjects) == jsonencode(["repo:test/infra:ref:refs/heads/main"])
+    error_message = "On GitHub Free the writer role trusts main only."
+  }
+}
+
+run "rejects_evidence_locker_off_while_enforced" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-evidence-off-enforced.yaml"
+  }
+  expect_failures = [output.compliance]
+}
+
+run "rejects_short_evidence_retention" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-evidence-short.yaml"
+  }
+  expect_failures = [output.compliance]
 }
 
 run "rejects_soc2_enforced_with_gaps" {

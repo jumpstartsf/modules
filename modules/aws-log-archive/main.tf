@@ -9,8 +9,13 @@
 #                   and protected by the baseline SCP, not Object Lock: ELB
 #                   writes only with SSE-S3, and neither ELB nor flow logs
 #                   document Object Lock support.
+#   evidence bucket the SOC 2 evidence locker, when logs.evidence is set
+#                   (docs/soc2.md): one JSON snapshot a night from the ci
+#                   repo's nightly workflow, locked like the archive for its
+#                   own retention_days. Only aws-security-evidence-role may
+#                   write it, and that role may do nothing else.
 #
-# Both names match aws-security-*-logs-*-s3, so the baseline SCP stops anyone
+# Every name matches aws-security-*-logs-*-s3, so the baseline SCP stops anyone
 # but CI changing their settings and anyone at all deleting their objects.
 # Objects move to Glacier Instant Retrieval after archive_after_days. S3 skips
 # objects under 128 KB, which Glacier IR would bill as 128 KB anyway, so most
@@ -26,16 +31,26 @@ locals {
   archive_name = format(var.aws.log_bucket_format, var.logs.name, data.aws_caller_identity.logs.account_id)
   network_name = format(var.aws.log_bucket_format, "network", data.aws_caller_identity.logs.account_id)
   trail_arn    = "arn:aws:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.mgmt.account_id}:trail/${var.logs.trail}"
-  buckets = {
-    archive = local.archive_name
-    network = local.network_name
+  evidence     = try(var.logs.evidence, null)
+  buckets = merge(
+    {
+      archive = local.archive_name
+      network = local.network_name
+    },
+    local.evidence == null ? {} : { evidence = format(var.aws.log_bucket_format, local.evidence.name, data.aws_caller_identity.logs.account_id) },
+  )
+  # Days each bucket keeps an object. The lock ends a day before expiry.
+  retention_days = {
+    archive  = var.logs.retention_days
+    network  = var.logs.retention_days
+    evidence = try(local.evidence.retention_days, 0)
   }
 }
 
 resource "aws_s3_bucket" "this" {
   for_each            = local.buckets
   bucket              = each.value
-  object_lock_enabled = each.key == "archive"
+  object_lock_enabled = contains(["archive", "evidence"], each.key)
   tags                = var.tags
 
   lifecycle {
@@ -90,6 +105,18 @@ resource "aws_s3_bucket_object_lock_configuration" "archive" {
   depends_on = [aws_s3_bucket_versioning.this]
 }
 
+resource "aws_s3_bucket_object_lock_configuration" "evidence" {
+  count  = local.evidence == null ? 0 : 1
+  bucket = aws_s3_bucket.this["evidence"].id
+  rule {
+    default_retention {
+      mode = local.evidence.lock_mode
+      days = local.evidence.retention_days
+    }
+  }
+  depends_on = [aws_s3_bucket_versioning.this]
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "this" {
   for_each = local.buckets
   bucket   = aws_s3_bucket.this[each.key].id
@@ -99,13 +126,17 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     status = "Enabled"
     filter {}
 
-    transition {
-      days          = var.logs.archive_after_days
-      storage_class = "GLACIER_IR"
+    # Snapshots are a few KB, which Glacier IR would bill as 128 KB.
+    dynamic "transition" {
+      for_each = each.key == "evidence" ? [] : [1]
+      content {
+        days          = var.logs.archive_after_days
+        storage_class = "GLACIER_IR"
+      }
     }
     # A day past the lock, so the lock has always expired first.
     expiration {
-      days = var.logs.retention_days + 1
+      days = local.retention_days[each.key] + 1
     }
     noncurrent_version_expiration {
       noncurrent_days = 1
@@ -179,6 +210,66 @@ resource "aws_s3_bucket_policy" "network" {
     }])
   })
   depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
+# Only the nightly job writes snapshots, and the SCP keeps anyone but CI from
+# changing this policy, so nobody else can add to the record either.
+resource "aws_s3_bucket_policy" "evidence" {
+  count  = local.evidence == null ? 0 : 1
+  bucket = aws_s3_bucket.this["evidence"].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      local.deny_insecure["evidence"],
+      {
+        Sid       = "OnlyTheNightlyJobWrites"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.this["evidence"].arn}/*"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = aws_iam_role.evidence[0].arn } }
+      },
+    ]
+  })
+  depends_on = [aws_s3_bucket_public_access_block.this]
+}
+
+# The nightly workflow's role: GitHub OIDC from the ci repo's main branch (or
+# its infra environment), allowed to add snapshots and nothing else. It
+# can't read, overwrite a locked version, or delete.
+resource "aws_iam_role" "evidence" {
+  count                = local.evidence == null ? 0 : 1
+  name                 = local.evidence.role
+  description          = "Writes the SOC 2 evidence locker's nightly snapshot from GitHub Actions. Add only."
+  max_session_duration = 3600
+  tags                 = var.tags
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRoleWithWebIdentity"
+      Principal = { Federated = "arn:aws:iam::${data.aws_caller_identity.logs.account_id}:oidc-provider/token.actions.githubusercontent.com" }
+      Condition = {
+        StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
+        StringLike   = { "token.actions.githubusercontent.com:sub" = local.evidence.subjects }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "evidence" {
+  count = local.evidence == null ? 0 : 1
+  name  = "add-snapshots"
+  role  = aws_iam_role.evidence[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "AddSnapshots"
+      Effect   = "Allow"
+      Action   = "s3:PutObject"
+      Resource = "${aws_s3_bucket.this["evidence"].arn}/${local.evidence.prefix}*"
+    }]
+  })
 }
 
 locals {

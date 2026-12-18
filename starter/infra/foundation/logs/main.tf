@@ -111,3 +111,12 @@ output "archive_bucket" {
 output "network_bucket" {
   value = module.log_archive.network_bucket
 }
+
+# The SOC 2 evidence locker (modules' docs/soc2.md), or null when it is off.
+output "evidence_bucket" {
+  value = module.log_archive.evidence_bucket
+}
+
+output "evidence_role_arn" {
+  value = module.log_archive.evidence_role_arn
+}

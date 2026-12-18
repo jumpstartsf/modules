@@ -236,6 +236,13 @@ output "log_buckets" {
   value = [module.log_archive.archive_bucket, module.log_archive.network_bucket]
 }
 
+output "evidence" {
+  value = {
+    bucket   = module.log_archive.evidence_bucket
+    role_arn = module.log_archive.evidence_role_arn
+  }
+}
+
 output "state_bucket" {
   value = module.bootstrap.state_bucket
 }

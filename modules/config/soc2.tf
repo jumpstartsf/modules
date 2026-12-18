@@ -8,6 +8,29 @@ locals {
   compliance = merge(local.d.compliance, try(local.c.compliance, {}))
   soc2_mode  = try(tostring(local.compliance.soc2), "")
 
+  # The evidence locker: on once enforced, or earlier when the client asks,
+  # so the record starts before the observation window. It lives in the log
+  # account, named like the log archive (aws-security-evidence-logs-<account
+  # id>-s3), so the baseline SCP protects it the same way. Only the nightly
+  # job on main can write to it, through a role that can do nothing else.
+  evidence_setting = try(local.compliance.evidence_locker, null)
+  evidence_on      = local.soc2_mode == "enforced" || (local.soc2_mode == "readiness" && local.evidence_setting == true)
+  evidence_days    = try(tonumber(local.compliance.evidence_days), -1)
+  evidence = local.evidence_on ? {
+    account          = local.log_account
+    account_variable = "AWS_EVIDENCE_ACCOUNT_ID" # on the ci repo; gh-org fills in the ID
+    name             = "evidence"
+    bucket_format    = "aws-security-evidence-logs-%s-s3"
+    prefix           = "snapshots/"
+    region           = local.client.regions.primary
+    role             = "aws-security-evidence-role"
+    retention_days   = local.evidence_days
+    lock_mode        = local.features.logs.lock_mode
+    # The nightly workflow: scheduled runs are on main, and on GitHub Team
+    # its jobs may run in the infra environment.
+    subjects = distinct(concat(local.ci_main_subjects, local.ci_repo == null ? [] : ["${local.ci_sub}:ref:refs/heads/main"]))
+  } : null
+
   soc2_private_repos = sort([for n, r in local.github.repos : n if try(r.visibility, "private") != "public"])
   soc2_zone          = local.cloudflare.zone_security
 
@@ -86,6 +109,13 @@ locals {
       fix      = "Set cloudflare.zone_security ssl: strict, min_tls_version: \"1.2\" and always_use_https: true."
     },
     {
+      id       = "evidence_locker"
+      title    = "A dated record each night of access, changes and these grades, that nobody can alter"
+      criteria = ["CC4.1"]
+      pass     = local.evidence_on
+      fix      = "Set compliance.evidence_locker: true (enforced turns it on), apply the logs and github stacks, and keep the evidence job in the nightly workflow."
+    },
+    {
       id       = "db_backups"
       title    = "Protected databases keep at least 7 days of point-in-time backups"
       criteria = ["CC7.5"]
@@ -158,11 +188,19 @@ locals {
     gaps        = local.soc2_mode == "off" ? [] : local.soc2_gaps
     people      = local.soc2_mode == "off" ? [] : local.soc2_people
     ready       = local.scale != "free" && length(local.soc2_gaps) == 0
+    # Where the nightly job writes its snapshot, or null when the locker is off.
+    evidence = local.evidence
   }
 
   bad_compliance = concat(
     contains(["off", "readiness", "enforced"], local.soc2_mode) ? [] : ["compliance.soc2 must be off, readiness or enforced"],
     local.soc2_mode != "enforced" || local.scale != "free" ? [] : ["compliance.soc2: enforced needs the startup scale or above (readiness works at any scale)"],
+    local.evidence_setting == null || try(contains(["true", "false"], tostring(local.evidence_setting)), false) ? [] : ["compliance.evidence_locker must be true, false or null"],
+    local.soc2_mode != "enforced" || local.evidence_setting != false ? [] : ["compliance.evidence_locker can't be false while compliance.soc2 is enforced"],
+    local.soc2_mode != "off" || local.evidence_setting != true ? [] : ["compliance.evidence_locker needs compliance.soc2: readiness or enforced"],
+    local.evidence_days >= 365 && floor(local.evidence_days) == local.evidence_days ? [] : ["compliance.evidence_days must be a whole number of days, 365 or more, so the record covers a 12-month window"],
+    !local.evidence_on || contains(keys(local.accounts), local.log_account) ? [] : ["the evidence locker lives in the log account, so aws.accounts needs ${local.log_account}"],
+    !local.evidence_on || local.ci_repo != null ? [] : ["the evidence locker is written by the nightly workflow, so it needs ci.repo"],
   )
   soc2_enforced_gaps = local.soc2_mode == "enforced" && !var.grade_only ? [for c in local.soc2_checks : "${c.id}: ${c.fix}" if !c.pass] : []
 }
