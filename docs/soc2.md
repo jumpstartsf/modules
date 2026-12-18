@@ -11,6 +11,7 @@ compliance:
   soc2: readiness          # readiness (the default) | enforced | off
   evidence_locker: null    # null: on once enforced. true: on now (see "The evidence locker")
   evidence_days: 400       # how long each night's snapshot is kept, locked; 365 or more
+  access_reviewers: [admin]  # teams that sign off the quarterly access review
 ```
 
 | Mode | Scale | What it does |
@@ -70,7 +71,7 @@ these under `people`, and the client app's Compliance tab shows them as
 | `policies` | CC1.1, CC2.2, CC5.3 | Written security policies, approved and read by staff |
 | `people` | CC1.3, CC1.4, CC2.2 | Background checks, security training, an org chart |
 | `risk_assessment` | CC3.1 to CC3.4 | A risk assessment, reviewed at least yearly |
-| `access_reviews` | CC6.2, CC6.3 | Access reviewed every quarter, leavers removed promptly |
+| `access_reviews` | CC6.2, CC6.3 | Access reviewed every quarter, leavers removed promptly. Jumpstart opens the review PR (below); approving it is the sign-off |
 | `endpoints` | CC6.8 | Laptops encrypted, screen-locked and up to date |
 | `incident_response` | CC7.4, CC7.5 | An incident response plan, tested yearly |
 | `continuity` | CC9.1 | A business continuity and disaster recovery plan |
@@ -80,8 +81,9 @@ these under `people`, and the client app's Compliance tab shows them as
 
 The `compliance` output, for each check: `id`, `title`, `criteria`, `pass`
 and `fix` (what to change). It also carries `mode`, `gaps` (the ids that
-fail), `people` (above), `can_enforce` (the scale isn't `free`) and `ready`
-(it could be enforced today).
+fail), `people` (above), `can_enforce` (the scale isn't `free`), `ready`
+(it could be enforced today), `evidence` (where the evidence locker is, or
+null) and `access_review` (its reviewer teams and folder).
 
 The nightly report (reusable-workflows' `jumpstart-report`) grades the config
 the same way and keeps the result, which is where the client app reads it.
@@ -126,6 +128,31 @@ with:
 
 The bucket and role cost nothing to speak of: a few KB a night is well under
 a cent a month.
+
+## Access reviews
+
+CC6.2 and CC6.3 want access reviewed on a schedule and leavers removed
+promptly. Jumpstart knows who has what, so each quarter
+`infra-access-review.yml` (reusable-workflows' `access-review`) opens a pull
+request that adds `infra/access-reviews/<yyyy>-q<n>.md`:
+
+- everyone in `people`, with their teams, AWS groups, GitHub org role, teams
+  and repo grants, Cloudflare roles, Google admin roles and grants in force;
+- what changed since the last review: people added, removed or suspended,
+  and access added or removed (it diffs against the last review's `.json`
+  copy, written beside each `.md`).
+
+The teams in `compliance.access_reviewers` (default `admin`) are asked to
+review. Approving and merging the PR is the sign-off, and the evidence
+locker records it with the night's merged PRs. Access that should go is
+removed in its own PR to `jumpstart.yaml` first, as any change. Nobody
+should sign off on their own access alone: a one-person admin team says so
+in the PR, which records it as an exception, until a second reviewer from
+another team can approve.
+
+The PR is opened with the access agent's GitHub App
+(`ACCESS_AGENT_CLIENT_ID`, `ACCESS_AGENT_APP_KEY`, the one
+`infra-access-cleanup.yml` uses), so the repo's checks run on it.
 
 ## GuardDuty
 

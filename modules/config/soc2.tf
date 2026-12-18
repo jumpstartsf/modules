@@ -31,6 +31,14 @@ locals {
     subjects = distinct(concat(local.ci_main_subjects, local.ci_repo == null ? [] : ["${local.ci_sub}:ref:refs/heads/main"]))
   } : null
 
+  # The quarterly access review (reusable-workflows' access-review): who
+  # signs it off, and the folder under infra/ its files go in.
+  access_reviewers = try(tolist(local.compliance.access_reviewers), [])
+  access_review = {
+    reviewers = local.access_reviewers
+    folder    = "access-reviews"
+  }
+
   soc2_private_repos = sort([for n, r in local.github.repos : n if try(r.visibility, "private") != "public"])
   soc2_zone          = local.cloudflare.zone_security
 
@@ -152,7 +160,7 @@ locals {
       id       = "access_reviews"
       title    = "Access reviewed every quarter, and leavers removed promptly"
       criteria = ["CC6.2", "CC6.3"]
-      ask      = "Each quarter's review and its sign-off, and when each leaver lost access."
+      ask      = "Each quarter's review and its sign-off (the access review PR Jumpstart opens), and when each leaver lost access."
     },
     {
       id       = "endpoints"
@@ -190,6 +198,8 @@ locals {
     ready       = local.scale != "free" && length(local.soc2_gaps) == 0
     # Where the nightly job writes its snapshot, or null when the locker is off.
     evidence = local.evidence
+    # The quarterly access review's sign-off teams and folder.
+    access_review = local.soc2_mode == "off" ? null : local.access_review
   }
 
   bad_compliance = concat(
@@ -201,6 +211,8 @@ locals {
     local.evidence_days >= 365 && floor(local.evidence_days) == local.evidence_days ? [] : ["compliance.evidence_days must be a whole number of days, 365 or more, so the record covers a 12-month window"],
     !local.evidence_on || contains(keys(local.accounts), local.log_account) ? [] : ["the evidence locker lives in the log account, so aws.accounts needs ${local.log_account}"],
     !local.evidence_on || local.ci_repo != null ? [] : ["the evidence locker is written by the nightly workflow, so it needs ci.repo"],
+    length(local.access_reviewers) > 0 ? [] : ["compliance.access_reviewers needs at least one team to sign off access reviews"],
+    [for t in local.access_reviewers : "compliance.access_reviewers: unknown team ${t}" if !contains(keys(local.access), t)],
   )
   soc2_enforced_gaps = local.soc2_mode == "enforced" && !var.grade_only ? [for c in local.soc2_checks : "${c.id}: ${c.fix}" if !c.pass] : []
 }
