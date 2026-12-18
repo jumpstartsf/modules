@@ -15,6 +15,10 @@ mock_provider "aws" {
     target = module.bootstrap.data.aws_caller_identity.current
     values = { account_id = "000000000000" }
   }
+  override_data {
+    target = module.security_services.data.aws_caller_identity.admin
+    values = { account_id = "222222222222" }
+  }
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::111111111111:role/mock-role" }
   }
@@ -125,6 +129,10 @@ mock_provider "aws" {
     target = module.log_archive.data.aws_caller_identity.mgmt
     values = { account_id = "000000000000" }
   }
+  override_data {
+    target = module.security_services.data.aws_caller_identity.mgmt
+    values = { account_id = "000000000000" }
+  }
 }
 
 mock_provider "aws" {
@@ -143,6 +151,14 @@ run "acme_applies" {
   assert {
     condition     = output.trail != null
     error_message = "Every scale but free has the org trail."
+  }
+  assert {
+    condition     = join(",", output.guardduty.regions) == "us-west-2" && length(output.guardduty.admin_detectors) == 1 && length(output.guardduty.mgmt_detectors) == 1
+    error_message = "GuardDuty has a detector in security-audit and the management account in each allowed region."
+  }
+  assert {
+    condition     = length(output.guardduty.protections) == 0
+    error_message = "No GuardDuty protection plan is on unless named."
   }
 
   assert {
@@ -220,6 +236,10 @@ run "monitoring_in_two_regions" {
   }
 
   assert {
+    condition     = join(",", output.guardduty.regions) == "eu-west-1,us-west-2" && length(output.guardduty.admin_detectors) == 2
+    error_message = "GuardDuty runs in every allowed region."
+  }
+  assert {
     condition     = join(",", output.monitoring.regions) == "us-west-2,eu-west-1" && join(",", output.monitoring.link_regions) == "eu-west-1,us-west-2"
     error_message = "The StackSet goes to the primary first, then every other allowed region, with a link wherever there is a sink."
   }
@@ -291,6 +311,10 @@ run "free_applies" {
     error_message = "Free creates the log buckets but no org trail."
   }
   assert {
+    condition     = output.guardduty == null
+    error_message = "Free has no GuardDuty."
+  }
+  assert {
     condition     = output.services["prod/web"] == "aws-prod-web-svc"
     error_message = "Free still runs the app stack like startup."
   }
@@ -340,5 +364,19 @@ run "runners_applies" {
   assert {
     condition     = contains(keys(output.account_ids), "shared-ci")
     error_message = "The hybrid package creates the shared-ci account."
+  }
+}
+
+# SOC 2 enforced with two GuardDuty protection plans, in two regions.
+run "soc2_enforced_applies" {
+  command   = apply
+  state_key = "soc2"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/soc2-enforced.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.guardduty.protections) == "RDS_LOGIN_EVENTS,S3_DATA_EVENTS" && length(output.guardduty.admin_detectors) == 2
+    error_message = "The named protection plans are on, in both regions."
   }
 }

@@ -7,7 +7,7 @@ to a release tag.
 ```
 infra/
   jumpstart.yaml        this client's config (the only file you normally edit)
-  foundation/           bootstrap, identity, aws-org, aws-sso, logs, aws-network, ci-runners, github, cloudflare
+  foundation/           bootstrap, identity, aws-org, aws-sso, logs, security, aws-network, ci-runners, github, cloudflare
   envs/<env>/           spoke VPCs and env baselines
   services/<service>/<env>/  per-service resources, named like the service's code folder
 ```

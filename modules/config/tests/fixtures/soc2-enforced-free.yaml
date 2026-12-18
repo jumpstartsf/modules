@@ -1,0 +1,17 @@
+# SOC 2 enforced at the free scale: refused, whatever else holds.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: free
+features:
+  security: { guardduty: true }
+  logs: { org_trail: true }
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus
+compliance:
+  soc2: enforced

@@ -1,0 +1,96 @@
+# SOC 2
+
+Jumpstart checks a client's `infra/jumpstart.yaml` against the floor a SOC 2
+Type 2 auditor expects from their infrastructure, and can refuse any plan
+that falls below it. Only a licensed CPA firm issues a SOC 2 report. This
+covers the settings Jumpstart builds, not the client's policies, people,
+laptops or application.
+
+```yaml
+compliance:
+  soc2: readiness   # readiness (the default) | enforced | off
+```
+
+| Mode | Scale | What it does |
+| --- | --- | --- |
+| `readiness` | Any, `free` included | Grades every floor setting in the config module's `compliance` output, which the scorecard and the client app read. Changes nothing, warns about nothing, fails nothing. |
+| `enforced` | `startup` and above | Every floor setting must hold, or the plan fails and names what to fix. The github stack also fails until the org's live two-factor requirement is on. |
+| `off` | Any | Reports nothing. |
+
+Every client starts in `readiness`. Enforcement is a paid add-on: the client
+turns it on from the client app, which checks the add-on is paid for and
+opens a PR that sets `soc2: enforced`. The config can't check payment (the
+client controls this file), so the app is where it's gated. Switch to
+`enforced` 4 to 6 weeks before the observation window starts, so anything
+that fails does so before the window, not inside it.
+
+## The floor
+
+Security (the Common Criteria) is the only category every SOC 2 report
+includes, so the floor covers it. Availability and Confidentiality come
+later as their own switches; Processing Integrity and Privacy are about the
+client's application, which no infrastructure setting covers.
+
+| Check | Criteria | Holds when |
+| --- | --- | --- |
+| `org_trail` | CC4.1, CC7.2 | `features.logs.org_trail` is on (off at `free`) |
+| `log_retention` | CC7.2 | `features.logs.retention_days` is 365 or more, so logs cover a 12-month window |
+| `guardduty` | CC7.2, CC7.3 | `features.security.guardduty` is on (off at `free`) and the security-audit account exists |
+| `findings_routed` | CC7.3, CC7.4 | `monitoring` is on and forwards `guardduty`, so Jumpstart pages on high findings |
+| `github_2fa` | CC6.1 | `github.org_settings.two_factor_required`; enforced, the org's live setting too |
+| `reviews` | CC8.1 | Default branches need 1 or more approvals, and a new push dismisses them |
+| `rules_enforced` | CC8.1 | `github.plan` isn't `free`, or every managed repo is public (Free doesn't enforce rulesets on private repos) |
+| `secret_scan` | CC6.1, CC7.1 | `secrets / scan` is in `ci.required_checks` |
+| `dependabot` | CC7.1 | Dependabot alerts and security updates are on |
+| `tls` | CC6.7 | Cloudflare `ssl: strict`, TLS 1.2 or above, Always Use HTTPS |
+| `db_backups` | CC7.5 | `features.database.backup_days` is 7 or more |
+
+What Jumpstart doesn't let a client turn off isn't checked, because there is
+nothing in the file to get wrong: SSO only, no IAM users or access keys in
+protected environments, CI on GitHub OIDC, time-boxed and PR-approved grants,
+private databases encrypted with their own KMS key, and the SCPs that stop
+anyone disabling CloudTrail or GuardDuty.
+
+Left out on purpose, because no criterion needs them: Security Hub, AWS
+Config and its SOC 2 conformance pack, Inspector, WAF, the data perimeter
+RCP, flow logs, Object Lock compliance mode and 7-year retention. They stay
+with the `growth` and `enterprise` scales.
+
+The `compliance` output, for each check: `id`, `title`, `criteria`, `pass`
+and `fix` (what to change). It also carries `mode`, `gaps` (the ids that
+fail), `can_enforce` (the scale isn't `free`) and `ready` (it could be
+enforced today).
+
+## GuardDuty
+
+The `foundation/security` stack (module `aws-security-services`) turns
+GuardDuty on in every account and every allowed region, run from
+security-audit as its delegated administrator:
+
+1. A detector in security-audit and in the management account, per region.
+2. The management account names security-audit GuardDuty's delegated
+   administrator, in each region.
+3. security-audit turns GuardDuty on for every account in the org, existing
+   and future (auto-enable `ALL`; AWS takes up to 24 hours to reach every
+   account), and adds the management account as a member, which auto-enable
+   leaves out.
+
+GuardDuty's protection plans (S3, EKS, malware scans, RDS logins, Lambda
+network activity, runtime monitoring) are billed on their own, and AWS turns
+most of them on by default. Jumpstart sets every one explicitly, off unless
+`features.security.guardduty_protections` names it:
+
+```yaml
+features:
+  security:
+    guardduty_protections: [s3, rds]   # any of s3, eks, malware, rds, lambda, runtime
+```
+
+With none, GuardDuty reads CloudTrail management events, VPC flow logs and
+DNS logs: about $4 per million management events and $1 per GB of logs, a
+few dollars a month for a small org, after a 30-day free trial per account
+and region ([pricing](https://aws.amazon.com/guardduty/pricing)).
+
+Turning `features.security.guardduty` off removes the delegation and both
+detectors on the next apply. Member accounts keep GuardDuty on until it is
+turned off in each of them.

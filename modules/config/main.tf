@@ -915,6 +915,9 @@ locals {
     })
     # Until then anyone with write access can tag a release and deploy it.
     release_tags_unguarded = length(local.release_envs) > 0 && local.github.release_app_id == null
+    # SOC 2 enforced: the org's live two-factor setting must be on, or the
+    # github stack's plan fails (docs/soc2.md).
+    soc2_enforced = local.soc2_mode == "enforced"
     teams = { for slug, t in local.github_teams : slug => merge(t, {
       permission = lookup(local.github_permission, t.permission, t.permission)
     }) }
@@ -1217,6 +1220,29 @@ locals {
   aws_user_emails = sort(distinct(flatten([for g in values(local.groups) : g.members])))
   aws_users       = { for e in local.aws_user_emails : e => local.active_people[e] }
 
+  # ---- security services -------------------------------------------------------
+  # Org-wide security services run from security-audit as their delegated
+  # administrator, in every allowed region (aws-security-services).
+
+  guardduty_plans = {
+    s3      = "S3_DATA_EVENTS"
+    eks     = "EKS_AUDIT_LOGS"
+    malware = "EBS_MALWARE_PROTECTION"
+    rds     = "RDS_LOGIN_EVENTS"
+    lambda  = "LAMBDA_NETWORK_LOGS"
+    runtime = "RUNTIME_MONITORING"
+  }
+  security = {
+    admin_account = contains(keys(local.accounts), "security-audit") ? "security-audit" : null
+    guardduty = local.features.security.guardduty ? {
+      regions = sort(distinct(concat([local.client.regions.primary], local.client.regions.allowed)))
+      # API feature name -> on. Every plan is set explicitly, because AWS
+      # turns most of them on by default in a new detector and bills each.
+      features          = { for k, api in local.guardduty_plans : api => contains(local.features.security.guardduty_protections, k) }
+      finding_frequency = "FIFTEEN_MINUTES"
+    } : null
+  }
+
   # ---- validation inputs ---------------------------------------------------
 
   invalid_pairs = [
@@ -1433,6 +1459,8 @@ locals {
 
   f = local.features
   bad_features = concat(
+    [for p in local.f.security.guardduty_protections : "security.guardduty_protections: unknown plan ${p}; the plans are ${join(", ", keys(local.guardduty_plans))}" if !contains(keys(local.guardduty_plans), p)],
+    !local.f.security.guardduty || local.security.admin_account != null ? [] : ["security.guardduty runs from the security-audit account, so aws.accounts must keep it"],
     contains(["GOVERNANCE", "COMPLIANCE"], local.f.logs.lock_mode) ? [] : ["logs.lock_mode must be GOVERNANCE or COMPLIANCE"],
     local.f.logs.archive_after_days < local.f.logs.retention_days ? [] : ["logs.archive_after_days must be less than logs.retention_days"],
     local.f.logs.org_trail || !local.f.logs.trail_data_events ? [] : ["logs.trail_data_events needs logs.org_trail"],

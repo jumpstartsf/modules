@@ -85,6 +85,23 @@ module "log_archive" {
   tags                 = module.config.tags
 }
 
+# ---- Security services (security-audit, delegated by the management account) --
+
+module "security_services" {
+  source = "../../modules/aws-security-services"
+  providers = {
+    aws      = aws
+    aws.mgmt = aws.mgmt
+  }
+  security         = module.config.security
+  management_email = module.config.aws.accounts["mgmt"].email
+  tags             = module.config.tags
+}
+
+output "guardduty" {
+  value = module.security_services.guardduty
+}
+
 module "ecs_platform" {
   for_each = module.config.apps.platforms
   source   = "../../modules/aws-ecs-platform"

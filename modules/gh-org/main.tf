@@ -79,11 +79,19 @@ resource "github_organization_settings" "this" {
 
 # GitHub's API can't require two-factor authentication, so the plan warns
 # until someone turns it on under the org's Authentication security settings.
-# A top-level data source, not one nested in the check: Terraform plans a read
-# of a nested one on every run, which -detailed-exitcode counts as a change,
-# so the nightly drift check would always fail.
+# With SOC 2 enforced (compliance.soc2 in jumpstart.yaml), the plan fails
+# instead. A top-level data source, not one nested in the check: Terraform
+# plans a read of a nested one on every run, which -detailed-exitcode counts
+# as a change, so the nightly drift check would always fail.
 data "github_organization" "this" {
   name = local.gh.org
+
+  lifecycle {
+    postcondition {
+      condition     = !try(local.gh.soc2_enforced, false) || self.two_factor_requirement_enabled
+      error_message = "SOC 2 is enforced, and the ${local.gh.org} org doesn't require two-factor authentication. Turn it on at https://github.com/organizations/${local.gh.org}/settings/security (members without it are removed), or set compliance.soc2: readiness."
+    }
+  }
 }
 
 check "two_factor_required" {
