@@ -120,3 +120,7 @@ output "evidence_bucket" {
 output "evidence_role_arn" {
   value = module.log_archive.evidence_role_arn
 }
+
+output "evidence_reader_role_arn" {
+  value = module.log_archive.evidence_reader_role_arn
+}

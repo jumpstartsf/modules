@@ -107,6 +107,7 @@ when split out):
 | --- | --- | --- |
 | Bucket | `aws-security-evidence-logs-<account id>-s3` | Object Lock on every object for `evidence_days` (default 400: a 12-month window plus the audit), in `features.logs.lock_mode`, then deleted. Versioned, SSE-S3, no public access. The name matches the log archive's, so the baseline SCP stops anyone deleting a snapshot or shortening its lock, and anyone but CI changing the bucket |
 | Role | `aws-security-evidence-role` | Trusts GitHub OIDC from the ci repo's main branch (and its `infra` environment on GitHub Team). It may add objects under `snapshots/` and nothing else: no reading, deleting or unlocking |
+| Reader role | `aws-security-evidence-reader-role` | Trusts the same main branch. It may list snapshots and read them and their locks, for the auditor export, and nothing else |
 | Bucket policy | | Denies writes from anyone but that role, so the record holds only what the nightly job wrote |
 | Variable | `AWS_EVIDENCE_ACCOUNT_ID` on the ci repo | Set by the github stack, so the nightly job knows where to write |
 
@@ -128,6 +129,27 @@ with:
 
 The bucket and role cost nothing to speak of: a few KB a night is well under
 a cent a month.
+
+### Exporting for the auditor
+
+When the auditor sends their sample dates, or asks for the whole window,
+run **Export SOC 2 evidence** (`infra-evidence-export.yml`) from the Actions
+tab with the first and last day. It calls reusable-workflows'
+`jumpstart-evidence-export`, which signs in to the reader role, downloads
+every snapshot in that range with the date each one stays locked until, and
+leaves one artifact, `evidence-<from>-<to>`, for 7 days:
+
+- `index.csv`: one row per piece of evidence, by Trust Services Criteria ID
+  (`criteria`, `date`, `kind`, `item`, `detail`, and the snapshot it is in).
+  Filter on `CC8.1` for every merged change, `CC6.2` for who had access, and
+  so on.
+- `pull_requests.csv`: every pull request merged in the range, once, with
+  who merged it, who approved it and how many checks passed.
+- `snapshots/`: the snapshots themselves, unchanged, for the auditor to
+  check against the index.
+
+Hand the auditor the artifact. The snapshots are the evidence; the CSVs only
+make them quick to sample.
 
 ## Access reviews
 

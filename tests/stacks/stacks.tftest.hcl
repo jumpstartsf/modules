@@ -153,7 +153,7 @@ run "acme_applies" {
     error_message = "Every scale but free has the org trail."
   }
   assert {
-    condition     = output.evidence.bucket == null && output.evidence.role_arn == null
+    condition     = output.evidence.bucket == null && output.evidence.role_arn == null && output.evidence.reader == null
     error_message = "SOC 2 readiness leaves the evidence locker off."
   }
   assert {
@@ -384,7 +384,7 @@ run "soc2_enforced_applies" {
     error_message = "The named protection plans are on, in both regions."
   }
   assert {
-    condition     = output.evidence.bucket != null && output.evidence.role_arn != null
+    condition     = output.evidence.bucket != null && output.evidence.role_arn != null && output.evidence.reader != null
     error_message = "Enforced, the log archive adds the evidence locker and its writer role."
   }
 }
