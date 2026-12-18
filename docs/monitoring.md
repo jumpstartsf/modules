@@ -57,8 +57,9 @@ which lasts an hour.
 - Name: **Jumpstart-sf**, App ID `6254810`, owned by the `jumpstartsf` org.
 - A client installs it from https://github.com/apps/jumpstart-sf/installations/new,
   choosing "Only select repositories" and their code repo.
-- Its private key stays in Jumpstart's password manager until the console's
-  backend holds it. It never goes in a repo.
+- Its private key lives in Jumpstart's password manager and, as a Pages
+  secret, in Jumpstart's monitoring API, which mints the tokens. It never
+  goes in a repo.
 
 | Permission | Access | Why |
 | --- | --- | --- |
@@ -122,29 +123,32 @@ listed, the link. A region left out of `sink_arns` still forwards alerts but
 shares no metrics. Extra links and instances cost nothing; reads are billed
 per query as before.
 
-### Jumpstart's console
+### Jumpstart's monitoring API
 
-Jumpstart's own `monitoring_hub.console` turns on two things in the hub:
+Jumpstart's own `monitoring_hub.console` turns on two things in the hub, for
+the monitoring API behind Jumpstart's console and client app
+(`jumpstartsf/api`). The setting keeps the name `console` because it names
+the hub's role and topic.
 
-- `aws-security-monitoring-console-role`, which trusts the console's own
+- `aws-security-monitoring-console-role`, which trusts the API's own
   OIDC issuer (`console.issuer`, tokens with `sub: console`) and may only
-  assume the reader role. The console never holds an AWS key.
+  assume the reader role. The API never holds an AWS key.
 - `aws-security-monitoring-console-rule` and `-sns`: every client event on
   the bus, OK states and low findings included, pushed over HTTPS to
-  `console.ingest_url`. The console checks SNS's signature and the topic ARN,
+  `console.ingest_url`. The API checks SNS's signature and the topic ARN,
   and confirms the subscription itself.
 
 ```yaml
 monitoring_hub:
   console:
     enabled: true
-    issuer: https://console.example.com/api/public/oidc
-    ingest_url: https://console.example.com/api/public/ingest/sns
+    issuer: https://jumpstart-api.pages.dev/api/public/oidc
+    ingest_url: https://jumpstart-api.pages.dev/api/public/ingest/sns
 ```
 
-Both paths sit under `/api/public`, which `cf-pages`' `bypass_paths` keeps
-outside Cloudflare Access; everything else on the console's host stays
-behind it.
+Both paths sit under `/api/public`, which the API answers without sign-in
+and checks itself (signed tokens, SNS signatures). Use the `pages.dev`
+address: Bot Fight Mode on a custom domain challenges AWS's requests.
 
 ## Nightly report
 
@@ -156,11 +160,16 @@ JSON file, kept as the run's `jumpstart-report` artifact for 14 days:
   listed apart), users who never signed in or not in 90 days. It reads as
   `identity.terraform_admin` with the `admin.directory.user` scope the
   client already granted.
-- Cloudflare: each zone's SSL mode, minimum TLS, Always Use HTTPS and DNSSEC,
-  with the nightly drift check's read-only token.
+- Cloudflare, with the nightly drift check's read-only token: each zone's
+  SSL mode, minimum TLS, TLS 1.3, Always Use HTTPS, automatic HTTPS
+  rewrites, HSTS, DNSSEC, Bot Fight Mode and DNS record counts; each
+  tunnel's hostnames; each Pages project's domains and latest deploy; and
+  each Access app's domain and session length. A part the token can't read
+  is left out and listed under `errors`.
 
-Jumpstart reads the artifact through its GitHub App. Nothing leaves the
-client's repo otherwise.
+Jumpstart's monitoring API reads the artifact through the GitHub App, and
+the console and the client's own view in Jumpstart's app show it. Nothing
+leaves the client's repo otherwise.
 
 ## Engineer access
 
