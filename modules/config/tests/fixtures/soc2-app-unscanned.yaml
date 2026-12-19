@@ -1,0 +1,19 @@
+# SOC 2 readiness with a service deployed from its own repo (web), which
+# doesn't require the secret scan, next to the infra repo, which does.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: startup
+github: { org: test, plan: team, repos: { infra: { visibility: private }, web: { visibility: private } } }
+ci: { repo: infra }
+services:
+  api: { port: 8080, database: main }
+  web: { port: 3000, repo: web }
+databases:
+  main: { mode: rds }
+compliance:
+  soc2: readiness

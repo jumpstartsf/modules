@@ -1,0 +1,13 @@
+# SOC 2 readiness on a client with no services, databases or sites yet.
+client:
+  name: Test
+  prefix: test
+  domain: test.example
+  regions: { primary: us-west-2, allowed: [us-west-2] }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: startup
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+compliance:
+  soc2: readiness

@@ -60,6 +60,16 @@ locals {
   soc2_forwarded   = keys(try(local.monitoring.forward, {}))
   soc2_backup_copy = local.features.backup.copy_to_backup_account || local.features.backup.copy_region != null
 
+  # The client's application, as far as Jumpstart hosts it: the services,
+  # databases and sites in this file, and the repos they deploy from. Their
+  # golden paths build most controls in; these checks show them per workload,
+  # and only when there is a workload to show. A database or host outside
+  # this file isn't covered: it belongs on the vendor list.
+  soc2_app_repos     = sort(distinct(compact(concat(values(local.service_repo), [for s in local.sites : s.repo]))))
+  soc2_app_unscanned = [for r in local.soc2_app_repos : r if !contains(try(local.github_repos[r].required_checks, []), "secrets / scan")]
+  soc2_app_db_names  = sort(distinct([for d in local.databases : d.name]))
+  soc2_app_svc_names = sort(distinct([for s in local.services : s.name]))
+
   soc2_private_repos = sort([for n, r in local.github.repos : n if try(r.visibility, "private") != "public"])
   soc2_zone          = local.cloudflare.zone_security
 
@@ -153,6 +163,57 @@ locals {
     },
   ]
 
+  # The application's hosting. Built in means the golden path always does
+  # it: shown so the client and auditor see it, never a gap.
+  soc2_app_checks = concat(
+    length(local.databases) == 0 ? [] : [
+      {
+        id       = "app_db_encryption"
+        title    = "App databases are encrypted at rest, with their own KMS key in protected environments, and accept only TLS connections"
+        criteria = ["CC6.1", "CC6.7"]
+        pass     = true
+        built_in = true
+        fix      = "Built in to Jumpstart's databases (${join(", ", local.soc2_app_db_names)}): nothing to change."
+      },
+      {
+        id       = "app_db_private"
+        title    = "App databases have no public endpoint, accept only their own services, and use a password AWS manages and rotates"
+        criteria = ["CC6.1", "CC6.6"]
+        pass     = true
+        built_in = true
+        fix      = "Built in to Jumpstart's databases (${join(", ", local.soc2_app_db_names)}): nothing to change."
+      },
+    ],
+    length(local.services) == 0 ? [] : [
+      {
+        id       = "app_service_boundary"
+        title    = "App services take traffic only from their load balancer, which serves TLS 1.2 or above"
+        criteria = ["CC6.6", "CC6.7"]
+        pass     = true
+        built_in = true
+        fix      = "Built in to Jumpstart's services (${join(", ", local.soc2_app_svc_names)}): nothing to change."
+      },
+      {
+        id       = "app_image_scan"
+        title    = "Each service's image is built, tested and scanned before its pull request can merge, failing by default on fixable High and Critical vulnerabilities"
+        criteria = ["CC7.1", "CC8.1"]
+        pass     = true
+        built_in = true
+        fix      = "Built in: each service's \"<service> ready\" check is required on its repo. Keep scan_fail_on at HIGH or stricter in its deploy workflow."
+      },
+    ],
+    length(local.soc2_app_repos) == 0 ? [] : [
+      {
+        id       = "app_secret_scan"
+        title    = "Every repo an app service or site deploys from scans its pull requests for secrets"
+        criteria = ["CC6.1", "CC7.1"]
+        pass     = length(local.soc2_app_unscanned) == 0
+        built_in = false
+        fix      = "Add \"secrets / scan\" to github.repos.<repo>.required_checks for ${join(", ", local.soc2_app_unscanned)}, and copy the starter's .github/workflows/secrets.yml into each."
+      },
+    ],
+  )
+
   # Availability (A1): capacity watched, no single task or database between
   # the client and an outage, backups kept apart and proven by restoring.
   # Each passes when there is nothing in a protected environment to check.
@@ -207,10 +268,12 @@ locals {
     },
   ]
 
+  # scope: infrastructure (the foundation) or application (its hosting).
   soc2_checks = concat(
-    [for c in local.soc2_security_checks : merge(c, { category = "security" })],
-    local.availability_on ? [for c in local.soc2_availability_checks : merge(c, { category = "availability" })] : [],
-    local.confidentiality_on ? [for c in local.soc2_confidentiality_checks : merge(c, { category = "confidentiality" })] : [],
+    [for c in local.soc2_security_checks : merge(c, { category = "security", scope = "infrastructure", built_in = false })],
+    [for c in local.soc2_app_checks : merge(c, { category = "security", scope = "application" })],
+    local.availability_on ? [for c in local.soc2_availability_checks : merge(c, { category = "availability", scope = "infrastructure", built_in = false })] : [],
+    local.confidentiality_on ? [for c in local.soc2_confidentiality_checks : merge(c, { category = "confidentiality", scope = "infrastructure", built_in = false })] : [],
   )
 
   soc2_gaps = [for c in local.soc2_checks : c.id if !c.pass]
@@ -269,6 +332,34 @@ locals {
     },
   ]
 
+  # The application's own code: no hosting setting shows these.
+  soc2_app_people = [
+    {
+      id       = "app_sign_in"
+      title    = "How people sign in to your application: MFA for your staff's admin access, and your customers' password or SSO rules"
+      criteria = ["CC6.1"]
+      ask      = "Your sign-in settings, and proof that admin access needs MFA."
+    },
+    {
+      id       = "app_access_control"
+      title    = "Role checks and tenant separation in your application, so each customer sees only their own data"
+      criteria = ["CC6.1", "CC6.3"]
+      ask      = "How access is checked in the code, and the tests that cover it."
+    },
+    {
+      id       = "app_audit_log"
+      title    = "A log of who did what in your application, kept like the rest of your logs"
+      criteria = ["CC7.2"]
+      ask      = "Sample entries, and how long they are kept."
+    },
+    {
+      id       = "pentest"
+      title    = "A penetration test of your application once a year, with its findings fixed"
+      criteria = ["CC4.1", "CC7.1"]
+      ask      = "The last report, and what was fixed."
+    },
+  ]
+
   soc2_availability_people = [
     {
       id       = "availability_commitments"
@@ -300,9 +391,10 @@ locals {
   ]
 
   soc2_people = concat(
-    [for p in local.soc2_security_people : merge(p, { category = "security" })],
-    local.availability_on ? [for p in local.soc2_availability_people : merge(p, { category = "availability" })] : [],
-    local.confidentiality_on ? [for p in local.soc2_confidentiality_people : merge(p, { category = "confidentiality" })] : [],
+    [for p in local.soc2_security_people : merge(p, { category = "security", scope = "organization" })],
+    [for p in local.soc2_app_people : merge(p, { category = "security", scope = "application" })],
+    local.availability_on ? [for p in local.soc2_availability_people : merge(p, { category = "availability", scope = "organization" })] : [],
+    local.confidentiality_on ? [for p in local.soc2_confidentiality_people : merge(p, { category = "confidentiality", scope = "organization" })] : [],
   )
 
   soc2 = {
