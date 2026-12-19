@@ -1419,8 +1419,8 @@ run "soc2_categories_enforced" {
   }
 
   assert {
-    condition     = output.compliance.soc2.ready && length(output.compliance.soc2.gaps) == 0 && length(output.compliance.soc2.checks) == 18
-    error_message = "Two tasks, a standby, copied and restore-tested backups and alarms with Health forwarded meet all 18 checks."
+    condition     = output.compliance.soc2.ready && length(output.compliance.soc2.gaps) == 0 && length(output.compliance.soc2.checks) == 23
+    error_message = "Two tasks, a standby, copied and restore-tested backups and alarms with Health forwarded meet all 23 checks: 12 floor, 5 application, 5 availability, 1 confidentiality."
   }
 }
 
@@ -1430,6 +1430,43 @@ run "rejects_categories_with_soc2_off" {
     config_file = "tests/fixtures/soc2-categories-off.yaml"
   }
   expect_failures = [output.compliance]
+}
+
+run "soc2_application_checks" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-app-unscanned.yaml"
+  }
+
+  assert {
+    condition = jsonencode(sort([for c in output.compliance.soc2.checks : c.id if c.scope == "application"])) == jsonencode(
+    ["app_db_encryption", "app_db_private", "app_image_scan", "app_secret_scan", "app_service_boundary"])
+    error_message = "A client with services and a database gets the application checks."
+  }
+  assert {
+    condition     = alltrue([for c in output.compliance.soc2.checks : c.pass if c.built_in]) && length([for c in output.compliance.soc2.checks : c if c.built_in && c.scope != "application"]) == 0
+    error_message = "Built-in checks are the application's, and always hold."
+  }
+  assert {
+    condition     = contains(output.compliance.soc2.gaps, "app_secret_scan") && length(regexall("for web,", [for c in output.compliance.soc2.checks : c.fix if c.id == "app_secret_scan"][0])) == 1
+    error_message = "The service repo without the secret scan is a gap, named in the fix; the infra repo, which requires it, isn't."
+  }
+  assert {
+    condition     = alltrue([for id in ["app_sign_in", "app_access_control", "app_audit_log", "pentest"] : contains([for p in output.compliance.soc2.people : p.id if p.scope == "application"], id)])
+    error_message = "The application's own code controls are under people, scoped to the application."
+  }
+}
+
+run "soc2_no_application_checks_without_workloads" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/soc2-no-app.yaml"
+  }
+
+  assert {
+    condition     = length([for c in output.compliance.soc2.checks : c if c.scope == "application"]) == 0 && length(output.compliance.soc2.checks) == 12
+    error_message = "With no services, databases or sites, no application check is shown, so nothing passes for free."
+  }
 }
 
 run "soc2_readiness_at_free" {

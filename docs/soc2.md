@@ -1,10 +1,11 @@
 # SOC 2
 
 Jumpstart checks a client's `infra/jumpstart.yaml` against the floor a SOC 2
-Type 2 auditor expects from their infrastructure, and can refuse any plan
-that falls below it. Only a licensed CPA firm issues a SOC 2 report. This
-covers the settings Jumpstart builds, not the client's policies, people,
-laptops or application.
+Type 2 auditor expects from their infrastructure and from how their
+application is hosted and shipped, and can refuse any plan that falls below
+it. Only a licensed CPA firm issues a SOC 2 report. This covers what
+Jumpstart builds; the client's policies, people, laptops and application
+code are listed as theirs to do.
 
 ```yaml
 compliance:
@@ -62,6 +63,40 @@ Left out on purpose, because no criterion needs them: Security Hub, AWS
 Config and its SOC 2 conformance pack, Inspector, WAF, the data perimeter
 RCP, flow logs, Object Lock compliance mode and 7-year retention. They stay
 with the `growth` and `enterprise` scales.
+
+## Your application
+
+An application on Jumpstart's golden paths (its services, databases and
+sites in `jumpstart.yaml`, deployed from repos under `github.repos`) is
+hosted the way an auditor expects without any setting. These checks, with
+`scope: application`, show that per workload. Built in means the golden path
+always does it: it is shown for the client and the auditor, never a gap. A
+check appears only when there is a workload for it.
+
+| Check | Criteria | Holds when |
+| --- | --- | --- |
+| `app_db_encryption` | CC6.1, CC6.7 | Built in: every database is encrypted at rest (its own KMS key in protected environments) and refuses connections without TLS (`rds.force_ssl`) |
+| `app_db_private` | CC6.1, CC6.6 | Built in: no public endpoint, reachable only from its own services' security groups, and a master password RDS keeps in Secrets Manager and rotates |
+| `app_service_boundary` | CC6.6, CC6.7 | Built in: services accept traffic only from their load balancer, which serves TLS 1.2 or above. In `vpc` network mode tasks have public IPs for egress, but their security group admits only the load balancer |
+| `app_image_scan` | CC7.1, CC8.1 | Built in: each service's `<service> ready` check, required on its repo, builds, tests and scans its image, failing on fixable High and Critical vulnerabilities by default (`scan_fail_on` in its deploy workflow) |
+| `app_secret_scan` | CC6.1, CC7.1 | Every repo a service or site deploys from has `secrets / scan` in its required checks (`github.repos.<repo>.required_checks`; the ci repo's come from `ci.required_checks`) |
+
+Reviews on app repos are the floor's `reviews` check: the default branch
+ruleset applies to every managed repo.
+
+What no hosting setting shows is the application's own code, so these are
+under `people`, with `scope: application`:
+
+| Id | Criteria | What |
+| --- | --- | --- |
+| `app_sign_in` | CC6.1 | How people sign in: MFA for staff admin access, and customers' password or SSO rules |
+| `app_access_control` | CC6.1, CC6.3 | Role checks and tenant separation, so each customer sees only their own data |
+| `app_audit_log` | CC7.2 | A log of who did what in the application |
+| `pentest` | CC4.1, CC7.1 | A penetration test once a year, with its findings fixed |
+
+A database, queue or host the application uses outside `jumpstart.yaml` (a
+hosted database, another cloud) isn't covered by any of this: it goes on the
+vendor list (`vendors`, CC9.2) with that vendor's own SOC 2 report.
 
 ## What needs a person
 
@@ -134,8 +169,10 @@ Macie. None is needed for C1, and they stay with the `enterprise` scale.
 ## The output
 
 The `compliance` output, for each check: `id`, `title`, `criteria`,
-`category` (`security`, `availability` or `confidentiality`), `pass` and
-`fix` (what to change). It also carries `mode`, `categories` (those graded),
+`category` (`security`, `availability` or `confidentiality`), `scope`
+(`infrastructure` or `application`), `built_in` (always holds on the golden
+path), `pass` and `fix` (what to change). Each of `people` has a `scope` too:
+`organization` or `application`. It also carries `mode`, `categories` (those graded),
 `gaps` (the ids that fail), `people` (above, each with its `category`),
 `can_enforce` (the scale isn't `free`), `ready` (it could be enforced
 today), `evidence` (where the evidence locker is, or null) and
