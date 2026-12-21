@@ -1,6 +1,7 @@
-# Format, validate every module, run the mocked tests, scan with Trivy, and
-# scan commits for secrets. The starter's stacks are skipped: their module
-# sources carry the JUMPSTART_OWNER placeholder until a client copies them.
+# Format, validate every module, run the mocked tests and the on-prem runner
+# bridge's tests, scan with Trivy, and scan commits for secrets. The
+# starter's stacks are skipped: their module sources carry the
+# JUMPSTART_OWNER placeholder until a client copies them.
 name: ci
 
 on:
@@ -17,6 +18,7 @@ jobs:
     uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@claude/project-thread-623l3z
     with:
       exclude: starter
+      check_command: cd runners/onprem && python3 -m unittest test_bridge.py
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:
