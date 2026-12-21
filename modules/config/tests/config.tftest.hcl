@@ -1197,6 +1197,33 @@ run "runners_hybrid" {
   }
 }
 
+run "runners_on_one_pc" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/runners-pc.yaml"
+  }
+  assert {
+    condition     = output.github.repos.app.variables.JUMPSTART_RUNNERS == jsonencode({ check = "jumpstart-pc", plan = "jumpstart-pc" })
+    error_message = "A docker pool takes its classes without an Orchard controller, and applies stay on GitHub."
+  }
+  assert {
+    condition     = !contains(keys(output.github.repos.site.variables), "JUMPSTART_RUNNERS")
+    error_message = "A public repo must never get an on-prem label: anyone can open a pull request there."
+  }
+  assert {
+    condition     = output.runners.onprem.pools.pc.runtime == "docker" && output.runners.onprem.pools.pc.cpu == 2 && output.runners.onprem.pools.pc.memory_mb == 3072
+    error_message = "A docker pool's containers are 2 CPUs and 3 GB by default."
+  }
+}
+
+run "rejects_bad_runners_pc" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-runners-pc.yaml"
+  }
+  expect_failures = [output.client]
+}
+
 run "rejects_bad_runners" {
   command = plan
   variables {

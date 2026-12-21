@@ -1,0 +1,21 @@
+# One PC with Docker as the client's own machine: a docker pool, no Orchard,
+# only the classes that change nothing. The public repo must never get its label.
+client: { name: Acme, prefix: acme, domain: acme.example }
+github:
+  org: acme
+  plan: free
+  unenforced_main_ok: true
+  repos:
+    app: {}
+    site: { visibility: public }
+ci:
+  repo: app
+  runners:
+    package: github-onprem
+    onprem:
+      github_app_id: 1
+      github_app_installation_id: 2
+      connected: true
+      classes: { check: pc, plan: pc }
+      pools:
+        pc: { runtime: docker, idle: 2, max: 3 }

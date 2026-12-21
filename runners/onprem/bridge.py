@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
-"""Jumpstart's on-prem runner bridge: GitHub Actions runners in Orchard VMs.
+"""Jumpstart's on-prem runner bridge: GitHub Actions runners on your machines.
 
 Keeps each pool of ci.runners.onprem.pools (jumpstart.yaml) topped up with
-`idle` booted, registered runners, never more than `max` VMs. Every VM is
-fresh, takes exactly one job (a just-in-time runner config, single use), and
-is deleted once GitHub has removed its runner after the job. Orchard places
-the VMs on its workers: Tart on Macs, Vetu on Linux boxes.
+`idle` booted, registered runners, never more than `max`. Every runner is a
+fresh VM or container, takes exactly one job (a just-in-time runner config,
+single use), and is deleted after the job.
 
-No webhooks and no inbound port: the bridge polls Orchard and GitHub every
-POLL seconds, so it can sit on the LAN next to the Orchard controller.
+Where they run is --host:
+  orchard  VMs that Orchard places on its workers: Tart on Macs, Vetu on
+           Linux boxes (README.md). Serves the tart and vetu pools.
+  docker   containers on this one machine, a Windows or Linux PC with Docker
+           (../docker/README.md). Serves the docker pools.
+
+No webhooks and no inbound port: the bridge only polls.
 
   python3 bridge.py --config jumpstart-runners.json         # run forever
   python3 bridge.py --config jumpstart-runners.json --once  # one pass, then exit
 
 Settings come from the ci-runners stack (terraform output -json
 onprem_bridge). Secrets come from the environment, never the config:
+  GITHUB_APP_KEY_FILE   the runner GitHub App's private key (.pem)
+and for Orchard:
   ORCHARD_SERVICE_ACCOUNT_NAME, ORCHARD_SERVICE_ACCOUNT_TOKEN
       an Orchard service account with compute:read and compute:write
   ORCHARD_CA_FILE   the controller's certificate (controller.crt in its data dir)
-  GITHUB_APP_KEY_FILE   the runner GitHub App's private key (.pem)
 Standard library only, plus the openssl command to sign the app's JWT.
 """
 
@@ -27,6 +32,7 @@ import base64
 import json
 import os
 import secrets
+import signal
 import ssl
 import subprocess
 import sys
@@ -37,9 +43,11 @@ import urllib.request
 from datetime import datetime, timezone
 
 PREFIX = "jumpstart-"
-POLL = 15                 # seconds between passes
+POLL = {"orchard": 15, "docker": 5}   # seconds between passes
 BOOT_GRACE = 600          # seconds a VM may take to boot and come online
-MAX_AGE = 6 * 3600        # a VM older than this is removed, job or not
+RETRY_WAIT = 60           # seconds before a container that failed is replaced
+MAX_AGE = 6 * 3600        # an idle runner older than this is replaced; a busy one gets as long again
+IMAGE_AGE = 14 * 86400    # the job image is rebuilt this often, for a current runner and packages
 RUNNER_VERSION = "2.339.1"
 GITHUB_API = "https://api.github.com"
 
@@ -104,7 +112,15 @@ class GitHub:
         return out["encoded_jit_config"]
 
     def delete_runner(self, runner_id):
-        self._call("DELETE", f"/orgs/{self.org}/actions/runners/{runner_id}")
+        """False if GitHub refuses because the runner is on a job."""
+        try:
+            self._call("DELETE", f"/orgs/{self.org}/actions/runners/{runner_id}")
+        except urllib.error.HTTPError as e:
+            if e.code == 422:
+                return False
+            if e.code != 404:
+                raise
+        return True
 
 
 class Orchard:
@@ -130,8 +146,8 @@ class Orchard:
     def vms(self):
         return [vm for vm in (self._call("GET", "/vms") or []) if vm.get("name", "").startswith(PREFIX)]
 
-    def create_vm(self, spec):
-        return self._call("POST", "/vms", spec)
+    def create(self, name, pool, jit):
+        return self._call("POST", "/vms", vm_spec(name, pool, jit))
 
     def delete_vm(self, name):
         try:
@@ -139,6 +155,78 @@ class Orchard:
         except urllib.error.HTTPError as e:
             if e.code != 404:
                 raise
+
+
+class Docker:
+    """This machine's Docker Engine, through the docker command.
+
+    A job's container gets no Docker socket, no folder of the machine, no
+    root and no capabilities. Containers can't reach each other.
+    """
+
+    LABEL = "dev.jumpstart.runner"
+    IMAGE = "jumpstart-runner"
+    NETWORK = "jumpstart-runners"
+
+    def __init__(self, image_dir, run=subprocess.run):
+        self.image_dir, self._run = image_dir, run
+        self._next_build = 0
+
+    def _docker(self, *args, env=None, timeout=120):
+        r = self._run(["docker", *args], capture_output=True, text=True, timeout=timeout,
+                      env=None if env is None else {**os.environ, **env})
+        if r.returncode:
+            raise OSError(f"docker {args[0]} {args[1] if len(args) > 1 else ''}: {r.stderr.strip()[-500:]}")
+        return r.stdout
+
+    def prepare(self, now=None):
+        """The job network, and a job image no older than IMAGE_AGE."""
+        now = time.time() if now is None else now
+        if now < self._next_build:
+            return
+        if self.NETWORK not in self._docker("network", "ls", "--format", "{{.Name}}").split():
+            self._docker("network", "create", "--label", self.LABEL,
+                         "-o", "com.docker.network.bridge.enable_icc=false", self.NETWORK)
+        built = None
+        if self._docker("images", "-q", self.IMAGE).strip():
+            built = age_of(self._docker("image", "inspect", "-f", "{{.Created}}", self.IMAGE).strip(), now)
+        if built is not None and built < IMAGE_AGE:
+            self._next_build = now + 3600
+            return
+        log("build the job image" if built is None else "rebuild the job image: it is two weeks old")
+        try:
+            self._docker("build", "--pull", "--no-cache", "-t", self.IMAGE, self.image_dir, timeout=1800)
+            self._docker("image", "prune", "-f", "--filter", f"label={self.LABEL}")  # its older builds only
+        except (OSError, subprocess.TimeoutExpired) as e:
+            if built is None:
+                raise
+            log(f"keeping the old job image, trying again tomorrow: {e}")
+            self._next_build = now + 86400
+
+    def vms(self):
+        ids = self._docker("ps", "-aq", "--filter", f"label={self.LABEL}").split()
+        out = []
+        for c in json.loads(self._docker("inspect", *ids)) if ids else []:
+            state = c["State"]
+            status = "running"
+            if state["Status"] in ("exited", "dead"):
+                status = "failed" if state["ExitCode"] else "finished"
+            out.append({"name": c["Name"].lstrip("/"), "createdAt": c["Created"], "status": status,
+                        "status_message": f"exit code {state['ExitCode']}" + (", out of memory" if state.get("OOMKilled") else "")})
+        return out
+
+    def create(self, name, pool, jit):
+        # -e with a name only: the config stays off the command line. The
+        # runner reads it from there and drops it from its environment.
+        self._docker("run", "-d", "--init", "--name", name, "--label", self.LABEL, "--network", self.NETWORK,
+                     "--cpus", str(pool["cpu"]), "--memory", f"{int(pool['memory_mb'])}m", "--pids-limit", "4096",
+                     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                     "-e", "ACTIONS_RUNNER_INPUT_JITCONFIG",
+                     pool.get("image") or self.IMAGE, "/home/runner/run.sh",
+                     env={"ACTIONS_RUNNER_INPUT_JITCONFIG": jit})
+
+    def delete_vm(self, name):
+        self._docker("rm", "-f", "-v", name)
 
 
 def startup_script(os_name):
@@ -180,12 +268,15 @@ def vm_spec(name, pool, jit):
     }
 
 
-def age(vm, now):
-    created = vm.get("createdAt") or ""
+def age_of(created, now):
     try:
         return now - datetime.fromisoformat(created.replace("Z", "+00:00")).timestamp()
     except ValueError:
         return 0
+
+
+def age(vm, now):
+    return age_of(vm.get("createdAt") or "", now)
 
 
 def pool_of(name, pools):
@@ -195,38 +286,57 @@ def pool_of(name, pools):
     return pool if pool in pools else None
 
 
-def reconcile(cfg, orchard, github, now=None, rand=secrets.token_hex):
-    """One pass: remove finished or stuck VMs and runners, then top up each pool."""
+def pools_for(cfg, host):
+    """The pools this host serves, and the names of the ones it doesn't."""
+    mine = {n: p for n, p in cfg["pools"].items() if (p.get("runtime") == "docker") == (host == "docker")}
+    return mine, set(cfg["pools"]) - set(mine)
+
+
+def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
+    """One pass: remove finished or stuck VMs and runners, then top up each pool.
+
+    others: pools another bridge serves. Their VMs and runners are left alone.
+    """
     now = time.time() if now is None else now
-    pools = cfg["pools"]
-    vms = orchard.vms()
-    runners = github.runners()
+    vms = host.vms()
+    runners = {n: r for n, r in github.runners().items() if pool_of(n, others) is None}
     vm_names = {vm["name"] for vm in vms}
     live = []
     for vm in vms:
         name, runner, a = vm["name"], runners.get(vm["name"]), age(vm, now)
+        busy = runner is not None and runner.get("busy", False)
         reason = None
         if pool_of(name, pools) is None:
             reason = "its pool is no longer configured"
+        elif vm.get("status") == "finished":
+            reason = "its runner finished its job"
         elif vm.get("status") == "failed":
-            reason = f"Orchard reports it failed: {vm.get('status_message', '')}"
-        elif a > MAX_AGE:
+            # A container that fails at once would otherwise be replaced on every pass.
+            if a > RETRY_WAIT or not isinstance(host, Docker):
+                reason = f"it failed: {vm.get('status_message', '')}"
+        elif a > 2 * MAX_AGE:
             reason = "it is older than the maximum job time"
+        elif busy:
+            pass
+        elif a > MAX_AGE:
+            reason = "it has waited long enough; a fresh one replaces it"
         elif runner is None and a > BOOT_GRACE:
             reason = "its runner finished its job"
         elif runner is not None and runner.get("status") != "online" and a > BOOT_GRACE:
             reason = "its runner never came online"
         if reason:
+            # GitHub first: it refuses if the runner took a job since we looked.
+            if runner is not None and not github.delete_runner(runner["id"]) and vm.get("status") == "running" and a <= 2 * MAX_AGE:
+                live.append(vm)
+                continue
             log(f"delete {name}: {reason}")
-            orchard.delete_vm(name)
-            if runner is not None:
-                github.delete_runner(runner["id"])
+            host.delete_vm(name)
             continue
         live.append(vm)
     # A registered runner whose VM is gone will never run a job.
     for name, runner in runners.items():
         if name not in vm_names and runner.get("status") != "online":
-            log(f"delete runner {name}: no VM")
+            log(f"delete runner {name}: nothing runs it")
             github.delete_runner(runner["id"])
     created = []
     for pool_name, pool in sorted(pools.items()):
@@ -236,36 +346,77 @@ def reconcile(cfg, orchard, github, now=None, rand=secrets.token_hex):
         for _ in range(max(want, 0)):
             name = f"{PREFIX}{pool_name}-{rand(4)}"
             jit = github.jit_config(name, pool["label"])
-            orchard.create_vm(vm_spec(name, pool, jit))
+            host.create(name, pool, jit)
             log(f"create {name} in pool {pool_name}")
             created.append(name)
     return created
 
 
+def drain(host, github):
+    """On stop: take the idle runners away, so no job lands here. Busy ones finish."""
+    runners = github.runners()
+    for vm in host.vms():
+        runner = runners.get(vm["name"])
+        if runner is not None and (runner.get("busy") or not github.delete_runner(runner["id"])):
+            log(f"leave {vm['name']}: it is on a job")
+            continue
+        host.delete_vm(vm["name"])
+        log(f"delete {vm['name']}: stopping")
+
+
+class Stop(Exception):
+    pass
+
+
+def on_sigterm(signum, frame):
+    raise Stop
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--config", required=True, help="terraform output -json onprem_bridge, saved to a file")
+    ap.add_argument("--host", choices=sorted(POLL), default="orchard", help="where the runners run (default: orchard)")
+    ap.add_argument("--image-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner"),
+                    help="docker: the folder with the job image's Dockerfile")
     ap.add_argument("--once", action="store_true", help="one pass, then exit")
     args = ap.parse_args(argv)
-    with open(args.config) as f:
+    with open(args.config, encoding="utf-8-sig") as f:   # PowerShell writes a byte order mark
         cfg = json.load(f)
     if not cfg or not cfg.get("pools"):
         sys.exit("No on-prem pools in the config: set ci.runners.onprem in jumpstart.yaml.")
+    pools, others = pools_for(cfg, args.host)
+    if not pools:
+        sys.exit(f"None of the config's pools is for --host {args.host}: docker serves runtime docker, orchard the rest.")
     env = os.environ
-    orchard = Orchard(cfg["orchard_url"], env["ORCHARD_SERVICE_ACCOUNT_NAME"],
-                      env["ORCHARD_SERVICE_ACCOUNT_TOKEN"], env.get("ORCHARD_CA_FILE"))
     github = GitHub(cfg["github_org"], cfg["github_app_id"], cfg["github_app_installation_id"],
                     env["GITHUB_APP_KEY_FILE"])
-    while True:
-        try:
-            reconcile(cfg, orchard, github)
-        except (urllib.error.URLError, OSError, KeyError, ValueError, subprocess.CalledProcessError) as e:
-            log(f"pass failed, retrying: {e}")
+    if args.host == "docker":
+        host = Docker(args.image_dir)
+        signal.signal(signal.SIGTERM, on_sigterm)
+    else:
+        host = Orchard(cfg["orchard_url"], env["ORCHARD_SERVICE_ACCOUNT_NAME"],
+                       env["ORCHARD_SERVICE_ACCOUNT_TOKEN"], env.get("ORCHARD_CA_FILE"))
+    failed = (urllib.error.URLError, OSError, KeyError, ValueError, subprocess.SubprocessError)
+    try:
+        while True:
+            try:
+                if args.host == "docker":
+                    host.prepare()
+                reconcile(pools, host, github, others)
+            except failed as e:
+                log(f"pass failed, retrying: {e}")
+                if args.once:
+                    return 1
             if args.once:
-                return 1
-        if args.once:
-            return 0
-        time.sleep(POLL)
+                return 0
+            time.sleep(POLL[args.host])
+    except Stop:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        try:
+            drain(host, github)
+        except failed as e:
+            log(f"couldn't clear every idle runner; the next start does: {e}")
+        return 0
 
 
 if __name__ == "__main__":

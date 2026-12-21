@@ -1,0 +1,23 @@
+# GitHub Actions runners in Docker on this machine (README.md).
+#   docker compose up -d --build
+name: jumpstart-runners
+
+services:
+  controller:
+    build:
+      context: ..
+      dockerfile: docker/controller.Dockerfile
+    image: jumpstart-runner-controller
+    container_name: jumpstart-runner-controller
+    # Comes back with Docker, unless someone stopped it.
+    restart: unless-stopped
+    # Time to take the idle runners off GitHub.
+    stop_grace_period: 1m
+    command: [--config, /config/jumpstart-runners.json]
+    environment:
+      GITHUB_APP_KEY_FILE: /config/runner-app.pem
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${JUMPSTART_RUNNERS_DIR:?the folder with jumpstart-runners.json and runner-app.pem}:/config:ro
+    logging:
+      options: { max-size: 5m, max-file: "2" }
