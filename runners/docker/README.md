@@ -36,50 +36,11 @@ false` and merge.
 
 ## Set up
 
-1. **Docker.** Docker Desktop on Windows (WSL 2) or a Mac, set to start when
-   you sign in, or Docker Engine on Linux.
-2. **Runner GitHub App.** One permission, organization self-hosted runners
+1. **Runner GitHub App.** One permission, organization self-hosted runners
    (write), installed on the org. The setup guide makes it, or register it by
-   hand. Note its app ID and installation ID, and download its private key.
-3. **Settings.** In a folder outside any repo, readable only by you, put the
-   key as `runner-app.pem`, and `jumpstart-runners.json`: the output of
-   `terraform output -json onprem_bridge` in `infra/foundation/ci-runners`,
-   or by hand:
-
-   ```json
-   {
-     "github_org": "acme",
-     "github_app_id": 123,
-     "github_app_installation_id": 456,
-     "machine": "desktop",
-     "pools": {
-       "pc": { "label": "jumpstart-pc", "os": "linux", "runtime": "docker",
-               "cpu": 2, "memory_mb": 3072, "idle": 2, "max": 3 }
-     }
-   }
-   ```
-
-   `machine` is a short name you add for this machine. It shows in the
-   runners' names on GitHub, `jumpstart-pc.desktop-...`. Without it the
-   bridge uses a few characters from Docker's own ID.
-4. **Start it.** From this folder, in PowerShell:
-
-   ```powershell
-   $env:JUMPSTART_RUNNERS_DIR = "$HOME\.jumpstart-runners"
-   docker compose up -d --build
-   ```
-
-   or in a Mac or Linux shell:
-
-   ```sh
-   JUMPSTART_RUNNERS_DIR=$HOME/.jumpstart-runners docker compose up -d --build
-   ```
-
-   The first start builds the job image, a few minutes. Follow it with
-   `docker logs -f jumpstart-runner-controller`.
-5. **Switch jobs over.** Once the org's Settings > Actions > Runners page
-   shows idle `jumpstart-pc.<machine>-...` runners, set this in `infra/jumpstart.yaml`
-   and merge:
+   hand. Note its app ID and installation ID.
+2. **Config.** In `infra/jumpstart.yaml`, list the pool and your machines, and
+   merge:
 
    ```yaml
    ci:
@@ -88,32 +49,57 @@ false` and merge.
        onprem:
          github_app_id: 123
          github_app_installation_id: 456
-         connected: true
+         connected: false                    # true in step 4
          classes: { check: pc, plan: pc }
          pools:
-           pc: { runtime: docker, idle: 2, max: 3 }
+           pc: { runtime: docker }           # 2 CPUs and 3 GB a job
+         machines:
+           desktop: { os: windows, max: 3 }
+           mac: { os: macos }                # one idle runner, two jobs at once
    ```
+3. **Each machine.** Its name shows in its runners' names on GitHub,
+   `jumpstart-pc.desktop-...`.
+   1. Docker: Docker Desktop on Windows (WSL 2) or a Mac, set to start when
+      you sign in, or Docker Engine on Linux.
+   2. A private key of its own, from the app's page > Private keys > Generate
+      a private key. A lost machine is then one key to delete, and the others
+      keep working. Save it as `.jumpstart-runners/runner-app.pem` in your
+      home folder. On a Mac or Linux:
 
-The pool's name, label and runtime must match in both places. `cpu`,
-`memory_mb`, `idle` and `max` are each machine's own: what counts is its
-`jumpstart-runners.json`.
+      ```sh
+      mkdir -m 700 -p ~/.jumpstart-runners
+      mv ~/Downloads/<the key>.private-key.pem ~/.jumpstart-runners/runner-app.pem
+      ```
 
-## Add a machine
+      On Windows, in PowerShell:
 
-A second machine that serves the same pool shares its jobs: GitHub gives each
-one to whichever has an idle runner, and if one is off the others carry on.
-Nothing changes in `jumpstart.yaml`.
+      ```powershell
+      mkdir "$HOME\.jumpstart-runners"
+      mv "$HOME\Downloads\<the key>.private-key.pem" "$HOME\.jumpstart-runners\runner-app.pem"
+      ```
+   3. The machine's two commands, `build` and `run`. The `foundation/github`
+      stack prints them as `runner_machines`, and Jumpstart's app shows them on
+      the CI tab. They are the same in PowerShell and a Mac or Linux shell:
 
-1. Do steps 1, 3 and 4 there, with the same app and pool and another
-   `machine` name. Set `idle` and `max` for what that machine can spare.
-2. Give it a private key of its own: the app's page > Private keys >
-   Generate a private key. Then a lost machine is one key to delete, and the
-   others keep working.
+      ```sh
+      docker build --pull -t jumpstart-runner-controller -f docker/controller.Dockerfile https://github.com/jumpstartsf/modules.git#v1:runners
+      docker run -d --name jumpstart-runner-controller --restart unless-stopped --stop-timeout 60 -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.jumpstart-runners:/config:ro" jumpstart-runner-controller --org acme --app 123 --installation 456 --machine desktop --pool "pc:cpu=2,memory_mb=3072,idle=1,max=3"
+      ```
 
-On a Mac, keep the folder private with `chmod 700 ~/.jumpstart-runners`. A Mac
-that sleeps loses the job it was running, so turn on System Settings > Energy >
-Prevent automatic sleeping when the display is off, or on a laptop the same
-under Battery > Options.
+      The first start builds the job image, a few minutes. Follow it with
+      `docker logs -f jumpstart-runner-controller`.
+4. **Switch jobs over.** Once the org's Settings > Actions > Runners page
+   shows an idle runner, set `connected: true` and merge.
+
+## Several machines
+
+They share the pool: GitHub gives each job to whichever has an idle runner,
+and if one is off the others carry on. To add one, add it under `machines`
+and do step 3 there.
+
+A Mac that sleeps loses the job it was running, so turn on System Settings >
+Energy > Prevent automatic sleeping when the display is off, or on a laptop
+the same under Battery > Options.
 
 Apple silicon Macs run arm64 containers and most PCs x64, so jobs in a shared
 pool must work on both. Jumpstart's own `check` jobs do. A build whose output
@@ -129,21 +115,21 @@ an app gets an hour. Up to five machines per app is fine.
 | Pause (jobs already running finish) | `docker stop jumpstart-runner-controller` |
 | Resume | `docker start jumpstart-runner-controller` |
 | See what it does | `docker logs -f jumpstart-runner-controller` |
-| Update the bridge | pull this repo, then step 4 again |
-| Remove it | `docker compose down`, then `docker rmi jumpstart-runner jumpstart-runner-controller` and delete the GitHub App |
+| Update it, or change its limits | its `build` command, `docker stop jumpstart-runner-controller`, `docker rm jumpstart-runner-controller`, then its `run` command |
+| Remove it | `docker stop` and `docker rm` it, `docker rmi jumpstart-runner jumpstart-runner-controller`, then delete its key on the app's page and its line under `machines` |
 
 A pause survives a restart of the machine. The controller otherwise comes back
 with Docker. It rebuilds the job image every two weeks, so the runner and its
 packages stay current.
 
-## Pool settings
+## Limits
 
-`cpu` (2) and `memory_mb` (3072) are per container, `idle` (1) and `max` (2)
-per machine, with the defaults in brackets. The most a machine gives to CI is
-`max` times `cpu` and `memory_mb`. On Windows and Macs all containers share
+`cpu` (2) and `memory_mb` (3072) are per job and belong to the pool. `idle` (1)
+and `max` (2) are per machine: set them on the machine, or on the pool for all
+of them. Defaults are in brackets. The most a machine gives to CI is `max`
+times `cpu` and `memory_mb`. On Windows and Macs all containers share
 Docker Desktop's memory limit (Settings > Resources), half the machine's
-memory unless you changed it. `image` replaces
-the job image with your own; it needs the runner in `/home/runner`.
+memory unless you changed it.
 
 ## Security
 

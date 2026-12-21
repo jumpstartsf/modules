@@ -18,8 +18,10 @@ No webhooks and no inbound port: the bridge only polls.
   python3 bridge.py --config jumpstart-runners.json         # run forever
   python3 bridge.py --config jumpstart-runners.json --once  # one pass, then exit
 
-Settings come from the ci-runners stack (terraform output -json
-onprem_bridge). Secrets come from the environment, never the config:
+Orchard's settings come from the ci-runners stack (terraform output -json
+onprem_bridge). A Docker machine gets its own as flags: modules/config writes
+its whole command from ci.runners.onprem.machines. Secrets come from the
+environment, never the settings:
   GITHUB_APP_KEY_FILE   the runner GitHub App's private key (.pem)
 and for Orchard:
   ORCHARD_SERVICE_ACCOUNT_NAME, ORCHARD_SERVICE_ACCOUNT_TOKEN
@@ -54,6 +56,7 @@ IMAGE_AGE = 14 * 86400    # the job image is rebuilt this often, for a current r
 RUNNER_VERSION = "2.339.1"
 GITHUB_API = "https://api.github.com"
 MACHINE = re.compile(r"[a-z][a-z0-9-]{0,19}")
+POOL = re.compile(r"[a-z][a-z0-9-]{1,19}")
 
 
 def log(msg):
@@ -309,6 +312,31 @@ def pools_for(cfg, host):
     return mine, set(cfg["pools"]) - set(mine)
 
 
+def docker_pool(text):
+    """(name, pool) from --pool pc:cpu=2,memory_mb=3072,idle=1,max=2. What is left out has these defaults."""
+    name, _, rest = text.partition(":")
+    pool = {"cpu": 2, "memory_mb": 3072, "idle": 1, "max": 2}
+    for item in filter(None, rest.split(",")):
+        key, _, value = item.partition("=")
+        if key not in pool or not value.isdigit():
+            raise argparse.ArgumentTypeError(f"{item!r}: use {', '.join(pool)}, each with a whole number")
+        pool[key] = int(value)
+    if not POOL.fullmatch(name) or pool["max"] < 1 or pool["idle"] > pool["max"] or pool["cpu"] < 1:
+        raise argparse.ArgumentTypeError(f"{text!r}: needs a pool name, cpu and max of 1 or more, and idle no higher than max")
+    return name, {"label": PREFIX + name, "os": "linux", "runtime": "docker", **pool}
+
+
+def settings(args):
+    """The bridge's settings, from --config or a Docker machine's flags."""
+    if args.config:
+        with open(args.config, encoding="utf-8-sig") as f:   # PowerShell writes a byte order mark
+            return json.load(f)
+    if not (args.host == "docker" and args.org and args.app and args.installation):
+        sys.exit("Give --config, or for --host docker: --org, --app, --installation and --pool.")
+    return {"github_org": args.org, "github_app_id": args.app, "github_app_installation_id": args.installation,
+            "machine": args.machine, "pools": dict(args.pool)}
+
+
 def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
     """One pass: remove finished or stuck VMs and runners, then top up each pool.
 
@@ -393,14 +421,19 @@ def on_sigterm(signum, frame):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--config", required=True, help="terraform output -json onprem_bridge, saved to a file")
+    ap.add_argument("--config", help="terraform output -json onprem_bridge, saved to a file")
     ap.add_argument("--host", choices=sorted(POLL), default="orchard", help="where the runners run (default: orchard)")
     ap.add_argument("--image-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner"),
                     help="docker: the folder with the job image's Dockerfile")
+    ap.add_argument("--org", help="docker: the GitHub org")
+    ap.add_argument("--app", type=int, help="docker: the runner GitHub App's ID")
+    ap.add_argument("--installation", type=int, help="docker: its installation ID on the org")
+    ap.add_argument("--machine", help="docker: this machine's name, shown in its runners' names (default: from Docker's own ID)")
+    ap.add_argument("--pool", type=docker_pool, action="append", default=[], metavar="NAME:cpu=2,memory_mb=3072,idle=1,max=2",
+                    help="docker: a pool this machine serves; repeat for more")
     ap.add_argument("--once", action="store_true", help="one pass, then exit")
     args = ap.parse_args(argv)
-    with open(args.config, encoding="utf-8-sig") as f:   # PowerShell writes a byte order mark
-        cfg = json.load(f)
+    cfg = settings(args)
     if not cfg or not cfg.get("pools"):
         sys.exit("No on-prem pools in the config: set ci.runners.onprem in jumpstart.yaml.")
     pools, others = pools_for(cfg, args.host)

@@ -54,7 +54,8 @@ ci:
   #       mac:   { os: macos, image: ghcr.io/cirruslabs/macos-runner:sequoia, cpu: 4, memory_mb: 8192, idle: 0, max: 2 }
   #     classes: { terraform: linux, build: mac }
   #   # Or Windows, Mac or Linux machines with Docker, no Orchard (Jumpstart's runners/docker):
-  #   #   pools: { pc: { runtime: docker, idle: 2, max: 3 } }
+  #   #   pools: { pc: { runtime: docker } }
+  #   #   machines: { desktop: { os: windows }, mac: { os: macos, max: 3 } }
   #   #   classes: { check: pc, plan: pc }
 
 github:

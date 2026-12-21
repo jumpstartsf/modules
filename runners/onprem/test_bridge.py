@@ -2,6 +2,7 @@
 
   python3 -m unittest test_bridge.py
 """
+import argparse
 import io
 import itertools
 import json
@@ -301,6 +302,27 @@ class DockerHost(unittest.TestCase):
         self.assertEqual(len(engine.named("build")), 1)
         host, _ = self.host(image_age=None, build_fails=True)
         self.assertRaises(OSError, host.prepare, now=NOW)
+
+
+class DockerFlags(unittest.TestCase):
+    """The flags modules/config writes into a machine's command."""
+
+    def test_pool_flag(self):
+        self.assertEqual(bridge.docker_pool("pc:cpu=2,memory_mb=4096,idle=0,max=3"),
+                         ("pc", {"label": "jumpstart-pc", "os": "linux", "runtime": "docker",
+                                 "cpu": 2, "memory_mb": 4096, "idle": 0, "max": 3}))
+        self.assertEqual(bridge.docker_pool("pc")[1]["max"], 2)
+        for bad in ("", "PC", "pc:idle=3,max=2", "pc:max=0", "pc:cpus=2", "pc:max=-1", "pc:idle"):
+            self.assertRaises(argparse.ArgumentTypeError, bridge.docker_pool, bad)
+
+    def test_flags_make_the_same_settings_as_a_config_file(self):
+        args = argparse.Namespace(config=None, host="docker", org="acme", app=1, installation=2, machine="mac",
+                                  pool=[bridge.docker_pool("pc:idle=1,max=2")])
+        cfg = bridge.settings(args)
+        self.assertEqual((cfg["github_org"], cfg["github_app_id"], cfg["github_app_installation_id"], cfg["machine"]), ("acme", 1, 2, "mac"))
+        self.assertEqual(bridge.pools_for(cfg, "docker")[0]["pc"]["label"], "jumpstart-pc")
+        args.org = None
+        self.assertRaises(SystemExit, bridge.settings, args)
 
 
 class GitHubErrors(unittest.TestCase):

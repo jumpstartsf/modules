@@ -88,3 +88,9 @@ output "repos" {
 output "variables" {
   value = module.github.variables
 }
+
+# The commands that set up each machine under ci.runners.onprem.machines
+# (runners/docker/README.md in Jumpstart's modules).
+output "runner_machines" {
+  value = try(module.config.runners.onprem.machines, {})
+}

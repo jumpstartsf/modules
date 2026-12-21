@@ -19,3 +19,6 @@ ci:
       classes: { check: pc, plan: pc }
       pools:
         pc: { runtime: docker, idle: 2, max: 3 }
+      machines:
+        desktop: { os: windows }
+        mac: { os: macos, max: 1 }
