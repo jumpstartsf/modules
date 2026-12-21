@@ -11,7 +11,8 @@ driven by one `jumpstart.yaml`.
   and `jumpstart.yaml`), the CI workflows in `.github/`, and repo-root files.
   Jumpstart's setup guide copies it in and fills in the placeholders.
 - `tests/`: mocked `terraform test` harnesses wiring the modules the way the
-  starter does, against `examples/acme`.
+  starter does, against `examples/acme`. A module with rules of its own to
+  check has a `tests/` folder beside it.
 - `runners/onprem/`: the bridge and install scripts for CI runners on a
   client's own machines, through Orchard.
 - `tunnels/`: the connector install and rotation scripts for apps on a
