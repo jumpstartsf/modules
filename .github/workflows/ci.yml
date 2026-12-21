@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   modules:
-    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1
+    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@claude/project-thread-623l3z
     with:
       exclude: starter
 
