@@ -41,7 +41,8 @@ jobs:
   # After the reviewed PR merges and every check passed: the release app tags
   # the commit and publishes the GitHub release. Its key is a secret of the
   # release environment, which deploys from main only. A tag made with the
-  # app's token (not GITHUB_TOKEN) starts the deploys' tag runs.
+  # app's token (not GITHUB_TOKEN) starts the deploys' tag runs. If this is
+  # cut off between the tag and the release, re-run it: it does the rest.
   tag:
     needs: release
     if: github.event_name == 'push' && needs.release.outputs.release != ''
@@ -69,7 +70,12 @@ jobs:
           set -euo pipefail
           [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::Unexpected version $VERSION."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Unexpected commit $COMMIT."; exit 1; }
-          gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$COMMIT" > /dev/null
+          trap '' INT TERM   # a cancel leaves 10 seconds, enough for these calls to end
+          # The release job passes a version that is already tagged only when
+          # the tag is on this commit and its GitHub release is missing.
+          if ! gh api "repos/$REPO/git/ref/tags/$VERSION" > /dev/null 2>&1; then
+            gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$COMMIT" > /dev/null
+          fi
           url=$(gh api -X POST "repos/$REPO/releases" -f "tag_name=$VERSION" -f "name=$VERSION" \
             -F generate_release_notes=true --jq .html_url)
           {

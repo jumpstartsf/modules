@@ -17,6 +17,7 @@ permissions:
 concurrency:
   group: release
   cancel-in-progress: false
+  queue: max   # a run that releases nothing must not replace one that does
 
 jobs:
   release:
