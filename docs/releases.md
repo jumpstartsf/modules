@@ -176,9 +176,14 @@ the GitHub App) are environment secrets, and Terraform never holds them.
   repo. A service in another repo has its own `release.yaml` and tags.
 - **Quick merges can skip a commit.** Deploys to an environment run one at a
   time, and a newer merge replaces a deploy still waiting, which ends
-  cancelled. A commit whose deploy was cancelled can't be released; release
-  a later one. GitHub's `concurrency.queue: max` would keep every deploy, but
-  actionlint doesn't accept it yet.
+  cancelled. The newer one holds the older one's changes, so nothing is lost,
+  but a commit whose deploy was cancelled can't be released; release a later
+  one. Infra applies are different: each one waiting gets its turn, because
+  two applies don't always cover the same stacks.
+- **Any run can be cancelled.** An apply stops cleanly and says which stacks
+  it never reached, ECS finishes a rollout by itself, and a release that was
+  cut off is finished by re-running it (reusable-workflows' README,
+  "Cancelling a run").
 - **Old releases need their images.** The source env keeps `keep_images`
   images per service, and the search looks at the newest 1,000 runs of a
   deploy workflow on main. Past that, a rollback can't find the image. Cut a
