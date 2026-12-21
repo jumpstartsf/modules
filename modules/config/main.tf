@@ -120,7 +120,8 @@ locals {
     codebuild = merge(local.d.ci.runners.codebuild, try(local.c.ci.runners.codebuild, {}))
     onprem    = merge(local.d.ci.runners.onprem, try(local.c.ci.runners.onprem, {}))
   })
-  runner_classes    = ["light", "terraform", "docker", "build"]
+  # check and plan are the parts of light and terraform that change nothing.
+  runner_classes    = ["light", "check", "terraform", "plan", "docker", "build"]
   runner_packages   = ["github", "github-onprem", "hybrid"]
   runners_codebuild = local.runners_in.package == "hybrid"
   runners_onprem    = contains(["github-onprem", "hybrid"], local.runners_in.package)
@@ -141,18 +142,24 @@ locals {
     os            = try(tostring(p.os), "linux")
     runtime       = try(tostring(p.runtime), try(tostring(p.os), "linux") == "macos" ? "tart" : "vetu")
     image         = try(tostring(p.image), null)
-    cpu           = try(tonumber(p.cpu), 4)
-    memory_mb     = try(tonumber(p.memory_mb), 8192)
+    cpu           = try(tonumber(p.cpu), try(tostring(p.runtime), null) == "docker" ? 2 : 4)
+    memory_mb     = try(tonumber(p.memory_mb), try(tostring(p.runtime), null) == "docker" ? 3072 : 8192)
     disk_gb       = try(tonumber(p.disk_gb), 50)
     idle          = try(tonumber(p.idle), 1)
     max           = try(tonumber(p.max), 2)
     worker_labels = { for k, v in try(p.worker_labels, {}) : k => tostring(v) }
   } }
-  runner_labels = merge(
-    local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {},
+  # Pools that need the Orchard controller: every one but a docker pool.
+  orchard_pools        = [for name, p in local.onprem_pools : name if p.runtime != "docker"]
+  runner_labels_onprem = local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {}
+  # What public repos get: anyone can open a pull request there, so their
+  # jobs never go to the client's own machines. GitHub-hosted runners are
+  # free for them anyway.
+  runner_labels_public = merge(
     local.runners_connected ? { for c, p in local.codebuild_projects : c => "codebuild-${p.name}-{0}-{1}" } : {},
     { for c, l in local.runners_in.classes : c => tostring(l) if l != null },
   )
+  runner_labels = merge(local.runner_labels_onprem, local.runner_labels_public)
   runners = {
     package = local.runners_in.package
     labels  = local.runner_labels
@@ -872,6 +879,10 @@ locals {
     )
   ) }
 
+  repo_runner_labels = { for name, r in local.github.repos : name =>
+    try(r.visibility, "private") == "public" ? local.runner_labels_public : local.runner_labels
+  }
+
   github_repos = { for name, r in local.github.repos : name => {
     visibility  = try(r.visibility, "private")
     description = try(r.description, "")
@@ -889,7 +900,7 @@ locals {
     # Repository variables, for jobs outside any environment (PR plans).
     variables = merge(
       name == try(local.ci_settings.repo, null) ? local.region_variables : {},
-      length(local.runner_labels) > 0 ? { JUMPSTART_RUNNERS = jsonencode(local.runner_labels) } : {},
+      length(local.repo_runner_labels[name]) > 0 ? { JUMPSTART_RUNNERS = jsonencode(local.repo_runner_labels[name]) } : {},
     )
     account_variables = name == try(local.ci_settings.repo, null) ? merge(
       { AWS_MGMT_ACCOUNT_ID = local.mgmt_account },
@@ -1339,16 +1350,20 @@ locals {
     [for c in keys(local.runners_in.classes) : "ci.runners.classes.${c}: the classes are ${join(", ", local.runner_classes)}" if !contains(local.runner_classes, c)],
     [for c in keys(local.runners_in.onprem.classes) : "ci.runners.onprem.classes.${c}: the classes are ${join(", ", local.runner_classes)}" if !contains(local.runner_classes, c)],
     [for c, p in local.runners_in.onprem.classes : "ci.runners.onprem.classes.${c}: no pool ${p} under onprem.pools" if p != null && !contains(keys(local.onprem_pools), coalesce(p, "-"))],
+    [for c, p in local.runners_in.onprem.classes : "ci.runners.onprem.classes.${c}: a docker pool has no Docker inside its jobs, so it can't run the ${c} class" if contains(["docker", "build"], c) && try(local.onprem_pools[p].runtime, null) == "docker"],
     local.runners_codebuild && local.github.org == null ? ["ci.runners.package hybrid needs github.org"] : [],
     local.runners_onprem && length(local.runners_in.onprem.classes) > 0 && (
-      local.runners_in.onprem.orchard_url == null || local.runners_in.onprem.github_app_id == null || local.runners_in.onprem.github_app_installation_id == null
-    ) ? ["ci.runners.onprem needs orchard_url, github_app_id and github_app_installation_id"] : [],
+      local.runners_in.onprem.github_app_id == null || local.runners_in.onprem.github_app_installation_id == null
+    ) ? ["ci.runners.onprem needs github_app_id and github_app_installation_id"] : [],
+    local.runners_onprem && local.runners_in.onprem.orchard_url == null && length([for c, p in local.runners_in.onprem.classes : c if p != null && contains(local.orchard_pools, coalesce(p, "-"))]) > 0
+    ? ["ci.runners.onprem needs orchard_url for its tart and vetu pools"] : [],
     local.runners_in.onprem.orchard_url == null || startswith(coalesce(local.runners_in.onprem.orchard_url, "-"), "https://") ? [] : ["ci.runners.onprem.orchard_url must start with https://"],
     flatten([for name, p in local.onprem_pools : concat(
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["ci.runners.onprem.pools.${name}: name must be 2-20 lowercase letters, digits or dashes"],
       contains(["macos", "linux"], p.os) ? [] : ["ci.runners.onprem.pools.${name}: os must be macos or linux"],
-      contains(["tart", "vetu"], p.runtime) && !(p.os == "macos" && p.runtime == "vetu") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs) or vetu (Linux workers, linux VMs)"],
-      p.image != null ? [] : ["ci.runners.onprem.pools.${name}: image is required (a Tart or Vetu VM image)"],
+      contains(["tart", "vetu", "docker"], p.runtime) && !(p.os == "macos" && p.runtime != "tart") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs), vetu (Linux workers, linux VMs) or docker (one Windows or Linux PC, linux containers)"],
+      p.image != null || p.runtime == "docker" ? [] : ["ci.runners.onprem.pools.${name}: image is required (a Tart or Vetu VM image)"],
+      p.runtime != "docker" || length(p.worker_labels) == 0 ? [] : ["ci.runners.onprem.pools.${name}: worker_labels are Orchard's; a docker pool runs on the one machine its bridge is on"],
       p.max >= 1 && p.idle >= 0 && p.idle <= p.max ? [] : ["ci.runners.onprem.pools.${name}: need 0 <= idle <= max and max >= 1"],
       p.cpu >= 1 && p.memory_mb >= 1024 ? [] : ["ci.runners.onprem.pools.${name}: cpu must be 1 or more and memory_mb 1024 or more"],
     )]),

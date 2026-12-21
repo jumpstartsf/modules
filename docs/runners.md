@@ -8,10 +8,15 @@ GitHub-hosted runners, as before.
 
 | Class | Jobs | Needs |
 | --- | --- | --- |
-| `light` | access checks, reports, release tagging, secret scan, the stack list | a few minutes, no Docker |
-| `terraform` | plans, applies, module tests | up to an hour, holds state locks |
+| `light` | access checks, reports, release tagging, and `check`'s jobs unless `check` has its own label | a few minutes, no Docker |
+| `check` | secret scan, the stack list | as `light`; holds no credentials |
+| `terraform` | applies, and `plan`'s jobs unless `plan` has its own label | up to an hour, holds state locks and write access |
+| `plan` | plans, module tests | no Docker; read-only access, no locks |
 | `docker` | image and IaC scans, ECS deploys | Docker |
 | `build` | container builds and tests | Docker, more CPU |
+
+A public repo never gets an on-prem label: anyone can open a pull request
+there, and GitHub-hosted runners are free for public repos.
 
 ## Packages
 
@@ -24,7 +29,9 @@ ci:
 - **`github`** (default): everything on GitHub-hosted runners.
 - **`github-onprem`**: classes you map under `onprem.classes` run on your own
   machines through Orchard ([runners/onprem](../runners/onprem/README.md)),
-  once `onprem.connected` is true; the rest stay on GitHub.
+  once `onprem.connected` is true; the rest stay on GitHub. For a single
+  Windows or Linux PC, use a `runtime: docker` pool instead of Orchard
+  ([runners/docker](../runners/docker/README.md)).
 - **`hybrid`**: adds a `shared-ci` AWS account with a CodeBuild Lambda
   project (`aws-shared-ci-light-cb`, arm64, 1 GB) for the `light` class at
   about $0.0006 a minute, a tenth of GitHub's Linux rate. Docker jobs stay

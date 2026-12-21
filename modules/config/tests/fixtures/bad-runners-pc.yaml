@@ -1,0 +1,15 @@
+# Docker pool mistakes: a class that needs Docker inside the job, macOS in a
+# container, and Orchard's worker labels. Each must fail the plan.
+client: { name: Acme, prefix: acme, domain: acme.example }
+github: { org: acme, plan: team, repos: { app: {} } }
+ci:
+  repo: app
+  runners:
+    package: github-onprem
+    onprem:
+      github_app_id: 1
+      github_app_installation_id: 2
+      classes: { docker: pc }
+      pools:
+        pc: { runtime: docker, worker_labels: { size: large } }
+        mac: { os: macos, runtime: docker }

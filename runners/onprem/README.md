@@ -13,6 +13,9 @@ GitHub  <-- polls, JIT runner configs --  bridge.py  -- REST -->  Orchard contro
                                                         each runs fresh VMs, one job each
 ```
 
+One Windows or Linux PC with Docker needs none of this: see
+[runners/docker](../docker/README.md).
+
 `bridge.py` keeps each pool topped up with `idle` booted runners, never more
 than `max` VMs. Nothing listens on the internet: the bridge only makes
 outbound calls to GitHub and LAN calls to the controller.
@@ -63,7 +66,7 @@ Check it: `orchard list workers` and `orchard list vms`.
 | Field | Default | Notes |
 | --- | --- | --- |
 | `os` | `linux` | `macos` or `linux` |
-| `runtime` | `tart` for macos, `vetu` for linux | Linux VMs can also run under Tart on Macs |
+| `runtime` | `tart` for macos, `vetu` for linux | Linux VMs can also run under Tart on Macs. `docker` pools belong to [runners/docker](../docker/README.md) |
 | `image` | required | e.g. `ghcr.io/cirruslabs/macos-runner:sequoia`, `ghcr.io/cirruslabs/ubuntu-runner-arm64:latest` |
 | `cpu`, `memory_mb`, `disk_gb` | 4, 8192, 50 | per VM |
 | `idle` | 1 | booted runners kept waiting |
@@ -76,10 +79,13 @@ GitHub runner; other images download it at boot and check its SHA-256.
 ## Security
 
 - One job per VM, then the VM is deleted. A VM that never comes online, or
-  lives past 6 hours, is deleted too.
-- Runners join only the org's default runner group. On GitHub Free public
-  repos can't use it, which is what you want: a fork's PR can't run code on
-  your machines. Keep it that way on paid plans.
+  waits 6 hours for a job, is replaced. One still on a job after 12 hours is
+  deleted.
+- Public repos never run here: the config leaves these labels out of a
+  public repo's `JUMPSTART_RUNNERS`, so a fork's PR can't run code on your
+  machines. Runners also join only the org's default runner group, which
+  public repos can't use unless someone allows it. Leave "Allow public
+  repositories" off there.
 - The bridge holds the runner app's key and an Orchard token limited to
   VMs. The admin token stays in the controller Mac's keychain.
 - The single-use runner config sits in the VM's spec on the controller

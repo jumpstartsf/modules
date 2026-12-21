@@ -1,9 +1,13 @@
-"""Unit tests for bridge.py's reconcile pass, with fake Orchard and GitHub.
+"""Unit tests for bridge.py's passes, with fake Orchard, Docker and GitHub.
 
   python3 -m unittest test_bridge.py
 """
+import io
 import itertools
+import json
+import subprocess
 import unittest
+import urllib.error
 from datetime import datetime, timezone
 
 import bridge
@@ -23,7 +27,8 @@ class FakeOrchard:
     def vms(self):
         return list(self._vms.values())
 
-    def create_vm(self, spec):
+    def create(self, name, pool, jit):
+        spec = bridge.vm_spec(name, pool, jit)
         self.created.append(spec)
         self._vms[spec["name"]] = {"name": spec["name"], "createdAt": at(0), "status": "pending"}
 
@@ -33,8 +38,8 @@ class FakeOrchard:
 
 
 class FakeGitHub:
-    def __init__(self, runners):
-        self._runners = runners
+    def __init__(self, runners, on_a_job=()):
+        self._runners, self._on_a_job = runners, on_a_job
         self.deleted, self.jit = [], []
 
     def runners(self):
@@ -45,7 +50,10 @@ class FakeGitHub:
         return "jit-" + name
 
     def delete_runner(self, runner_id):
+        if runner_id in self._on_a_job:
+            return False
         self.deleted.append(runner_id)
+        return True
 
 
 CFG = {"pools": {
@@ -64,7 +72,7 @@ def names():
 class Reconcile(unittest.TestCase):
     def test_empty_cluster_fills_idle(self):
         o, g = FakeOrchard([]), FakeGitHub({})
-        created = bridge.reconcile(CFG, o, g, now=NOW, rand=names())
+        created = bridge.reconcile(CFG["pools"], o, g, now=NOW, rand=names())
         self.assertEqual(sorted(n.rsplit("-", 1)[0] for n in created),
                          ["jumpstart-linux", "jumpstart-linux", "jumpstart-mac"])
         mac = next(s for s in o.created if s["name"].startswith("jumpstart-mac-"))
@@ -77,7 +85,7 @@ class Reconcile(unittest.TestCase):
         # mac VM booted long ago; its runner is gone: the job ran.
         o = FakeOrchard([{"name": "jumpstart-mac-aaaaaaaa", "createdAt": at(1200), "status": "running"}])
         g = FakeGitHub({})
-        bridge.reconcile({"pools": {"mac": CFG["pools"]["mac"]}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
         self.assertEqual(o.deleted, ["jumpstart-mac-aaaaaaaa"])
         self.assertEqual(len(o.created), 1)
 
@@ -86,7 +94,7 @@ class Reconcile(unittest.TestCase):
             {"name": "jumpstart-mac-aaaaaaaa", "createdAt": at(1200), "status": "running"},
         ])
         g = FakeGitHub({"jumpstart-mac-aaaaaaaa": {"id": 1, "status": "online", "busy": True}})
-        bridge.reconcile({"pools": {"mac": CFG["pools"]["mac"]}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
         self.assertEqual(o.deleted, [])
         self.assertEqual(len(o.created), 1)  # one idle more, max 2
 
@@ -99,13 +107,13 @@ class Reconcile(unittest.TestCase):
             "jumpstart-mac-aaaaaaaa": {"id": 1, "status": "online", "busy": True},
             "jumpstart-mac-bbbbbbbb": {"id": 2, "status": "online", "busy": True},
         })
-        bridge.reconcile({"pools": {"mac": CFG["pools"]["mac"]}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
         self.assertEqual(o.created, [])
 
     def test_booting_vm_is_left_alone(self):
         o = FakeOrchard([{"name": "jumpstart-mac-aaaaaaaa", "createdAt": at(60), "status": "pending"}])
         g = FakeGitHub({"jumpstart-mac-aaaaaaaa": {"id": 1, "status": "offline", "busy": False}})
-        bridge.reconcile({"pools": {"mac": CFG["pools"]["mac"]}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
         self.assertEqual((o.deleted, o.created, g.deleted), ([], [], []))
 
     def test_stuck_and_failed_vms_are_removed_with_their_runner(self):
@@ -117,14 +125,14 @@ class Reconcile(unittest.TestCase):
             "jumpstart-mac-aaaaaaaa": {"id": 1, "status": "offline", "busy": False},
             "jumpstart-mac-bbbbbbbb": {"id": 2, "status": "offline", "busy": False},
         })
-        bridge.reconcile({"pools": {"mac": CFG["pools"]["mac"]}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
         self.assertEqual(sorted(o.deleted), ["jumpstart-mac-aaaaaaaa", "jumpstart-mac-bbbbbbbb"])
         self.assertEqual(sorted(g.deleted), [1, 2])
 
     def test_orphan_runner_and_unknown_pool(self):
         o = FakeOrchard([{"name": "jumpstart-gone-aaaaaaaa", "createdAt": at(30), "status": "running"}])
         g = FakeGitHub({"jumpstart-mac-cccccccc": {"id": 7, "status": "offline", "busy": False}})
-        bridge.reconcile({"pools": {"mac": dict(CFG["pools"]["mac"], idle=0)}}, o, g, now=NOW, rand=names())
+        bridge.reconcile({"mac": dict(CFG["pools"]["mac"], idle=0)}, o, g, now=NOW, rand=names())
         self.assertEqual(o.deleted, ["jumpstart-gone-aaaaaaaa"])
         self.assertEqual(g.deleted, [7])
 
@@ -132,6 +140,139 @@ class Reconcile(unittest.TestCase):
         s = bridge.startup_script("macos")
         self.assertIn("BEGIN SHA osx-arm64", s)
         self.assertIn('--jitconfig "$JUMPSTART_JIT_CONFIG"', s)
+
+    def test_long_waiting_runner_is_replaced_but_a_busy_one_is_not(self):
+        old = bridge.MAX_AGE + 60
+        o = FakeOrchard([
+            {"name": "jumpstart-mac-aaaaaaaa", "createdAt": at(old), "status": "running"},
+            {"name": "jumpstart-mac-bbbbbbbb", "createdAt": at(old), "status": "running"},
+            {"name": "jumpstart-mac-cccccccc", "createdAt": at(old), "status": "running"},
+            {"name": "jumpstart-mac-dddddddd", "createdAt": at(2 * bridge.MAX_AGE + 60), "status": "running"},
+        ])
+        online = {"status": "online", "busy": False}
+        g = FakeGitHub({
+            "jumpstart-mac-aaaaaaaa": {"id": 1, **online},
+            "jumpstart-mac-bbbbbbbb": {"id": 2, "status": "online", "busy": True},
+            "jumpstart-mac-cccccccc": {"id": 3, **online},   # took a job after GitHub listed it
+            "jumpstart-mac-dddddddd": {"id": 4, "status": "online", "busy": True},
+        }, on_a_job=(2, 3, 4))
+        bridge.reconcile({"mac": CFG["pools"]["mac"]}, o, g, now=NOW, rand=names())
+        self.assertEqual(sorted(o.deleted), ["jumpstart-mac-aaaaaaaa", "jumpstart-mac-dddddddd"])
+
+    def test_other_bridges_pools_are_left_alone(self):
+        cfg = {"pools": {**CFG["pools"], "pc": {"label": "jumpstart-pc", "os": "linux", "runtime": "docker",
+                                               "cpu": 2, "memory_mb": 3072, "idle": 1, "max": 3}}}
+        pools, others = bridge.pools_for(cfg, "orchard")
+        self.assertEqual((sorted(pools), others), (["linux", "mac"], {"pc"}))
+        self.assertEqual(bridge.pools_for(cfg, "docker"), ({"pc": cfg["pools"]["pc"]}, {"linux", "mac"}))
+        o, g = FakeOrchard([]), FakeGitHub({"jumpstart-pc-aaaaaaaa": {"id": 9, "status": "offline", "busy": False}})
+        bridge.reconcile(pools, o, g, others, now=NOW, rand=names())
+        self.assertEqual(g.deleted, [])
+
+
+PC = {"pc": {"label": "jumpstart-pc", "os": "linux", "runtime": "docker", "cpu": 2, "memory_mb": 3072, "idle": 2, "max": 3}}
+
+
+class FakeEngine:
+    """The docker command: containers by name, and every call it got."""
+
+    def __init__(self, containers=(), image_age=0, build_fails=False):
+        self.containers = {c["Name"].lstrip("/"): c for c in containers}
+        self.image_age, self.build_fails, self.calls, self.envs = image_age, build_fails, [], []
+
+    def __call__(self, argv, env=None, **kw):
+        args = argv[1:]
+        self.calls.append(args)
+        self.envs.append(env)
+        out, code = "", 0
+        if args[:2] == ["ps", "-aq"]:
+            out = "\n".join(self.containers)
+        elif args[0] == "inspect":
+            out = json.dumps([self.containers[n] for n in args[1:]])
+        elif args[0] == "images":
+            out = "" if self.image_age is None else "sha256:1"
+        elif args[:2] == ["image", "inspect"]:
+            out = at(self.image_age)
+        elif args[0] == "build" and self.build_fails:
+            code = 1
+        elif args[0] == "rm":
+            self.containers.pop(args[-1])
+        return subprocess.CompletedProcess(argv, code, out, "no network")
+
+    def named(self, *start):
+        return [c for c in self.calls if c[:len(start)] == list(start)]
+
+
+def container(name, seconds_ago, status="running", code=0):
+    return {"Name": "/" + name, "Created": at(seconds_ago), "State": {"Status": status, "ExitCode": code}}
+
+
+class DockerHost(unittest.TestCase):
+    def host(self, *containers, **kw):
+        engine = FakeEngine(containers, **kw)
+        return bridge.Docker("/app/runner", run=engine), engine
+
+    def test_a_job_container_is_locked_down(self):
+        host, engine = self.host()
+        created = bridge.reconcile(PC, host, FakeGitHub({}), now=NOW, rand=names())
+        self.assertEqual(len(created), 2)
+        run = engine.named("run")[0]
+        line = " ".join(run)
+        for flag in ("--cap-drop ALL", "--security-opt no-new-privileges", "--memory 3072m", "--cpus 2",
+                     "--network jumpstart-runners", "jumpstart-runner /home/runner/run.sh"):
+            self.assertIn(flag, line)
+        for never in ("-v", "--volume", "--mount", "--privileged", "docker.sock"):
+            self.assertNotIn(never, line.replace("--device", ""))
+        # The single-use config is in the environment, not on the command line.
+        self.assertNotIn("jit-", line)
+        env = engine.envs[engine.calls.index(run)]
+        self.assertEqual(env["ACTIONS_RUNNER_INPUT_JITCONFIG"], "jit-" + created[0])
+
+    def test_a_finished_container_is_replaced_at_once(self):
+        host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 40, "exited"))
+        created = bridge.reconcile(PC, host, FakeGitHub({}), now=NOW, rand=names())
+        self.assertEqual((list(engine.containers), len(created)), ([], 2))
+
+    def test_a_container_that_fails_at_once_is_not_replaced_in_a_loop(self):
+        host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 5, "exited", 1), container("jumpstart-pc-bbbbbbbb", 5, "exited", 1))
+        self.assertEqual(bridge.reconcile(PC, host, FakeGitHub({}), now=NOW, rand=names()), [])
+        self.assertEqual(len(bridge.reconcile(PC, host, FakeGitHub({}), now=NOW + 120, rand=names())), 2)
+        self.assertEqual(engine.containers, {})
+
+    def test_stopping_takes_idle_runners_away_and_lets_jobs_finish(self):
+        host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 90), container("jumpstart-pc-bbbbbbbb", 90),
+                                 container("jumpstart-pc-cccccccc", 90))
+        g = FakeGitHub({
+            "jumpstart-pc-aaaaaaaa": {"id": 1, "status": "online", "busy": False},
+            "jumpstart-pc-bbbbbbbb": {"id": 2, "status": "online", "busy": True},
+            "jumpstart-pc-cccccccc": {"id": 3, "status": "online", "busy": False},   # just took a job
+        }, on_a_job=(2, 3))
+        bridge.drain(host, g)
+        self.assertEqual((sorted(engine.containers), g.deleted), (["jumpstart-pc-bbbbbbbb", "jumpstart-pc-cccccccc"], [1]))
+
+    def test_image_is_built_when_missing_or_old(self):
+        for age, builds in ((None, 1), (3600, 0), (bridge.IMAGE_AGE + 60, 1)):
+            host, engine = self.host(image_age=age)
+            host.prepare(now=NOW)
+            self.assertEqual(len(engine.named("build")), builds, age)
+
+    def test_a_failed_rebuild_keeps_the_old_image(self):
+        host, engine = self.host(image_age=bridge.IMAGE_AGE + 60, build_fails=True)
+        host.prepare(now=NOW)
+        host.prepare(now=NOW + 60)
+        self.assertEqual(len(engine.named("build")), 1)
+        host, _ = self.host(image_age=None, build_fails=True)
+        self.assertRaises(OSError, host.prepare, now=NOW)
+
+
+class GitHubErrors(unittest.TestCase):
+    def test_delete_runner(self):
+        g = bridge.GitHub("acme", 1, 2, "key")
+        for code, want in ((422, False), (404, True)):
+            def call(*a, code=code, **kw):
+                raise urllib.error.HTTPError("u", code, "m", {}, io.BytesIO())
+            g._call = call
+            self.assertEqual(g.delete_runner(5), want)
 
 
 if __name__ == "__main__":
