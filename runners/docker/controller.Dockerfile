@@ -8,5 +8,7 @@ COPY docker/runner /app/runner
 # run here.
 #trivy:ignore:DS-0002
 USER root
+# Where the mounted key is: a path, not the key itself.
+#trivy:ignore:DS-0031
 ENV GITHUB_APP_KEY_FILE=/config/runner-app.pem
 ENTRYPOINT ["python3", "-u", "/app/bridge.py", "--host", "docker"]
