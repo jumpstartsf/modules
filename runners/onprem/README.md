@@ -56,8 +56,10 @@ outbound calls to GitHub and LAN calls to the controller.
 6. **Switch jobs over.** Once the org's Settings > Actions > Runners page
    shows an idle `jumpstart-<pool>` runner for each pool, set
    `ci.runners.onprem.connected: true` and merge. The `foundation/github`
-   apply then sets `JUMPSTART_RUNNERS` on every repo, and the mapped classes
-   start asking for `jumpstart-<pool>` labels.
+   apply then sets `JUMPSTART_RUNNERS_FIRST_TRY` on every private repo, and the
+   mapped classes start asking for `jumpstart-<pool>` labels. A job that no
+   machine takes within 5 minutes moves to GitHub's runners
+   ([how](../../docs/runners.md#when-none-of-your-machines-is-free)).
 
 Check it: `orchard list workers` and `orchard list vms`.
 
@@ -82,7 +84,7 @@ GitHub runner; other images download it at boot and check its SHA-256.
   waits 6 hours for a job, is replaced. One still on a job after 12 hours is
   deleted.
 - Public repos never run here: the config leaves these labels out of a
-  public repo's `JUMPSTART_RUNNERS`, so a fork's PR can't run code on your
+  public repo's variables, so a fork's PR can't run code on your
   machines. Runners also join only the org's default runner group, which
   public repos can't use unless someone allows it. Leave "Allow public
   repositories" off there.

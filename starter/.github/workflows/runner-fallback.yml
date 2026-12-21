@@ -1,0 +1,22 @@
+# Runs a run's jobs again on GitHub's runners when none of your own machines
+# (ci.runners.onprem in infra/jumpstart.yaml) took them within 5 minutes.
+# Jumpstart starts it; without machines of your own it never runs. Copy it to
+# every private repo whose jobs can run on them.
+name: runner fallback
+
+on:
+  repository_dispatch:
+    types: [jumpstart-runner-fallback]
+
+permissions: {}
+
+concurrency:
+  group: runner-fallback-${{ github.event.client_payload.run_id }}
+
+jobs:
+  fallback:
+    permissions:
+      actions: write
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/runner-fallback.yml@v1
+    with:
+      run_id: ${{ github.event.client_payload.run_id }}

@@ -430,8 +430,10 @@ ci:
   # docker (Trivy scans, deploys) or build (image builds, native arm64). The
   # github stack writes the label each class runs on into the
   # JUMPSTART_RUNNERS variable of every repo in github.repos; a class with no
-  # label runs on GitHub-hosted runners. Public repos never get an on-prem
-  # label: anyone can open a pull request there.
+  # label runs on GitHub-hosted runners. Your own machines (onprem) go into
+  # JUMPSTART_RUNNERS_FIRST_TRY instead: a job none of them takes within 5
+  # minutes runs again without them (docs/runners.md). Public repos never get
+  # an on-prem label: anyone can open a pull request there.
   runners:
     # github:        every job on GitHub-hosted runners. Nothing is set.
     # github-onprem: the classes in onprem.classes run on your own machines
