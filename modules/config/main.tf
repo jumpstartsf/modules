@@ -175,9 +175,9 @@ locals {
   # Pools that need the Orchard controller: every one but a docker pool.
   orchard_pools        = [for name, p in local.onprem_pools : name if p.runtime != "docker"]
   runner_labels_onprem = local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {}
-  # What public repos get: anyone can open a pull request there, so their
-  # jobs never go to the client's own machines. GitHub-hosted runners are
-  # free for them anyway.
+  # Labels that always have a runner, and all that public repos get: anyone
+  # can open a pull request there, so their jobs never go to the client's own
+  # machines. GitHub-hosted runners are free for them anyway.
   runner_labels_public = merge(
     local.runners_connected ? { for c, p in local.codebuild_projects : c => "codebuild-${p.name}-{0}-{1}" } : {},
     { for c, l in local.runners_in.classes : c => tostring(l) if l != null },
@@ -903,9 +903,12 @@ locals {
     )
   ) }
 
-  repo_runner_labels = { for name, r in local.github.repos : name =>
-    try(r.visibility, "private") == "public" ? local.runner_labels_public : local.runner_labels
-  }
+  # The client's own machines get a run's first attempt only, in their own
+  # variable, so a job that runs again never waits for a machine that is off.
+  repo_runner_variables = { for name, r in local.github.repos : name => { for k, labels in {
+    JUMPSTART_RUNNERS_FIRST_TRY = try(r.visibility, "private") == "public" || length(local.runner_labels_onprem) == 0 ? {} : local.runner_labels
+    JUMPSTART_RUNNERS           = local.runner_labels_public
+  } : k => jsonencode(labels) if length(labels) > 0 } }
 
   github_repos = { for name, r in local.github.repos : name => {
     visibility  = try(r.visibility, "private")
@@ -924,7 +927,7 @@ locals {
     # Repository variables, for jobs outside any environment (PR plans).
     variables = merge(
       name == try(local.ci_settings.repo, null) ? local.region_variables : {},
-      length(local.repo_runner_labels[name]) > 0 ? { JUMPSTART_RUNNERS = jsonencode(local.repo_runner_labels[name]) } : {},
+      local.repo_runner_variables[name],
     )
     account_variables = name == try(local.ci_settings.repo, null) ? merge(
       { AWS_MGMT_ACCOUNT_ID = local.mgmt_account },

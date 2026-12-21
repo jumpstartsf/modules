@@ -1203,11 +1203,11 @@ run "runners_on_one_pc" {
     config_file = "tests/fixtures/runners-pc.yaml"
   }
   assert {
-    condition     = output.github.repos.app.variables.JUMPSTART_RUNNERS == jsonencode({ check = "jumpstart-pc", plan = "jumpstart-pc" })
-    error_message = "A docker pool takes its classes without an Orchard controller, and applies stay on GitHub."
+    condition     = output.github.repos.app.variables.JUMPSTART_RUNNERS_FIRST_TRY == jsonencode({ check = "jumpstart-pc", plan = "jumpstart-pc" }) && !contains(keys(output.github.repos.app.variables), "JUMPSTART_RUNNERS")
+    error_message = "A docker pool takes its classes on a run's first attempt without an Orchard controller; second attempts and applies stay on GitHub."
   }
   assert {
-    condition     = !contains(keys(output.github.repos.site.variables), "JUMPSTART_RUNNERS")
+    condition     = length([for k in keys(output.github.repos.site.variables) : k if startswith(k, "JUMPSTART_RUNNERS")]) == 0
     error_message = "A public repo must never get an on-prem label: anyone can open a pull request there."
   }
   assert {
@@ -1216,7 +1216,7 @@ run "runners_on_one_pc" {
   }
   assert {
     condition     = output.runners.onprem.machines.desktop.run == "docker run -d --name jumpstart-runner-controller --restart unless-stopped --stop-timeout 60 -v /var/run/docker.sock:/var/run/docker.sock -v \"$HOME/.jumpstart-runners:/config:ro\" jumpstart-runner-controller --org acme --app 1 --installation 2 --machine desktop --pool \"pc:cpu=2,memory_mb=3072,idle=2,max=3\""
-    error_message = "Each machine gets the whole command that starts its controller. The app and console build the same one (runnerCommand)."
+    error_message = "Each machine gets the whole command that starts its controller. The app builds the same one (runCommand in its src/monitor/runners.ts)."
   }
   assert {
     condition     = endswith(output.runners.onprem.machines.mac.run, "--machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")

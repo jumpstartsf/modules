@@ -46,7 +46,7 @@ jobs:
   tag:
     needs: release
     if: github.event_name == 'push' && needs.release.outputs.release != ''
-    runs-on: ${{ fromJSON(vars.JUMPSTART_RUNNERS || '{}').light || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(github.run_attempt == 1 && vars.JUMPSTART_RUNNERS_FIRST_TRY || vars.JUMPSTART_RUNNERS || '{}').light || 'ubuntu-24.04' }}
     environment: release
     timeout-minutes: 10
     permissions:

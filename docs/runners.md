@@ -3,7 +3,8 @@
 Every job in Jumpstart's reusable workflows has a class, and
 `ci.runners` in `infra/jumpstart.yaml` says where each class runs. The
 `foundation/github` stack writes the answer to the `JUMPSTART_RUNNERS`
-variable on every managed repo. With nothing set, every job runs on
+variable on every managed repo (your own machines have [a second
+one](#when-none-of-your-machines-is-free)). With nothing set, every job runs on
 GitHub-hosted runners, as before.
 
 | Class | Jobs | Needs |
@@ -17,6 +18,33 @@ GitHub-hosted runners, as before.
 
 A public repo never gets an on-prem label: anyone can open a pull request
 there, and GitHub-hosted runners are free for public repos.
+
+## When none of your machines is free
+
+A waiting job is offered to every machine in its pool at once, and the first
+free one takes it. GitHub has no fallback of its own: with every machine off
+or busy, a job waits a day and then fails. So your machines' labels are in a
+second variable, `JUMPSTART_RUNNERS_FIRST_TRY`, which only a run's first
+attempt reads, and:
+
+1. Jumpstart's monitoring API looks every minute for jobs in your private
+   repos that have waited 5 minutes for your machines.
+2. It sends that repo a `jumpstart-runner-fallback` event, which starts
+   `.github/workflows/runner-fallback.yml` (in the starter).
+3. That workflow cancels the run and runs the cancelled jobs again on GitHub's
+   runners. Jobs that already passed aren't repeated. A run that still has a
+   job going is left until that job ends.
+
+Running a job again by hand also uses GitHub's runners. Every repo whose jobs
+can run on your machines needs `runner-fallback.yml`, and the Jumpstart-sf app
+installed. Without them (a `self-managed` client, for one) jobs wait for a
+machine; cancel the run and choose **Re-run failed jobs** to move it yourself.
+
+A repo's own workflow picks its runner like this:
+
+```yaml
+runs-on: ${{ fromJSON(github.run_attempt == 1 && vars.JUMPSTART_RUNNERS_FIRST_TRY || vars.JUMPSTART_RUNNERS || '{}').check || 'ubuntu-24.04' }}
+```
 
 ## Packages
 

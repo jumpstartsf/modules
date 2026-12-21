@@ -29,10 +29,11 @@ be run again.
   write access, and the nightly jobs would wait for a machine to wake.
 - Public repos never run here. The config leaves the label out for them.
 
-**When every machine is off or asleep,** jobs wait in GitHub's queue and start
-when one is back. GitHub cancels a job after 24 hours in the queue. To send
-jobs back to GitHub's runners for longer, set `ci.runners.onprem.connected:
-false` and merge.
+**When every machine is off, asleep or busy,** a job waits 5 minutes and then
+runs on GitHub's runners instead
+([how](../../docs/runners.md#when-none-of-your-machines-is-free)). To skip that
+wait when the machines will be off for days, set
+`ci.runners.onprem.connected: false` and merge.
 
 ## Set up
 

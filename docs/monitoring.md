@@ -64,7 +64,7 @@ which lasts an hour.
 | Permission | Access | Why |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
-| Contents | Write | Read `jumpstart.yaml` and push the branch for a PR |
+| Contents | Write | Read `jumpstart.yaml`, push the branch for a PR, and start `runner-fallback.yml` ([runners.md](runners.md#when-none-of-your-machines-is-free)) |
 | Pull requests | Write | Open PRs: version bumps, people, engineer grants |
 | Actions | Read | Read apply runs and download the `jumpstart-report` artifact |
 | Checks | Read | Show a PR's plan and approval checks |
