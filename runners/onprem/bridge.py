@@ -223,6 +223,9 @@ class Docker:
         ids = self._docker("ps", "-aq", "--filter", f"label={self.LABEL}").split()
         out = []
         for c in json.loads(self._docker("inspect", *ids)) if ids else []:
+            # The job image has the label too, so a container someone starts from it by hand shows up here.
+            if not c["Name"].lstrip("/").startswith(PREFIX):
+                continue
             state = c["State"]
             status = "running"
             if state["Status"] in ("exited", "dead"):

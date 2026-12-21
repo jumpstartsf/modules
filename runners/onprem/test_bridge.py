@@ -255,6 +255,12 @@ class DockerHost(unittest.TestCase):
         created = bridge.reconcile(PC, host, g, now=NOW, rand=names())
         self.assertEqual((sorted(engine.containers), len(created), g.deleted), (["jumpstart-pc-aaaaaaaa"], 2, []))
 
+    def test_a_container_someone_else_started_is_left_alone(self):
+        host, engine = self.host(container("trying_the_image", 90))
+        bridge.reconcile(PC, host, FakeGitHub({}), now=NOW, rand=names())
+        bridge.drain(host, FakeGitHub({}))
+        self.assertEqual((sorted(engine.containers), engine.named("rm")), (["trying_the_image"], []))
+
     def test_an_unnamed_machine_gets_a_name_of_its_own(self):
         got = []
         for engine_id in ("engine-1", "engine-1", "engine-2"):
