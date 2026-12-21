@@ -1361,9 +1361,9 @@ locals {
     flatten([for name, p in local.onprem_pools : concat(
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["ci.runners.onprem.pools.${name}: name must be 2-20 lowercase letters, digits or dashes"],
       contains(["macos", "linux"], p.os) ? [] : ["ci.runners.onprem.pools.${name}: os must be macos or linux"],
-      contains(["tart", "vetu", "docker"], p.runtime) && !(p.os == "macos" && p.runtime != "tart") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs), vetu (Linux workers, linux VMs) or docker (one Windows or Linux PC, linux containers)"],
+      contains(["tart", "vetu", "docker"], p.runtime) && !(p.os == "macos" && p.runtime != "tart") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs), vetu (Linux workers, linux VMs) or docker (linux containers on any machine with Docker)"],
       p.image != null || p.runtime == "docker" ? [] : ["ci.runners.onprem.pools.${name}: image is required (a Tart or Vetu VM image)"],
-      p.runtime != "docker" || length(p.worker_labels) == 0 ? [] : ["ci.runners.onprem.pools.${name}: worker_labels are Orchard's; a docker pool runs on the one machine its bridge is on"],
+      p.runtime != "docker" || length(p.worker_labels) == 0 ? [] : ["ci.runners.onprem.pools.${name}: worker_labels are Orchard's; a docker pool runs on every machine whose bridge serves it"],
       p.max >= 1 && p.idle >= 0 && p.idle <= p.max ? [] : ["ci.runners.onprem.pools.${name}: need 0 <= idle <= max and max >= 1"],
       p.cpu >= 1 && p.memory_mb >= 1024 ? [] : ["ci.runners.onprem.pools.${name}: cpu must be 1 or more and memory_mb 1024 or more"],
     )]),

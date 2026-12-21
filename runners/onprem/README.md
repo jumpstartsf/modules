@@ -13,7 +13,7 @@ GitHub  <-- polls, JIT runner configs --  bridge.py  -- REST -->  Orchard contro
                                                         each runs fresh VMs, one job each
 ```
 
-One Windows or Linux PC with Docker needs none of this: see
+Linux jobs on machines with Docker need none of this: see
 [runners/docker](../docker/README.md).
 
 `bridge.py` keeps each pool topped up with `idle` booted runners, never more

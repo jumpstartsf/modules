@@ -20,6 +20,8 @@ def at(seconds_ago):
 
 
 class FakeOrchard:
+    machine = None
+
     def __init__(self, vms):
         self._vms = {vm["name"]: vm for vm in vms}
         self.created, self.deleted = [], []
@@ -176,7 +178,8 @@ PC = {"pc": {"label": "jumpstart-pc", "os": "linux", "runtime": "docker", "cpu":
 class FakeEngine:
     """The docker command: containers by name, and every call it got."""
 
-    def __init__(self, containers=(), image_age=0, build_fails=False):
+    def __init__(self, containers=(), image_age=0, build_fails=False, engine_id="engine-1"):
+        self.engine_id = engine_id
         self.containers = {c["Name"].lstrip("/"): c for c in containers}
         self.image_age, self.build_fails, self.calls, self.envs = image_age, build_fails, [], []
 
@@ -187,6 +190,8 @@ class FakeEngine:
         out, code = "", 0
         if args[:2] == ["ps", "-aq"]:
             out = "\n".join(self.containers)
+        elif args[0] == "info":
+            out = self.engine_id
         elif args[0] == "inspect":
             out = json.dumps([self.containers[n] for n in args[1:]])
         elif args[0] == "images":
@@ -208,9 +213,9 @@ def container(name, seconds_ago, status="running", code=0):
 
 
 class DockerHost(unittest.TestCase):
-    def host(self, *containers, **kw):
+    def host(self, *containers, machine="desktop", **kw):
         engine = FakeEngine(containers, **kw)
-        return bridge.Docker("/app/runner", run=engine), engine
+        return bridge.Docker("/app/runner", machine, run=engine), engine
 
     def test_a_job_container_is_locked_down(self):
         host, engine = self.host()
@@ -227,6 +232,39 @@ class DockerHost(unittest.TestCase):
         self.assertNotIn("jit-", line)
         env = engine.envs[engine.calls.index(run)]
         self.assertEqual(env["ACTIONS_RUNNER_INPUT_JITCONFIG"], "jit-" + created[0])
+
+    def test_machines_share_a_pool_without_touching_each_others_runners(self):
+        gone = {"status": "offline", "busy": False}
+        host, engine = self.host(container("jumpstart-pc.desktop-aaaaaaaa", 90))
+        g = FakeGitHub({
+            "jumpstart-pc.desktop-aaaaaaaa": {"id": 1, "status": "online", "busy": False},
+            "jumpstart-pc.desktop-bbbbbbbb": {"id": 2, **gone},   # this machine's, its container is gone
+            "jumpstart-pc.mac-cccccccc": {"id": 3, **gone},       # still starting on the Mac
+            "jumpstart-pc.my-desktop-dddddddd": {"id": 4, **gone},
+            "jumpstart-pc-eeeeeeee": {"id": 5, **gone},           # no machine in the name: not known to be ours
+        })
+        created = bridge.reconcile(PC, host, g, now=NOW, rand=names())
+        self.assertEqual(g.deleted, [2])
+        # The other machine's runners don't count: this one still keeps its own two idle.
+        self.assertEqual((created, g.jit), (["jumpstart-pc.desktop-00000000"], [("jumpstart-pc.desktop-00000000", "jumpstart-pc")]))
+
+    def test_a_container_from_before_machine_names_is_still_managed(self):
+        host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 90), container("jumpstart-pc-bbbbbbbb", 90, "exited"))
+        g = FakeGitHub({"jumpstart-pc-aaaaaaaa": {"id": 1, "status": "online", "busy": True}})
+        created = bridge.reconcile(PC, host, g, now=NOW, rand=names())
+        self.assertEqual((sorted(engine.containers), len(created), g.deleted), (["jumpstart-pc-aaaaaaaa"], 2, []))
+
+    def test_an_unnamed_machine_gets_a_name_of_its_own(self):
+        got = []
+        for engine_id in ("engine-1", "engine-1", "engine-2"):
+            host, _ = self.host(machine=None, engine_id=engine_id)
+            host.prepare(now=NOW)
+            got.append(host.machine)
+        self.assertEqual(got[0], got[1])
+        self.assertNotEqual(got[0], got[2])
+        self.assertRegex(got[0], "^[0-9a-f]{6}$")
+        host, _ = self.host(machine=None, engine_id="")
+        self.assertRaises(OSError, host.prepare, now=NOW)
 
     def test_a_finished_container_is_replaced_at_once(self):
         host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 40, "exited"))

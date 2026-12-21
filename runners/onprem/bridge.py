@@ -9,8 +9,9 @@ single use), and is deleted after the job.
 Where they run is --host:
   orchard  VMs that Orchard places on its workers: Tart on Macs, Vetu on
            Linux boxes (README.md). Serves the tart and vetu pools.
-  docker   containers on this one machine, a Windows or Linux PC with Docker
-           (../docker/README.md). Serves the docker pools.
+  docker   containers on the machine the bridge is on, any that has Docker
+           (../docker/README.md). Serves the docker pools. Several machines
+           can serve one pool: each runs its own bridge.
 
 No webhooks and no inbound port: the bridge only polls.
 
@@ -29,8 +30,10 @@ Standard library only, plus the openssl command to sign the app's JWT.
 
 import argparse
 import base64
+import hashlib
 import json
 import os
+import re
 import secrets
 import signal
 import ssl
@@ -50,6 +53,7 @@ MAX_AGE = 6 * 3600        # an idle runner older than this is replaced; a busy o
 IMAGE_AGE = 14 * 86400    # the job image is rebuilt this often, for a current runner and packages
 RUNNER_VERSION = "2.339.1"
 GITHUB_API = "https://api.github.com"
+MACHINE = re.compile(r"[a-z][a-z0-9-]{0,19}")
 
 
 def log(msg):
@@ -126,6 +130,8 @@ class GitHub:
 class Orchard:
     """The Orchard controller's REST API (/v1)."""
 
+    machine = None   # one bridge serves the whole cluster
+
     def __init__(self, url, name, token, ca_file):
         self.url = url.rstrip("/")
         self.auth = "Basic " + base64.b64encode(f"{name}:{token}".encode()).decode()
@@ -168,8 +174,8 @@ class Docker:
     IMAGE = "jumpstart-runner"
     NETWORK = "jumpstart-runners"
 
-    def __init__(self, image_dir, run=subprocess.run):
-        self.image_dir, self._run = image_dir, run
+    def __init__(self, image_dir, machine=None, run=subprocess.run):
+        self.image_dir, self.machine, self._run = image_dir, machine, run
         self._next_build = 0
 
     def _docker(self, *args, env=None, timeout=120):
@@ -180,8 +186,15 @@ class Docker:
         return r.stdout
 
     def prepare(self, now=None):
-        """The job network, and a job image no older than IMAGE_AGE."""
+        """This machine's name, the job network, and a job image no older than IMAGE_AGE."""
         now = time.time() if now is None else now
+        if not self.machine:
+            # Unnamed in the config: this Docker Engine's own ID, so two
+            # machines never take each other's runners for their own.
+            engine = self._docker("info", "--format", "{{.ID}}").strip()
+            if not engine:
+                raise OSError("docker info gave no engine ID")
+            self.machine = hashlib.sha256(engine.encode()).hexdigest()[:6]
         if now < self._next_build:
             return
         if self.NETWORK not in self._docker("network", "ls", "--format", "{{.Name}}").split():
@@ -279,10 +292,14 @@ def age(vm, now):
     return age_of(vm.get("createdAt") or "", now)
 
 
+def owner(name):
+    """(pool, machine) from jumpstart-<pool>.<machine>-<8 hex>. Orchard's names have no machine."""
+    pool, _, machine = name[len(PREFIX):].rsplit("-", 1)[0].partition(".")
+    return pool, machine or None
+
+
 def pool_of(name, pools):
-    # jumpstart-<pool>-<8 hex>
-    rest = name[len(PREFIX):]
-    pool = rest.rsplit("-", 1)[0]
+    pool = owner(name)[0]
     return pool if pool in pools else None
 
 
@@ -295,12 +312,14 @@ def pools_for(cfg, host):
 def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
     """One pass: remove finished or stuck VMs and runners, then top up each pool.
 
-    others: pools another bridge serves. Their VMs and runners are left alone.
+    others: pools another bridge serves. Their VMs and runners are left alone,
+    and so are the runners of other machines that serve the same pool.
     """
     now = time.time() if now is None else now
     vms = host.vms()
-    runners = {n: r for n, r in github.runners().items() if pool_of(n, others) is None}
     vm_names = {vm["name"] for vm in vms}
+    runners = {n: r for n, r in github.runners().items()
+               if n in vm_names or (owner(n)[1] == host.machine and pool_of(n, others) is None)}
     live = []
     for vm in vms:
         name, runner, a = vm["name"], runners.get(vm["name"]), age(vm, now)
@@ -344,7 +363,7 @@ def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
         idle = [vm for vm in mine if not runners.get(vm["name"], {}).get("busy", False)]
         want = min(int(pool["idle"]) - len(idle), int(pool["max"]) - len(mine))
         for _ in range(max(want, 0)):
-            name = f"{PREFIX}{pool_name}-{rand(4)}"
+            name = f"{PREFIX}{pool_name}{'.' + host.machine if host.machine else ''}-{rand(4)}"
             jit = github.jit_config(name, pool["label"])
             host.create(name, pool, jit)
             log(f"create {name} in pool {pool_name}")
@@ -387,11 +406,14 @@ def main(argv=None):
     pools, others = pools_for(cfg, args.host)
     if not pools:
         sys.exit(f"None of the config's pools is for --host {args.host}: docker serves runtime docker, orchard the rest.")
+    machine = cfg.get("machine")
+    if machine and not MACHINE.fullmatch(machine):
+        sys.exit(f"machine {machine!r}: up to 20 lowercase letters, digits or dashes, starting with a letter.")
     env = os.environ
     github = GitHub(cfg["github_org"], cfg["github_app_id"], cfg["github_app_installation_id"],
                     env["GITHUB_APP_KEY_FILE"])
     if args.host == "docker":
-        host = Docker(args.image_dir)
+        host = Docker(args.image_dir, machine)
         signal.signal(signal.SIGTERM, on_sigterm)
     else:
         host = Orchard(cfg["orchard_url"], env["ORCHARD_SERVICE_ACCOUNT_NAME"],
