@@ -29,9 +29,11 @@ ci:
 - **`github`** (default): everything on GitHub-hosted runners.
 - **`github-onprem`**: classes you map under `onprem.classes` run on your own
   machines through Orchard ([runners/onprem](../runners/onprem/README.md)),
-  once `onprem.connected` is true; the rest stay on GitHub. For a single
-  Windows or Linux PC, use a `runtime: docker` pool instead of Orchard
-  ([runners/docker](../runners/docker/README.md)).
+  once `onprem.connected` is true; the rest stay on GitHub. For Linux
+  jobs on machines that have Docker (Windows, Mac or Linux, one or several),
+  use a `runtime: docker` pool instead of Orchard
+  ([runners/docker](../runners/docker/README.md)). Jobs that need macOS
+  itself need Orchard.
 - **`hybrid`**: adds a `shared-ci` AWS account with a CodeBuild Lambda
   project (`aws-shared-ci-light-cb`, arm64, 1 GB) for the `light` class at
   about $0.0006 a minute, a tenth of GitHub's Linux rate. Docker jobs stay

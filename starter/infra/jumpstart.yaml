@@ -53,7 +53,7 @@ ci:
   #       linux: { os: linux, runtime: tart, image: ghcr.io/cirruslabs/ubuntu-runner-arm64:latest, idle: 1, max: 4 }
   #       mac:   { os: macos, image: ghcr.io/cirruslabs/macos-runner:sequoia, cpu: 4, memory_mb: 8192, idle: 0, max: 2 }
   #     classes: { terraform: linux, build: mac }
-  #   # Or one Windows or Linux PC with Docker, no Orchard (Jumpstart's runners/docker):
+  #   # Or Windows, Mac or Linux machines with Docker, no Orchard (Jumpstart's runners/docker):
   #   #   pools: { pc: { runtime: docker, idle: 2, max: 3 } }
   #   #   classes: { check: pc, plan: pc }
 
