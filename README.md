@@ -16,7 +16,7 @@ driven by one `jumpstart.yaml`.
 - `runners/onprem/`: the bridge and install scripts for CI runners on a
   client's own machines, through Orchard.
 - `runners/docker/`: the same bridge for Windows, Mac and Linux machines with
-  Docker: a compose file and the job image.
+  Docker: the controller's and the jobs' images.
 - `tunnels/`: the connector install and rotation scripts for apps on a
   client's own machines, published through Cloudflare Tunnels.
 - `docs/`: how client releases, access requests and CI runners work

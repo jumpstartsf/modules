@@ -13,3 +13,8 @@ ci:
       pools:
         pc: { runtime: docker, worker_labels: { size: large } }
         mac: { os: macos, runtime: docker }
+      machines:
+        My_PC: { os: windows }          # a bad name
+        beos: { os: beos }              # not an OS Docker runs on
+        idler: { os: linux, idle: 4 }   # more idle than max
+        lost: { os: macos, pools: [mac2] }

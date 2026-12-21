@@ -149,6 +149,29 @@ locals {
     max           = try(tonumber(p.max), 2)
     worker_labels = { for k, v in try(p.worker_labels, {}) : k => tostring(v) }
   } }
+  # The machines that serve the docker pools: any with Docker. Each keeps its
+  # own idle and max, so a small one can share a pool with a big one.
+  onprem_machines = { for name, m in local.runners_in.onprem.machines : name => {
+    os = try(tostring(m.os), "linux")
+    pools = { for p in try(tolist(m.pools), [for n, p in local.onprem_pools : n if p.runtime == "docker"]) : p => {
+      cpu       = try(local.onprem_pools[p].cpu, null)
+      memory_mb = try(local.onprem_pools[p].memory_mb, null)
+      idle      = try(tonumber(m.idle), min(try(local.onprem_pools[p].idle, 1), try(tonumber(m.max), 1000)))
+      max       = try(tonumber(m.max), local.onprem_pools[p].max, null)
+    } }
+  } }
+  # What to run on each machine (runners/docker/README.md). The same commands
+  # work in PowerShell and in a Mac or Linux shell.
+  runner_controller = "jumpstart-runner-controller"
+  runner_machines = { for name, m in local.onprem_machines : name => merge(m, {
+    build = "docker build --pull -t ${local.runner_controller} -f docker/controller.Dockerfile https://github.com/jumpstartsf/modules.git#v1:runners"
+    run = join(" ", concat(
+      ["docker run -d --name ${local.runner_controller} --restart unless-stopped --stop-timeout 60",
+        "-v /var/run/docker.sock:/var/run/docker.sock -v \"$HOME/.jumpstart-runners:/config:ro\" ${local.runner_controller}",
+      "--org ${coalesce(local.github.org, "-")} --app ${coalesce(local.runners_in.onprem.github_app_id, 0)} --installation ${coalesce(local.runners_in.onprem.github_app_installation_id, 0)} --machine ${name}"],
+      [for p, s in m.pools : "--pool \"${p}:cpu=${coalesce(s.cpu, 0)},memory_mb=${coalesce(s.memory_mb, 0)},idle=${s.idle},max=${coalesce(s.max, 0)}\""],
+    ))
+  }) }
   # Pools that need the Orchard controller: every one but a docker pool.
   orchard_pools        = [for name, p in local.onprem_pools : name if p.runtime != "docker"]
   runner_labels_onprem = local.runners_onprem && try(local.runners_in.onprem.connected, false) == true ? { for c, pool in local.runners_in.onprem.classes : c => "jumpstart-${pool}" if pool != null } : {}
@@ -181,6 +204,7 @@ locals {
       github_app_id              = local.runners_in.onprem.github_app_id
       github_app_installation_id = local.runners_in.onprem.github_app_installation_id
       pools                      = local.onprem_pools
+      machines                   = local.runner_machines
     } : null
   }
 
@@ -1363,9 +1387,17 @@ locals {
       contains(["macos", "linux"], p.os) ? [] : ["ci.runners.onprem.pools.${name}: os must be macos or linux"],
       contains(["tart", "vetu", "docker"], p.runtime) && !(p.os == "macos" && p.runtime != "tart") ? [] : ["ci.runners.onprem.pools.${name}: runtime must be tart (Mac workers, macos or linux VMs), vetu (Linux workers, linux VMs) or docker (linux containers on any machine with Docker)"],
       p.image != null || p.runtime == "docker" ? [] : ["ci.runners.onprem.pools.${name}: image is required (a Tart or Vetu VM image)"],
+      p.image == null || p.runtime != "docker" ? [] : ["ci.runners.onprem.pools.${name}: image is for tart and vetu VMs; a docker pool's machines build their own"],
       p.runtime != "docker" || length(p.worker_labels) == 0 ? [] : ["ci.runners.onprem.pools.${name}: worker_labels are Orchard's; a docker pool runs on every machine whose bridge serves it"],
       p.max >= 1 && p.idle >= 0 && p.idle <= p.max ? [] : ["ci.runners.onprem.pools.${name}: need 0 <= idle <= max and max >= 1"],
       p.cpu >= 1 && p.memory_mb >= 1024 ? [] : ["ci.runners.onprem.pools.${name}: cpu must be 1 or more and memory_mb 1024 or more"],
+    )]),
+    flatten([for name, m in local.onprem_machines : concat(
+      can(regex("^[a-z][a-z0-9-]{0,19}$", name)) ? [] : ["ci.runners.onprem.machines.${name}: name must be 1-20 lowercase letters, digits or dashes, starting with a letter"],
+      contains(["windows", "macos", "linux"], m.os) ? [] : ["ci.runners.onprem.machines.${name}: os must be windows, macos or linux"],
+      length(m.pools) > 0 ? [] : ["ci.runners.onprem.machines.${name}: serves no pool. Add one with runtime: docker under onprem.pools"],
+      [for p in keys(m.pools) : "ci.runners.onprem.machines.${name}: ${p} is not a pool with runtime: docker" if try(local.onprem_pools[p].runtime, null) != "docker"],
+      [for p, s in m.pools : "ci.runners.onprem.machines.${name}: need 0 <= idle <= max and max >= 1" if try(s.max < 1 || s.idle < 0 || s.idle > s.max, false)],
     )]),
   )
 

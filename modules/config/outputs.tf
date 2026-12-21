@@ -282,7 +282,7 @@ output "logs" {
 }
 
 output "runners" {
-  description = "Where each class of CI job runs: the labels for JUMPSTART_RUNNERS, the CodeBuild runners the ci-runners stack builds, and the on-prem bridge's settings."
+  description = "Where each class of CI job runs: the labels for JUMPSTART_RUNNERS, the CodeBuild runners the ci-runners stack builds, the on-prem bridge's settings, and the commands that set up each Docker machine."
   value       = local.runners
 }
 

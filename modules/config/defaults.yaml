@@ -470,6 +470,12 @@ ci:
       # max caps the pool. worker_labels picks Orchard workers (orchard worker
       # run --labels), e.g. { size: large }.
       pools: {}
+      # The machines that serve the docker pools: name -> { os: windows |
+      # macos | linux, idle, max, pools }. idle and max default to the pool's
+      # and pools to every docker pool. Any machine with an idle runner takes
+      # the next job. The github stack's runner_machines output has the
+      # commands that set each one up.
+      machines: {}
       # The Orchard controller the bridge talks to, e.g. https://orchard.lan:6120.
       # Not needed when every pool is runtime docker.
       orchard_url: null

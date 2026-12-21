@@ -1214,6 +1214,14 @@ run "runners_on_one_pc" {
     condition     = output.runners.onprem.pools.pc.runtime == "docker" && output.runners.onprem.pools.pc.cpu == 2 && output.runners.onprem.pools.pc.memory_mb == 3072
     error_message = "A docker pool's containers are 2 CPUs and 3 GB by default."
   }
+  assert {
+    condition     = output.runners.onprem.machines.desktop.run == "docker run -d --name jumpstart-runner-controller --restart unless-stopped --stop-timeout 60 -v /var/run/docker.sock:/var/run/docker.sock -v \"$HOME/.jumpstart-runners:/config:ro\" jumpstart-runner-controller --org acme --app 1 --installation 2 --machine desktop --pool \"pc:cpu=2,memory_mb=3072,idle=2,max=3\""
+    error_message = "Each machine gets the whole command that starts its controller. The app and console build the same one (runnerCommand)."
+  }
+  assert {
+    condition     = endswith(output.runners.onprem.machines.mac.run, "--machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")
+    error_message = "A machine's own max wins over the pool's, and idle never goes over it."
+  }
 }
 
 run "rejects_bad_runners_pc" {
