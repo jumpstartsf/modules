@@ -8,7 +8,7 @@ Google and Cloudflare), knows from `infra/jumpstart.yaml` what is supposed to
 be true, and runs in the client's own AWS account for a few dollars a month.
 
 It is a paid add-on, off at every scale. Staff mark it as paid in Jumpstart's
-console, and the client turns it on from the app's Security tab, which opens a
+console, and the client turns it on from the app's SIEM page, which opens a
 pull request:
 
 ```yaml
@@ -116,7 +116,7 @@ GitHub's within 5, and Google says sign-in events can take a few hours.
 
 ## Connecting the systems
 
-AWS connects by itself. The app's Security tab walks through the other three
+AWS connects by itself. The app's SIEM page walks through the other three
 after the first apply. Each is a separate, read-only credential that only the
 client's own account holds:
 
@@ -126,13 +126,15 @@ client's own account holds:
 | Google | No key: the collector's AWS role signs in through Workload Identity Federation as one service account with domain-wide delegation | `admin.reports.audit.readonly` |
 | Cloudflare | An API token | Account settings, which holds the audit log |
 
-The setup scripts put them in Parameter Store, encrypted, in the log account:
+The setup scripts (`modules/aws-siem/setup`: `connect.sh` for AWS CloudShell in
+the log account, `google-cloud.sh` for Google Cloud Shell) put them in Parameter Store, encrypted, in the log account:
 `/jumpstart/siem/github`, `github-webhook`, `google` and `cloudflare`. Not in
 Terraform, so they are never in its state. Deleting one disconnects that
 system, and says so with `source-quiet`.
 
 To replace the GitHub App's key: generate a new one in the app's settings,
-rerun the script with `--app-id` and the key file, then delete the old key.
+upload the file to CloudShell in the log account, run `connect.sh github` with
+`--app-id` and `--key-file` in place of `--code`, then delete the old key.
 
 ## Cost
 
@@ -152,7 +154,7 @@ make.
 ## Tests
 
 `modules/aws-siem/test` runs every rule and each function whole, against
-stand-ins for AWS, GitHub, Google and Cloudflare:
+stand-ins for AWS, GitHub, Google and Cloudflare, and both setup scripts:
 
 ```
 node --test "modules/aws-siem/test/*.test.mjs"
