@@ -87,6 +87,9 @@ COPY --from=prek /prek /usr/local/bin/prek
 COPY --from=terraform /out/terraform /usr/local/bin/terraform
 RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
 
+# `dev login` and `dev doctor`.
+COPY bin/ /usr/local/bin/
+
 # Anthropic's signed packages, so a client installs claude-code by name.
 ADD --chmod=644 https://downloads.claude.ai/keys/claude-code.asc /etc/apt/keyrings/claude-code.asc
 RUN echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/stable stable main" \

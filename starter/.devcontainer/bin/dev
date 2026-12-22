@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Everyday commands for this repo. `dev` lists them.
+# They use your local code and the values in .env, read again on each run. This
+# file is yours: add a command for whatever your team does often.
+set -euo pipefail
+export REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+. "$REPO_ROOT/.devcontainer/profile.sh"
+cd "$REPO_ROOT"
+
+# A service is a folder under services/. Its language is the one its lock or
+# module file belongs to.
+services() { local d; for d in services/*/; do [ ! -d "$d" ] || basename "$d"; done; }
+language() {
+  if   [ -f package.json ];   then echo node
+  elif [ -f pyproject.toml ]; then echo python
+  elif [ -f go.mod ];         then echo go
+  elif [ -f Cargo.toml ];     then echo rust
+  else echo "$PWD has no package.json, pyproject.toml, go.mod or Cargo.toml: add its commands to .devcontainer/bin/dev" >&2; return 1
+  fi
+}
+
+install() {
+  case "$(language)" in
+    node)   pnpm install --frozen-lockfile ;;
+    python) uv sync --locked ;;
+    go)     go mod download ;;
+    rust)   cargo fetch --locked ;;
+  esac
+}
+
+up() {
+  case "$(language)" in
+    node)   exec pnpm dev ;;
+    python) exec uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8080 ;;
+    go)     reload go run . ;;
+    rust)   reload cargo run ;;
+  esac
+}
+
+# Go and Rust have no reload of their own: start again when a file changes.
+reload() {
+  local pid="" started; started="$(mktemp)"
+  trap '[ -z "$pid" ] || kill -- "-$pid" 2>/dev/null; rm -f "$started"' EXIT
+  trap 'exit 130' INT TERM
+  while true; do
+    touch "$started"
+    setsid "$@" & pid=$!   # a process group of its own, to stop all of it
+    until [ -n "$(find . -name target -prune -o -type f -newer "$started" -print -quit)" ]; do sleep 1; done
+    echo "Changed: starting again"
+    kill -- "-$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
+}
+
+run_tests() {
+  case "$(language)" in
+    node)   pnpm check; pnpm test ;;
+    python) uv run ruff check; uv run ruff format --check; uv run pytest ;;
+    go)     golangci-lint run; go test -race ./... ;;
+    rust)   cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo test ;;
+  esac
+}
+
+# Runs a function in one service's folder, or in every service's.
+each() {
+  local action="$1" name; shift
+  for name in ${1:-$(services)}; do
+    echo "== $name"
+    (cd "services/$name"; "$action")
+  done
+}
+
+case "${1:-}" in
+  up)      service="${2:-$(services | head -n 1)}"
+           [ -n "$service" ] || { echo "No service yet: copy a sample to services/ (README.md)"; exit 1; }
+           echo "$service: http://localhost:${DEV_PORT:-8080}"
+           cd "services/$service"; up ;;
+  test)    export DB_NAME="${DB_NAME}_test"; each run_tests "${2:-}" ;;
+  install) each install "${2:-}" ;;
+  hooks)   prek run --all-files ;;
+  env)     # Names only, so nothing private lands in a screenshot or a log.
+           sed -n 's/^\([A-Z_][A-Z0-9_]*\)=.*/\1/p' .env.example .env 2>/dev/null | sort -u |
+             while read -r name; do [ -n "${!name:-}" ] && echo "set      $name" || echo "MISSING  $name"; done ;;
+  login)   exec jumpstart-login ;;
+  doctor)  exec jumpstart-doctor ;;
+  *)       cat <<HELP
+dev up [service]       start a service from your code, and again on each change
+dev test [service]     check and test every service, or one
+dev hooks              run every Git hook on the whole repo
+dev install [service]  install dependencies from the lock files
+dev env                show which env vars are set
+dev login              sign in to GitHub and AWS
+dev doctor             find what is broken, and how to fix it
+HELP
+esac

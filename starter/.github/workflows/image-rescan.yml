@@ -1,0 +1,20 @@
+# Every day, look for vulnerabilities published since main last built its
+# images. One in a system package starts a fresh build of main, which deploys
+# to dev like any other. One in a library fails this run, because it needs a
+# new version in the service's lock file. Does nothing until a service exists.
+name: image rescan
+
+on:
+  schedule:
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rescan:
+    permissions:
+      contents: read
+      actions: write   # to start deploy-<service>.yml
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/image-rescan.yml@v1

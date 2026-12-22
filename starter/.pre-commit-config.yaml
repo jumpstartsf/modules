@@ -1,24 +1,32 @@
-# Pre-commit hooks. Install them once per clone:
-#   pipx install pre-commit     (or: pip install pre-commit; brew install pre-commit)
-#   pre-commit install          (in the repo root)
+# Git hooks. The dev container installs them for you (.devcontainer/setup.sh)
+# and holds the programs they run. To commit from outside it, install the same
+# three (brew install prek gitleaks terraform), then once per clone:
+#   prek install          (pre-commit reads this file too)
 #
 # gitleaks scans what you've staged for secrets (keys, tokens, passwords)
 # before each commit, and refuses the commit if it finds one. Its rules are
 # gitleaks' built-in ones plus ours in .gitleaks.toml (typed passwords,
-# passwords in URLs); see that file for what it can't catch. It needs
-# nothing else installed: pre-commit fetches Go and builds gitleaks the
-# first time. It's a fast local warning, not enforcement: anyone can skip it
-# (git commit --no-verify) or never install it. A secret that gets past it
-# is a leak once pushed: rotate it, don't just delete the line.
+# passwords in URLs); see that file for what it can't catch. It's a fast
+# local warning, not enforcement: anyone can skip it (git commit --no-verify)
+# or never install it. A secret that gets past it is a leak once pushed:
+# rotate it, don't just delete the line. CI runs the same scan.
 #
 # A false positive: add `gitleaks:allow` in a comment on that line, and say
 # why in the PR. Never put a real secret behind it.
 #
-# Pinned by commit, like our actions. Update with
-# `pre-commit autoupdate --freeze`, in a PR of its own.
+# terraform fmt formats what you've staged and stops the commit if anything
+# changed: stage it again. CI fails on an unformatted file.
 minimum_pre_commit_version: "3.2.0"
 repos:
-  - repo: https://github.com/gitleaks/gitleaks
-    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e # frozen: v8.30.1
+  - repo: local
     hooks:
       - id: gitleaks
+        name: no secrets in the commit
+        language: system
+        entry: gitleaks git --pre-commit --staged --redact --verbose
+        pass_filenames: false
+      - id: terraform-fmt
+        name: terraform fmt
+        language: system
+        entry: terraform fmt
+        files: \.(tf|tfvars|tftest\.hcl)$

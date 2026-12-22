@@ -99,7 +99,8 @@ cloudflare:
   # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
   access_portal: { host: access.<client domain> }
 
-# Golden paths: an ECS service and its Postgres database in every environment.
+# Golden paths: an ECS service, its Postgres database and, if it wants one, its
+# Redis (Jumpstart's docs/dev-setup.md), in every environment.
 # Every field has a default; see golden_paths in Jumpstart's defaults.yaml.
 # A service with type: tunnel is instead an app on your own machines, published
 # through a Cloudflare Tunnel with no inbound ports (Jumpstart's docs/tunnels.md):
@@ -113,6 +114,8 @@ cloudflare:
 #   office: { replicas: 2, connected: false }   # true once the replicas show as healthy
 # databases:
 #   main: { mode: rds }     # rds | aurora-serverless
+# caches:                   # Redis: add cache: main to the service
+#   main: {}
 
 # Static sites on Cloudflare Pages, built from a repo in github.repos on every
 # push (see the runbook for Cloudflare's GitHub app). The project is

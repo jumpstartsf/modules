@@ -87,6 +87,10 @@ output "client" {
     error_message = "A service names a database that doesn't run in the same environment: ${join(", ", local.missing_databases)}."
   }
   precondition {
+    condition     = length(local.bad_caches) == 0
+    error_message = "Fix these caches: ${join("; ", local.bad_caches)}."
+  }
+  precondition {
     condition     = length(local.long_names) == 0
     error_message = "Load balancer and target group names must be 32 characters or fewer; shorten the environment or service name: ${join(", ", local.long_names)}."
   }
@@ -257,11 +261,12 @@ output "google" {
 }
 
 output "apps" {
-  description = "Golden-path workloads: the ECS platform per environment, services and databases keyed <env>/<name>, and static sites, tunnels and tunnel services by name, every name derived."
+  description = "Golden-path workloads: the ECS platform per environment, services, databases and caches keyed <env>/<name>, and static sites, tunnels and tunnel services by name, every name derived."
   value = {
     platforms = local.ecs_platforms
     services  = local.services
     databases = local.databases
+    caches    = local.caches
     # Static sites on Cloudflare Pages, by name.
     sites = local.sites_out
     # Cloudflare Tunnels by name, the apps they publish (type: tunnel

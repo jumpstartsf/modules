@@ -27,3 +27,12 @@ crash.log
 crash.*.log
 .terraformrc
 terraform.rc
+
+# What the languages' tools download or build
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+target/

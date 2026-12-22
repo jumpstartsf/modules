@@ -52,16 +52,20 @@ monitoring:
   sink_arn: arn:aws:oam:us-west-2:999999999999:sink/00000000-0000-0000-0000-000000000000
   event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus                 # infra/ lives in acme/app
 
-# Golden paths: one ECS service and its Postgres database, in every env.
+# Golden paths: one ECS service, its Postgres database and Redis, in every env.
 services:
   api:
     port: 8080
     database: main
+    cache: main
     env_overrides:
       prod: { scale: { min: 2, max: 6 } }
 
 databases:
   main: { mode: rds }
+
+caches:
+  main: {}
 
 github:
   org: acme

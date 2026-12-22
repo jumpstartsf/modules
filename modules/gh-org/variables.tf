@@ -8,3 +8,9 @@ variable "account_ids" {
   type        = map(string)
   default     = {}
 }
+
+variable "repo_variables" {
+  description = "Repo -> name -> value: more repository variables, for values the stack reads from AWS, such as the sign-in address `dev login` uses."
+  type        = map(map(string))
+  default     = {}
+}

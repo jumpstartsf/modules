@@ -131,6 +131,15 @@ module "postgres" {
   tags                 = module.config.tags
 }
 
+module "redis" {
+  for_each         = module.config.apps.caches
+  source           = "../../modules/aws-redis"
+  cache            = each.value
+  network          = { vpc_id = local.fake.vpc_id, subnet_ids = local.fake.private }
+  alerts_topic_arn = module.ecs_platform[each.value.env].alerts_topic_arn
+  tags             = module.config.tags
+}
+
 # ---- Backups -------------------------------------------------------------------
 
 module "backup_central" {
@@ -202,6 +211,7 @@ module "ecs_service" {
   github_oidc_provider_arn = module.ecs_platform[each.value.env].github_oidc_provider_arn
   boundary_policy_arn      = "arn:aws:iam::111111111111:policy/${module.config.aws.boundary_policy}"
   database                 = each.value.database == null ? null : module.postgres[each.value.database].connection
+  cache                    = each.value.cache == null ? null : module.redis[each.value.cache].connection
   # Releases: the source env's registry lets the release envs' deploy roles
   # read it; each release env's deploy role reads the source registry.
   release_pullers = [for p in each.value.release_pullers : {
@@ -223,6 +233,10 @@ output "release_pull" {
 
 output "databases" {
   value = { for k, m in module.postgres : k => m.identifier }
+}
+
+output "caches" {
+  value = { for k, m in module.redis : k => m.identifier }
 }
 
 output "backup_vaults" {

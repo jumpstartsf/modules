@@ -160,6 +160,14 @@ golden_paths:
     storage_gb: 20                 # rds only; grows on its own up to max_storage_gb
     max_storage_gb: 100
     acu: { min: 0, max: 4 }        # aurora-serverless only; 0 pauses when idle (never in protected envs)
+  # Redis, as Valkey (its open-source continuation) on ElastiCache: one node,
+  # or two with automatic failover in protected envs. docs/dev-setup.md.
+  redis:
+    version: "9.0"
+    size: cache.t4g.micro          # 0.5 GB; about $9 a month a node
+    # What a full cache does. noeviction refuses new data, which job queues
+    # need. allkeys-lru drops the least used, for a client that only caches.
+    eviction: noeviction
   # A static site on Cloudflare Pages, built by Cloudflare from a repo in
   # github.repos on every push. Pages installs dependencies itself when the
   # root_dir has a lock file, so build_command only builds.
@@ -203,6 +211,9 @@ golden_paths:
 #     host: <name>.<domain>, exposure: internal | external, allow, teams }
 services: {}
 databases: {}
+# Redis: name -> { size, version, eviction, copies, envs, env_overrides }. A
+# service with cache: <name> gets it as REDIS_URL.
+caches: {}
 # Cloudflare Tunnels: one per site or LAN, <prefix>-<name> in Cloudflare.
 # name -> { replicas: 2, connected: false }. Every machine that runs
 # cloudflared with the tunnel's token is a replica (tunnels/install-connector.sh).

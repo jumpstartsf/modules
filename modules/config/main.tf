@@ -479,9 +479,10 @@ locals {
   # One entry per environment a service or database runs in, keyed
   # "<env>/<name>", with every default filled in and every name derived here.
 
-  gp_svc  = merge(local.d.golden_paths.ecs_service, try(local.c.golden_paths.ecs_service, {}))
-  gp_db   = merge(local.d.golden_paths.postgres, try(local.c.golden_paths.postgres, {}))
-  gp_site = merge(local.d.golden_paths.pages_site, try(local.c.golden_paths.pages_site, {}))
+  gp_svc   = merge(local.d.golden_paths.ecs_service, try(local.c.golden_paths.ecs_service, {}))
+  gp_db    = merge(local.d.golden_paths.postgres, try(local.c.golden_paths.postgres, {}))
+  gp_redis = merge(local.d.golden_paths.redis, try(local.c.golden_paths.redis, {}))
+  gp_site  = merge(local.d.golden_paths.pages_site, try(local.c.golden_paths.pages_site, {}))
 
   # Every service in config; services_in is the ECS ones, tunnel_services_in
   # the apps on the client's own machines (see Tunnels below). A client's
@@ -492,6 +493,7 @@ locals {
   services_in        = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") != "tunnel" }
   tunnel_services_in = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") == "tunnel" }
   databases_in       = merge(local.d.databases, try(local.c.databases, {}))
+  caches_in          = merge(local.d.caches, try(local.c.caches, {}))
 
   # DNS: prod-like environments serve <name>.<domain>; others <name>.<env>.<domain>.
   env_subdomain = { for k, e in local.environments : k => try(e.subdomain, k == "prod" ? "" : k) }
@@ -539,6 +541,31 @@ locals {
     }
   ])...)
 
+  caches = merge(concat([{}], [
+    for name, c in local.caches_in : {
+      for env in try(c.envs, local.env_names) : "${env}/${name}" => {
+        name      = name
+        env       = env
+        protected = contains(local.protected_envs, env)
+        version   = tostring(try(c.env_overrides[env].version, c.version, local.gp_redis.version))
+        size      = try(c.env_overrides[env].size, c.size, local.gp_redis.size)
+        eviction  = try(c.env_overrides[env].eviction, c.eviction, local.gp_redis.eviction)
+        # Two or more: copies in separate zones, with automatic failover.
+        copies = try(c.env_overrides[env].copies, c.copies, contains(local.protected_envs, env) ? 2 : 1)
+        # Protected caches may hold queued work: a daily snapshot, and a last one.
+        snapshot_days   = contains(local.protected_envs, env) ? 7 : 0
+        final_snapshot  = contains(local.protected_envs, env)
+        alarms          = local.env_features[env].service.alarms
+        identifier      = "aws-${env}-${name}-redis"
+        subnet_group    = "aws-${env}-${name}-cachesubnet"
+        parameter_group = "aws-${env}-${name}-cacheparams"
+        security_group  = "aws-${env}-${name}-cache-sg"
+        secret_prefix   = "aws-${env}-${name}-redis"
+        alarm_name      = "aws-${env}-${name}-redis-memory-alarm"
+      }
+    }
+  ])...)
+
   scale_raw = merge(concat([{}], [
     for name, s in local.services_in : {
       for env in try(s.envs, local.env_names) : "${env}/${name}" => merge(
@@ -578,6 +605,7 @@ locals {
         alarms            = local.env_features[env].service.alarms
         public            = try(s.public, true)
         database          = try(s.database, null) == null ? null : "${env}/${s.database}"
+        cache             = try(s.cache, null) == null ? null : "${env}/${s.cache}"
         host = (try(local.env_subdomain[env], env) == ""
           ? "${name}.${local.client.domain}"
         : "${name}.${try(local.env_subdomain[env], env)}.${local.client.domain}")
@@ -1548,7 +1576,7 @@ locals {
     [for n, t in local.tunnel_services : { host = t.host, by = "services.${n}" }],
   )
   zero_trust_ready = local.cloudflare.zero_trust && local.cf_sign_in != null && local.cloudflare.team != null
-  ecs_only_fields  = ["port", "database", "scale", "env_overrides", "envs", "cpu", "memory", "health_check", "architecture", "repo"]
+  ecs_only_fields  = ["port", "database", "cache", "scale", "env_overrides", "envs", "cpu", "memory", "health_check", "architecture", "repo"]
 
   bad_tunnels = concat(
     flatten([for name, t in local.tunnels_in : concat(
@@ -1593,6 +1621,23 @@ locals {
     for k, s in local.services : "${k} uses ${s.database}"
     if s.database != null && !contains(keys(local.databases), coalesce(s.database, "-"))
   ]
+  eviction_policies = ["noeviction", "allkeys-lru", "allkeys-lfu", "allkeys-random", "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl"]
+  bad_caches = concat(
+    flatten([for name, c in local.caches_in : concat(
+      # ElastiCache allows 40 characters: aws-<env>-<name>-redis.
+      can(regex("^[a-z]([a-z0-9]|-[a-z0-9]){1,19}$", name)) && length(name) <= 20 ? [] : ["caches.${name}: name must be 2-20 lowercase letters or digits, with single dashes between them"],
+      [for e in try(c.envs, []) : "caches.${name}: unknown environment ${e}" if !contains(local.env_names, e)],
+    )]),
+    flatten([for k, c in local.caches : concat(
+      contains(local.eviction_policies, c.eviction) ? [] : ["${k}: eviction must be one of ${join(", ", local.eviction_policies)}"],
+      try(c.copies >= 1 && c.copies <= 6 && floor(c.copies) == c.copies, false) ? [] : ["${k}: copies must be 1 to 6"],
+      can(regex("^cache\\.", c.size)) ? [] : ["${k}: size must be an ElastiCache node type, such as cache.t4g.small"],
+      can(regex("^[0-9]+\\.[0-9]+$", c.version)) ? [] : ["${k}: version must be a Valkey version in quotes, such as \"9.0\""],
+      length(c.identifier) <= 40 ? [] : ["${k}: ${c.identifier} is over ElastiCache's 40 characters; shorten the environment or cache name"],
+    )]),
+    [for k, s in local.services : "${k} uses the cache ${s.cache}, which doesn't run in the same environment"
+    if s.cache != null && !contains(keys(local.caches), coalesce(s.cache, "-"))],
+  )
   long_names = [
     for n in concat(
       [for s in values(local.services) : s.target_group],

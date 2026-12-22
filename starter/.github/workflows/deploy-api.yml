@@ -2,9 +2,12 @@
 # exists. Copy it to deploy-<service>.yml for each service under
 # services in jumpstart.yaml, and replace each <...>.
 #
-#   pull request   build the image, test and scan it (only when the PR touches
-#                  the service), and report "api ready", a required check. So
-#                  nothing reaches main that doesn't build and pass its tests.
+#   pull request   run the service's tests and the Git hooks in the dev
+#                  container, build the image and scan it (only when the PR
+#                  touches the service or the dev container), and report "api
+#                  ready", a required check. So nothing reaches main that
+#                  doesn't build and pass its tests. The scan fails only on
+#                  what the PR adds; on main, on anything with a fix.
 #   push to main   build the image once, test and scan it, deploy it to dev.
 #                  main is the release candidate and stays deployable.
 #   release tag    (vX.Y.Z, made by release.yml after a reviewed PR) deploy to
@@ -12,7 +15,8 @@
 #                  rebuilt: prod gets the same digest dev tested.
 #   run by hand    on main: rebuild and redeploy dev. On a release tag:
 #                  redeploy that release to prod, which is also how to roll
-#                  back to an earlier release.
+#                  back to an earlier release. image-rescan.yml runs it on
+#                  main with fresh: true when the image needs new patches.
 #
 # Each deploy job runs in the GitHub environment named after its environment.
 # The service's deploy role trusts only that environment, and the github stack
@@ -33,6 +37,11 @@ on:
       - .github/workflows/deploy-api.yml
     tags: ["v*"]         # path filters don't apply to tags
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: Install every package again, for its latest patches
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -71,11 +80,20 @@ jobs:
           echo "exists=true" >> "$GITHUB_OUTPUT"
           if [ -z "$PR" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
-          if grep -qE '^(services/api/|\.github/workflows/deploy-api\.yml$)' <<< "$files"; then
+          if grep -qE '^(services/api/|\.devcontainer/|\.env\.example$|\.github/workflows/deploy-api\.yml$)' <<< "$files"; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
+
+  # `dev test` and `dev hooks` in the repo's own dev container, with its
+  # database: what an engineer runs, in the same image.
+  check:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true'
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/service-check.yml@v1
+    with:
+      command: dev test api && dev hooks
 
   build:
     needs: changes
@@ -89,28 +107,39 @@ jobs:
       context: services/api
       dockerfile: services/api/Dockerfile
       retention_days: ${{ github.event_name == 'pull_request' && 1 || 14 }}
-      # Tests run against the built image itself; $IMAGE is its name. Set one
-      # so nothing reaches dev untested, for example:
-      #   docker run --rm "$IMAGE" npm test
-      # or start it and check its health endpoint (if it starts without a database):
-      #   docker run -d -p 8080:8080 "$IMAGE" && curl -fsS --retry 15 --retry-all-errors --retry-delay 2 localhost:8080/healthz
-      # test_command: docker run --rm "$IMAGE" npm test
+      fresh: ${{ inputs.fresh || false }}
+      # The tests ran in the dev container. This starts the finished image,
+      # $IMAGE, beside a database and asks it for its health.
+      test_command: |
+        id="smoke-$GITHUB_RUN_ID"
+        trap 'docker rm -f "$id" "$id-db" >/dev/null; docker network rm "$id" >/dev/null' EXIT
+        docker network create "$id"
+        docker run -d --name "$id-db" --network "$id" --network-alias db \
+          -e POSTGRES_USER=app -e POSTGRES_PASSWORD=password public.ecr.aws/docker/library/postgres:17-alpine
+        timeout 60 sh -c "until docker exec $id-db pg_isready --host 127.0.0.1 --username app; do sleep 1; done"
+        docker run -d --name "$id" --network "$id" -p 127.0.0.1::8080 -e PGSSLMODE=disable \
+          -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=app -e DB_USER=app -e DB_PASSWORD=password "$IMAGE"
+        curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "http://$(docker port "$id" 8080)/healthz" ||
+          { docker logs "$id"; exit 1; }
 
   # The required check on pull requests: passes when the service didn't
-  # change, or when its image built, tested and scanned clean.
+  # change, or when its checks passed and its image built, started and scanned
+  # clean.
   ready:
     name: api ready
-    needs: [changes, build]
+    needs: [changes, check, build]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
+          CHECK: ${{ needs.check.result }}
           BUILD: ${{ needs.build.result }}
         run: |
-          echo "changes: $CHANGES, build: $BUILD"
-          [ "$CHANGES" = success ] && { [ "$BUILD" = success ] || [ "$BUILD" = skipped ]; }
+          echo "changes: $CHANGES, check: $CHECK, build: $BUILD"
+          [ "$CHANGES" = success ]
+          for result in "$CHECK" "$BUILD"; do [ "$result" = success ] || [ "$result" = skipped ]; done
 
   dev:
     needs: build

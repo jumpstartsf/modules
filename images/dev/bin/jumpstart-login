@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Sign in to GitHub and AWS, each in your browser, as yourself. Run it again
+# whenever a sign-in has expired. A client's `dev login` calls it.
+#
+# Nothing to configure: the AWS sign-in address and region are variables on
+# the repo in GitHub (AWS_SSO_START_URL and AWS_REGION, set by Jumpstart's
+# github stack), and AWS says which accounts and roles you hold. Each becomes
+# a profile. The default one is your own sandbox account, or dev if you have
+# none, so nobody lands in production by accident.
+#
+# No key is stored: GitHub's sign-in and AWS's short session are kept in your
+# home folder, which is a Docker volume.
+set -euo pipefail
+cd "${REPO_ROOT:-.}"
+umask 077
+
+say() { printf '\n== %s\n' "$1"; }
+die() { echo "$1" >&2; exit 1; }
+
+say "GitHub"
+if ! gh auth status --hostname github.com >/dev/null 2>&1; then
+  echo "Open the address below in your browser and type in the code."
+  # There is no browser in here, so gh prints the address.
+  gh auth login --hostname github.com --git-protocol https --web --skip-ssh-key
+fi
+# Git signs in with gh, also in a repo cloned over SSH: there are no SSH keys
+# in here. In the volume, so it outlives a rebuild.
+mkdir -p "$HOME/.config/git"
+settings=(git config --file "$HOME/.config/git/config")
+"${settings[@]}" --replace-all credential.https://github.com.helper '!gh auth git-credential'
+"${settings[@]}" --replace-all url.https://github.com/.insteadOf git@github.com:
+login="$(gh api user --jq .login)"
+if ! git config user.email >/dev/null; then
+  "${settings[@]}" user.name "$(gh api user --jq '.name // .login')"
+  # GitHub's own address for you, so a private one never ends up in a commit.
+  "${settings[@]}" user.email "$(gh api user --jq '"\(.id)+\(.login)@users.noreply.github.com"')"
+fi
+echo "Signed in as $login. Commits are by $(git config user.name) <$(git config user.email)>."
+
+say "AWS"
+origin="$(git remote get-url origin 2>/dev/null)" || die "This repo has no origin on GitHub, so there is nowhere to read the AWS sign-in address from."
+repo="$(sed -E 's#^(git@github\.com:|ssh://git@github\.com/|https://([^@/]*@)?github\.com/)##; s#\.git/?$##; s#/$##' <<< "$origin")"
+variable() { gh api "repos/$repo/actions/variables/$1" --jq .value 2>/dev/null; }
+start_url="$(variable AWS_SSO_START_URL)" && region="$(variable AWS_REGION)" ||
+  die "The variables AWS_SSO_START_URL and AWS_REGION aren't on $repo, or you can't read them. An admin sets them by applying infra/foundation/github: https://github.com/$repo/settings/variables/actions"
+[[ "$start_url" =~ ^https://[a-z0-9.-]+\.(app\.aws|awsapps\.com)(/start/?)?$ ]] || die "AWS_SSO_START_URL on $repo isn't an AWS sign-in address: $start_url"
+[[ "$region" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]$ ]] || die "AWS_REGION on $repo isn't a region: $region"
+
+mkdir -p "$HOME/.aws"
+config="$HOME/.aws/config"
+marker="# Written by jumpstart-login on each run. Add profiles of your own above this line."
+own=""
+[ ! -f "$config" ] || own="$(sed "/^$marker\$/,\$d" "$config")"
+session="$marker
+[sso-session jumpstart]
+sso_start_url = $start_url
+sso_region = $region
+sso_registration_scopes = sso:account:access"
+write() { printf '%s\n' "${own:+$own$'\n'}$1" > "$config.new"; mv "$config.new" "$config"; }
+write "$session"
+unset AWS_PROFILE
+# A code to type in, because a browser outside can't call back into here.
+aws sso login --sso-session jumpstart --use-device-code --no-browser
+
+# The CLI keeps the session under the SHA-1 of its name. The token goes to
+# the calls below as a file, so it is never on a command line.
+cache="$HOME/.aws/sso/cache/$(printf %s jumpstart | sha1sum | cut -d' ' -f1).json"
+token="$(mktemp)"; trap 'rm -f "$token"' EXIT
+sed -nE 's/.*"accessToken": *"([^"]+)".*/\1/p' "$cache" | tr -d '\n' > "$token"
+[ -s "$token" ] || die "AWS signed you in, but the session isn't in $cache."
+sso() { aws sso "$@" --access-token "file://$token" --region "$region" --no-sign-request --output text; }
+
+profiles="" default="" dev="" names=()
+while IFS=$'\t' read -r id account; do
+  [ -n "$id" ] || continue
+  read -ra roles <<< "$(sso list-account-roles --account-id "$id" --query 'roleList[].roleName' | tr '\n' ' ')"
+  for role in "${roles[@]}"; do
+    name="$account"; [ "${#roles[@]}" -eq 1 ] || name="$account-$role"
+    names+=("$name")
+    body="sso_session = jumpstart
+sso_account_id = $id
+sso_role_name = $role
+region = $region"
+    profiles+="
+[profile $name]
+$body
+"
+    case "$account" in
+      *-sandbox-*) default="${default:-$name$'\n'$body}" ;;
+      *-dev)       dev="${dev:-$name$'\n'$body}" ;;
+    esac
+  done
+done <<< "$(sso list-accounts --query 'sort_by(accountList,&accountName)[].[accountId,accountName]')"
+[ "${#names[@]}" -gt 0 ] || die "You're signed in, but you hold no role in any AWS account. Ask an admin to add you to a team in infra/jumpstart.yaml."
+
+default="${default:-$dev}"
+grep -q '^\[default\]' <<< "$own" || [ -z "$default" ] || profiles+="
+[default]
+${default#*$'\n'}
+"
+write "$session
+$profiles"
+echo "Your profiles: ${names[*]}"
+if [ -n "$default" ]; then
+  echo "Commands use ${default%%$'\n'*} unless you pass --profile."
+else
+  echo "You have no sandbox or dev account, so pass --profile with each command."
+fi

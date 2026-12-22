@@ -1,0 +1,13 @@
+// Opens this repo in the dev container, in VS Code and other editors that read
+// this format. Without one: docker compose -f .devcontainer/compose.yaml up -d
+{
+  "name": "<code repo>",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "dev",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "customizations": {
+    "vscode": { "extensions": ["anthropic.claude-code"] }
+  }
+}

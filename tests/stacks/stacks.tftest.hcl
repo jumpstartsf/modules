@@ -2,6 +2,12 @@
 # Checks wiring, counts and SCP sizes, not AWS-side behaviour.
 
 mock_provider "aws" {
+  mock_ephemeral "aws_secretsmanager_random_password" {
+    defaults = { random_password = "xxxxxxxxxxxxxxxx" }
+  }
+  mock_ephemeral "aws_secretsmanager_secret_version" {
+    defaults = { secret_string = "xxxxxxxxxxxxxxxx" }
+  }
   mock_resource "aws_codeconnections_connection" {
     defaults = {
       arn               = "arn:aws:codeconnections:us-west-2:111111111111:connection/00000000-0000-0000-0000-000000000000"
@@ -192,6 +198,10 @@ run "acme_applies" {
   assert {
     condition     = output.databases["prod/main"] == "aws-prod-main-rds"
     error_message = "Acme's main database exists per env."
+  }
+  assert {
+    condition     = output.caches["prod/main"] == "aws-prod-main-redis" && output.caches["dev/main"] == "aws-dev-main-redis"
+    error_message = "Acme's main cache exists per env."
   }
   assert {
     condition     = output.state_bucket == "aws-mgmt-tfstate-000000000000-s3"
