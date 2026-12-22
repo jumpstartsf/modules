@@ -10,7 +10,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 trivy_image=ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 step() { echo "- $language: $1"; }
 
-repo="$(mktemp -d)"
+repo="$(mktemp -d)"; chmod 755 "$repo"   # so Compose, run as you, can read what the container's user owns
 export COMPOSE_FILE="$repo/.devcontainer/compose.yaml" COMPOSE_PROJECT_NAME="starter-$language" DEV_PORT=0
 own() { docker run --rm --user root -v "$repo:/repo" "jumpstart-dev:$language" chown -R "$1" /repo; }
 clean() {
