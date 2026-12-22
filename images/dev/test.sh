@@ -44,14 +44,20 @@ docker run --rm --user dev --network none --security-opt no-new-privileges --wor
 
 case "$target" in
   base)
-    echo "- VS Code's server finds every library it needs"
-    server="$(mktemp -d)"; trap 'rm -rf "$server"' EXIT
+    echo "- VS Code's server starts, with its terminal and file watcher"
+    server="$(mktemp -d)"
+    trap 'docker rm --force vscode-test >/dev/null 2>&1 || true; rm -rf "$server"' EXIT
     arch="$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
     curl -fsSL "https://update.code.visualstudio.com/latest/server-linux-$arch/stable" | tar -xz -C "$server" --strip-components=1
     chmod 755 "$server"
+    # Its other native modules are for the desktop app.
     docker run --rm --user dev -v "$server:/server:ro" "$image" bash -euc '
-      /server/bin/code-server --version
-      if find /server -name "*.node" -exec ldd {} + | grep "not found"; then exit 1; fi' ;;
+      modules="$(find /server -name pty.node -o -name watcher.node)"; [ -n "$modules" ]
+      ! xargs ldd <<< "$modules" | grep "not found"'
+    docker run --detach --name vscode-test --user dev -v "$server:/server:ro" --publish 127.0.0.1::8000 "$image" \
+      /server/bin/code-server --host 0.0.0.0 --port 8000 --without-connection-token --accept-server-license-terms >/dev/null
+    curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --output /dev/null "http://$(docker port vscode-test 8000)/version" ||
+      { docker logs vscode-test; exit 1; } ;;
   node)
     run "Node, npm and pnpm" '
       node --version; npm --version; pnpm --version
