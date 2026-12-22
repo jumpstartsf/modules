@@ -79,7 +79,8 @@ case "${1:-}" in
            [ -n "$service" ] || { echo "No service yet: add one under $folder/"; exit 1; }
            echo "$service: http://localhost:${DEV_PORT:-8080}"
            cd "$folder/$service"; up ;;
-  test)    export DB_NAME="${DB_NAME}_test"; each run_tests "${2:-}" ;;
+  test)    [ -z "${DB_NAME:-}" ] || export DB_NAME="${DB_NAME}_test"
+           each run_tests "${2:-}" ;;
   install) each install "${2:-}" ;;
   hooks)   prek run --all-files ;;
   env)     # Names only, so nothing private lands in a screenshot or a log.
