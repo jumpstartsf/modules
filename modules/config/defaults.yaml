@@ -383,6 +383,20 @@ features:                          # the startup values
   billing:
     budget_usd: null               # monthly AWS cost budget for the whole org, in USD; null: none.
                                    # Emails the management account's root address once actual spend passes it
+  # One AWS account per person for experiments (docs/sandbox.md), in the
+  # Sandbox OU: <prefix>-sandbox-<name>, theirs alone, with no link to the
+  # environments. One person's settings go on their people line:
+  #   sandbox: { budget_usd: 200, name: ana2 }, or
+  #   sandbox: false for no account, sandbox: true for one outside the teams.
+  # At 100% of the budget the management account's root address is emailed
+  # too. Emails only: nothing stops spending.
+  # AWS allows 10 accounts in an org until you ask for more (docs/sandbox.md).
+  sandbox:
+    enabled: true                  # an account per person in teams (off in free)
+    teams: [engineers, ops, admin] # who gets one
+    role: developer                # a key of aws.roles; what they hold in their own account
+    budget_usd: 50                 # each person's monthly budget, in USD, before any credits
+    alert_percents: [50, 80]       # emails the person at these shares of the budget, and always at 100
 
 # Changes from the startup values. Network keys go under network:.
 scales:
@@ -390,6 +404,7 @@ scales:
     security: { guardduty: false }
     logs: { org_trail: false }
     billing: { budget_usd: 0.01 }  # any spend at all sends an email
+    sandbox: { enabled: false }
   startup: {}
   growth:
     security: { security_hub: true, config: true }

@@ -19,7 +19,7 @@ identity:
 # Everyone Jumpstart manages. Offboard by setting status: suspended;
 # never delete a line (the plan fails if you do).
 people:
-  - { email: ana@acme.com, given_name: Ana, family_name: Ruiz,  github: ana-ruiz, teams: [engineers] }
+  - { email: ana@acme.com, given_name: Ana, family_name: Ruiz,  github: ana-ruiz, teams: [engineers], sandbox: { budget_usd: 100 } }
   - { email: raj@acme.com, given_name: Raj, family_name: Patel, github: rajp,     teams: [engineers] }
   - { email: kim@acme.com, given_name: Kim, family_name: Lee,   github: kimlee,   teams: [ops] }
   - { email: lee@acme.com, given_name: Lee, family_name: Chen,  github: leechen,  teams: [admin] }

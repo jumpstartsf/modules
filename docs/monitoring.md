@@ -9,7 +9,7 @@ for any client cloud, and never holds any Google or Cloudflare credential.
 | Connection | What Jumpstart gets | Off by default | Turn off |
 | --- | --- | --- | --- |
 | [Jumpstart GitHub App](#the-jumpstart-github-app) | Reads the infra repo, opens PRs, reads workflow runs and the nightly report | Yes: the client installs it | Uninstall the app |
-| [AWS monitoring](#aws-monitoring) | Live, read-only view of every account, with alerts forwarded | Yes | `monitoring.enabled: false` |
+| [AWS monitoring](#aws-monitoring) | Live, read-only view of every account but people's [sandboxes](sandbox.md), with alerts forwarded | Yes | `monitoring.enabled: false` |
 | [Nightly report](#nightly-report) | A daily summary of Google and Cloudflare, written by the client's own CI | Written in `managed` mode; read only through the app | `jumpstart.mode: self-managed`, or uninstall the app |
 | [Engineer access](#engineer-access) | Time-boxed grants for a Jumpstart engineer, approved by a client admin | Yes | `jumpstart.engineer_access: false` |
 
@@ -88,10 +88,11 @@ monitoring:
 With monitoring on, `aws-organization` adds, through one StackSet so later
 accounts get it too:
 
-- `aws-org-jumpstart-monitor-role` in every member account: read-only on
-  metrics, alarms, logs, traces, GuardDuty, Security Hub, Config, ECS, load
-  balancers and RDS. It trusts only Jumpstart's
-  `aws-security-monitoring-reader-role`, with this client's external ID.
+- `aws-org-jumpstart-monitor-role` in every member account but
+  [sandboxes](sandbox.md): read-only on metrics, alarms, logs, traces,
+  GuardDuty, Security Hub, Config, ECS, load balancers and RDS. It trusts
+  only Jumpstart's `aws-security-monitoring-reader-role`, with this client's
+  external ID.
 - `aws-mgmt-jumpstart-monitor-role` in the management account: cost,
   budgets, org-wide Health and the account list.
 - A CloudWatch OAM link sharing metrics, logs and traces into Jumpstart's

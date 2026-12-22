@@ -1,0 +1,6 @@
+# Refused: a team that doesn't exist.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+features:
+  sandbox: { teams: [enginers] }
