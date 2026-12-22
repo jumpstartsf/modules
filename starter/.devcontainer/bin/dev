@@ -7,9 +7,10 @@ export REPO_ROOT="${REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pw
 . "$REPO_ROOT/.devcontainer/profile.sh"
 cd "$REPO_ROOT"
 
-# A service is a folder under services/. Its language is the one its lock or
-# module file belongs to.
-services() { local d; for d in services/*/; do [ ! -d "$d" ] || basename "$d"; done; }
+# A service is a folder in here. Its language is the one its project file
+# belongs to.
+folder=services
+services() { local d; for d in "$folder"/*/; do [ ! -d "$d" ] || basename "$d"; done; }
 language() {
   if   [ -f package.json ];   then echo node
   elif [ -f pyproject.toml ]; then echo python
@@ -19,9 +20,12 @@ language() {
   fi
 }
 
+# The package manager a Node service's lock file belongs to.
+node_tool() { if [ -f pnpm-lock.yaml ]; then echo pnpm; else echo npm; fi; }
+
 install() {
   case "$(language)" in
-    node)   pnpm install --frozen-lockfile ;;
+    node)   if [ "$(node_tool)" = pnpm ]; then pnpm install --frozen-lockfile; else npm ci; fi ;;
     python) uv sync --locked ;;
     go)     go mod download ;;
     rust)   cargo fetch --locked ;;
@@ -30,7 +34,7 @@ install() {
 
 up() {
   case "$(language)" in
-    node)   exec pnpm dev ;;
+    node)   exec "$(node_tool)" run dev ;;
     python) exec uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8080 ;;
     go)     reload go run . ;;
     rust)   reload cargo run ;;
@@ -54,7 +58,7 @@ reload() {
 
 run_tests() {
   case "$(language)" in
-    node)   pnpm check; pnpm test ;;
+    node)   "$(node_tool)" run --if-present check; "$(node_tool)" test ;;
     python) uv run ruff check; uv run ruff format --check; uv run pytest ;;
     go)     golangci-lint run; go test -race ./... ;;
     rust)   cargo fmt --check; cargo clippy --all-targets -- -D warnings; cargo test ;;
@@ -66,15 +70,15 @@ each() {
   local action="$1" name; shift
   for name in ${1:-$(services)}; do
     echo "== $name"
-    (cd "services/$name"; "$action")
+    (cd "$folder/$name"; "$action")
   done
 }
 
 case "${1:-}" in
   up)      service="${2:-$(services | head -n 1)}"
-           [ -n "$service" ] || { echo "No service yet: copy a sample to services/ (README.md)"; exit 1; }
+           [ -n "$service" ] || { echo "No service yet: add one under $folder/"; exit 1; }
            echo "$service: http://localhost:${DEV_PORT:-8080}"
-           cd "services/$service"; up ;;
+           cd "$folder/$service"; up ;;
   test)    export DB_NAME="${DB_NAME}_test"; each run_tests "${2:-}" ;;
   install) each install "${2:-}" ;;
   hooks)   prek run --all-files ;;
