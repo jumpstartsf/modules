@@ -131,6 +131,9 @@ mock_provider "aws" {
   }
 }
 
+# The five-minute waits for a new sandbox account's boundary.
+mock_provider "time" {}
+
 # The management account and the backup copy region, mocked the same way.
 mock_provider "aws" {
   alias = "mgmt"
@@ -231,8 +234,8 @@ run "acme_applies" {
     error_message = "CI role ARNs follow aws-<scope>-terraform-<plan|apply>-role."
   }
   assert {
-    condition     = length(output.account_ids) == 4
-    error_message = "Acme has mgmt, security-audit and two workload accounts; no network account without the hub."
+    condition     = length(output.account_ids) == 8
+    error_message = "Acme has mgmt, security-audit, two workload accounts and four people's sandboxes; no network account without the hub."
   }
   assert {
     condition     = contains(keys(output.permission_set_arns), "aws-prod-admin-ps") && contains(keys(output.permission_set_arns), "aws-dev-developer-ps")
@@ -332,6 +335,10 @@ run "free_applies" {
     error_message = "Free has no GuardDuty."
   }
   assert {
+    condition     = length(output.sandbox) == 0 && length(output.sandbox_assignments) == 0
+    error_message = "Free has no sandbox accounts."
+  }
+  assert {
     condition     = output.services["prod/web"] == "aws-prod-web-svc"
     error_message = "Free still runs the app stack like startup."
   }
@@ -357,8 +364,8 @@ run "enterprise_applies" {
     error_message = "Hub mode's shared-network account gets CI roles too."
   }
   assert {
-    condition     = length(output.account_ids) == 6
-    error_message = "Enterprise has mgmt, security-audit, security-backup, shared-network and two workload accounts."
+    condition     = length(output.account_ids) == 7
+    error_message = "Enterprise has mgmt, security-audit, security-backup, shared-network, two workload accounts and one person's sandbox."
   }
   assert {
     condition     = output.services["prod/api"] == "aws-prod-api-svc"
@@ -426,5 +433,59 @@ run "siem_applies" {
   assert {
     condition     = output.siem.search_role_arn != null && output.siem.webhook_url != null
     error_message = "With the role Jumpstart's app searches through, and the webhook URL for GitHub."
+  }
+}
+
+# Sandbox accounts: one per person, each assigned to its owner only. Left is
+# suspended but had an account, which stays with its budget and no assignment.
+run "sandbox_applies" {
+  command   = apply
+  state_key = "sandbox"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/sandbox.yaml"
+  }
+  override_data {
+    target = module.organization.data.aws_organizations_organization.current
+    values = { accounts = [
+      { id = "333333333333", arn = "", name = "test-sandbox-left", email = "aws+test-sandbox-left@test.example", status = "ACTIVE", state = "ACTIVE", joined_method = "CREATED", joined_timestamp = "" },
+      { id = "444444444444", arn = "", name = "test-sandbox-out", email = "aws+test-sandbox-out@test.example", status = "SUSPENDED", state = "SUSPENDED", joined_method = "CREATED", joined_timestamp = "" },
+    ] }
+  }
+
+  assert {
+    condition     = join(",", keys(output.sandbox)) == "sandbox-ana-ruiz,sandbox-big2,sandbox-left,sandbox-sal"
+    error_message = "Active people get an account, a suspended person's open one stays, and a closed one is left alone."
+  }
+  assert {
+    condition     = output.sandbox["sandbox-left"] == { owner = "left@test.example", active = false, budget_usd = 75 }
+    error_message = "A former owner's account keeps its budget."
+  }
+  assert {
+    condition     = output.sandbox_assignments == { sandbox-ana-ruiz = "ana.ruiz@test.example", sandbox-big2 = "big@test.example", sandbox-sal = "sal@test.example" }
+    error_message = "Each account is assigned to its owner alone."
+  }
+  assert {
+    condition     = contains(keys(output.scp_bytes), "sandbox")
+    error_message = "The Sandbox OU has its isolation SCP."
+  }
+}
+
+# Turned off with an account still open: the OU and the account stay.
+run "sandbox_off_keeps_accounts" {
+  command   = apply
+  state_key = "sandbox-off"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/sandbox-off.yaml"
+  }
+  override_data {
+    target = module.organization.data.aws_organizations_organization.current
+    values = { accounts = [
+      { id = "333333333333", arn = "", name = "test-sandbox-a", email = "aws+test-sandbox-a@test.example", status = "ACTIVE", state = "ACTIVE", joined_method = "CREATED", joined_timestamp = "" },
+    ] }
+  }
+
+  assert {
+    condition     = output.sandbox["sandbox-a"].active == false && length(output.sandbox_assignments) == 0 && contains(keys(output.scp_bytes), "sandbox")
+    error_message = "Turning the sandbox off takes access away and keeps the accounts in their OU."
   }
 }

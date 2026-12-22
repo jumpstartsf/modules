@@ -7,9 +7,10 @@ output "management_account_id" {
 }
 
 output "account_ids" {
-  description = "Account key (as in config) to account ID, including the management account."
+  description = "Account key (as in config) to account ID, including the management account and people's sandbox accounts (sandbox-<name>)."
   value = merge(
     { for k, a in aws_organizations_account.this : k => a.id },
+    { for k, a in aws_organizations_account.sandbox : k => a.id },
     { for k, a in var.aws.accounts : k => aws_organizations_organization.this.master_account_id if !a.create },
   )
 }
@@ -45,6 +46,7 @@ output "scp_bytes" {
     { baseline = length(aws_organizations_policy.baseline.content) },
     { for k, p in aws_organizations_policy.protected : "protected-${k}" => length(p.content) },
     { for p in aws_organizations_policy.suspended : "suspended" => length(p.content) },
+    { for p in aws_organizations_policy.sandbox : "sandbox" => length(p.content) },
     { for p in aws_organizations_policy.data_perimeter : "data-perimeter-rcp" => length(p.content) },
   )
 }
@@ -66,4 +68,13 @@ output "monitoring" {
 output "monitoring_template" {
   description = "The monitoring StackSet's CloudFormation template (JSON), or null. An account outside this org can deploy it as a plain stack."
   value       = local.monitoring == null ? null : jsonencode(local.monitoring_template)
+}
+
+output "sandbox" {
+  description = "Each sandbox account: its owner, whether they can use it, and its monthly budget in USD."
+  value = { for k, a in local.sandbox_accounts : k => {
+    owner      = a.owner
+    active     = a.active
+    budget_usd = a.budget.limit_usd
+  } }
 }

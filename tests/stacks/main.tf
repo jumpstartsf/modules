@@ -9,6 +9,11 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    # Named here so the tests can mock it; aws-organization waits with it.
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.12"
+    }
   }
 }
 
@@ -262,6 +267,14 @@ output "scp_bytes" {
 
 output "account_ids" {
   value = module.organization.account_ids
+}
+
+output "sandbox" {
+  value = module.organization.sandbox
+}
+
+output "sandbox_assignments" {
+  value = module.sso.sandbox_assignments
 }
 
 output "ci_apply_subjects" {

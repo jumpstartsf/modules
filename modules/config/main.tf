@@ -309,10 +309,11 @@ locals {
 
   # Empty OUs from features.org.extra_ous: Suspended (deny-all SCP, for
   # accounts on their way out), Sandbox, PolicyStaging (try SCPs here first).
+  # features.sandbox adds Sandbox too, for people's accounts.
   ou_paths = distinct(concat(
     [for a in local.accounts : a.ou if a.ou != "Root"],
     [for ou in local.features.org.extra_ous : tostring(ou)],
-    try(local.c.aws.sandbox_ou, false) ? ["Sandbox"] : [],
+    try(local.c.aws.sandbox_ou, false) || local.sandbox_on ? ["Sandbox"] : [],
   ))
   top_ous = sort(distinct([for p in local.ou_paths : split("/", p)[0]]))
   child_ous = {
@@ -387,6 +388,74 @@ locals {
       }
     }
   ]...)
+
+  # ---- sandbox accounts (docs/sandbox.md) ------------------------------------
+  # One account per person, apart from local.accounts: no CI roles, no
+  # monitoring, no access group, and only its owner is assigned to it. Every
+  # person has an entry. An active one gets an account; an inactive one
+  # (suspended, opted out, or the feature off) keeps an account that already
+  # exists, assigned to nobody, because Terraform never removes an account.
+
+  sandbox_in = local.features.sandbox
+  sandbox_on = local.sandbox_in.enabled == true
+  sandbox_people = [for i, p in local.people : {
+    email = p.email
+    # The account's name for good: part of its root address, which AWS never
+    # lets anyone use twice.
+    name = try(tostring(local.c.people[i].sandbox.name), trim(replace(split("@", p.email)[0], "/[^a-z0-9]+/", "-"), "-"))
+    active = (local.sandbox_on && p.status == "active" && !p.jumpstart && try(local.c.people[i].sandbox, true) != false
+    && (try(local.c.people[i].sandbox, null) != null || length(setintersection(p.teams, local.sandbox_in.teams)) > 0))
+    budget_usd = try(local.c.people[i].sandbox.budget_usd, local.sandbox_in.budget_usd)
+    valid      = try(local.c.people[i].sandbox, true) == null || can(tobool(try(local.c.people[i].sandbox, true))) || can(keys(local.c.people[i].sandbox))
+    unknown = [
+      for k in try(keys(local.c.people[i].sandbox), []) : k if !contains(["name", "budget_usd"], k)
+    ]
+  }]
+  # Grouped by name, so a clash reaches bad_sandbox instead of failing here.
+  sandbox_by_name = { for s in local.sandbox_people : s.name => s... }
+  sandbox_accounts = { for name, group in local.sandbox_by_name : "sandbox-${name}" => {
+    name   = "${local.prefix}-sandbox-${name}"
+    owner  = group[0].email
+    active = group[0].active
+    email  = replace(replace(local.aws_settings.account_email, "{account}", "${local.prefix}-sandbox-${name}"), "{domain}", local.client.domain)
+    budget = {
+      name      = "aws-sandbox-${name}-budget"
+      limit_usd = try(tonumber(group[0].budget_usd), 0)
+    }
+  } }
+  sandbox_owners = { for k, a in local.sandbox_accounts : k => a.owner if a.active }
+  sandbox_permission_sets = length(local.sandbox_owners) == 0 || !contains(keys(local.aws_settings.roles), local.sandbox_in.role) ? {} : {
+    "aws-sandbox-${local.sandbox_in.role}-ps" = {
+      scope             = "sandbox"
+      role              = local.sandbox_in.role
+      group             = null # assigned person by person, each to their own account
+      protected         = false
+      break_glass       = false
+      policies          = local.aws_settings.roles[local.sandbox_in.role].policies
+      session           = local.aws_settings.roles[local.sandbox_in.role].session
+      boundary          = true
+      iam_with_boundary = try(local.aws_settings.roles[local.sandbox_in.role].iam_with_boundary, false)
+    }
+  }
+  bad_sandbox = concat(
+    contains([true, false], local.sandbox_in.enabled) ? [] : ["features.sandbox.enabled must be true or false"],
+    !local.sandbox_on ? [] : concat(
+      contains(local.env_names, "sandbox") ? ["an environment is named sandbox, which these accounts use: rename it or set features.sandbox.enabled: false"] : [],
+      contains(keys(local.accounts), "mgmt") ? [] : ["features.sandbox needs the mgmt account, which holds the budgets"],
+      [for t in local.sandbox_in.teams : "features.sandbox.teams: ${t} is not a team under access" if !contains(keys(local.access), t)],
+      contains(keys(local.aws_settings.roles), local.sandbox_in.role) ? [] : ["features.sandbox.role: ${local.sandbox_in.role} is not a key of aws.roles"],
+      length(local.sandbox_in.alert_percents) <= 4 && alltrue([for p in local.sandbox_in.alert_percents : try(p > 0 && p < 100, false)]) ? [] : ["features.sandbox.alert_percents must be up to 4 numbers between 0 and 100"],
+      flatten([for s in local.sandbox_people : [for problem in concat(
+        s.valid ? [] : ["sandbox must be true, false or { budget_usd, name }"],
+        [for k in s.unknown : "sandbox.${k} is not a setting; use name or budget_usd"],
+        can(regex("^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$", s.name)) ? [] : ["the sandbox name ${s.name} must be 1-24 lowercase letters, digits or dashes; set sandbox: { name: ... }"],
+        try(tonumber(s.budget_usd) >= 1, false) ? [] : ["the sandbox budget_usd must be a number, 1 or more"],
+        length(local.sandbox_by_name[s.name]) == 1 ? [] : ["the sandbox name ${s.name} is also ${join(", ", [for o in local.sandbox_by_name[s.name] : o.email if o.email != s.email])}'s; set sandbox: { name: ... } on the newer person"],
+        # AWS's limit on an account's root address.
+        length(local.sandbox_accounts["sandbox-${s.name}"].email) <= 64 ? [] : ["the account address ${local.sandbox_accounts["sandbox-${s.name}"].email} is over AWS's 64 characters; set a shorter sandbox: { name: ... }"],
+      ) : "${s.email}: ${problem}"] if s.active]),
+    ),
+  )
 
   # ---- golden paths: ECS services and Postgres ------------------------------
   # One entry per environment a service or database runs in, keyed
@@ -1270,7 +1339,7 @@ locals {
     } if local.rule_for["${sys}/${t}"] != null
   ]])
 
-  aws_user_emails = sort(distinct(flatten([for g in values(local.groups) : g.members])))
+  aws_user_emails = sort(distinct(concat(flatten([for g in values(local.groups) : g.members]), values(local.sandbox_owners))))
   aws_users       = { for e in local.aws_user_emails : e => local.active_people[e] }
 
   # ---- security services -------------------------------------------------------
@@ -1444,7 +1513,7 @@ locals {
     ]
   ])
 
-  long_permission_sets = [for n in keys(local.permission_sets) : n if length(n) > 32]
+  long_permission_sets = [for n in concat(keys(local.permission_sets), keys(local.sandbox_permission_sets)) : n if length(n) > 32]
 
   bad_services = flatten([
     for name, s in local.services_all : concat(

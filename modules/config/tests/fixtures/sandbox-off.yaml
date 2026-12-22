@@ -1,0 +1,8 @@
+# The sandbox turned off after someone had an account.
+client: { name: Test, prefix: test, domain: test.example }
+github: { org: test, plan: team, repos: { app: {} } }
+ci: { repo: app }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+features:
+  sandbox: { enabled: false }

@@ -9,3 +9,8 @@ output "group_ids" {
 output "identity_store_id" {
   value = local.identity_store_id
 }
+
+output "sandbox_assignments" {
+  description = "Sandbox account key to the one person assigned to it."
+  value       = { for k, a in aws_ssoadmin_account_assignment.sandbox : k => var.aws.sandbox.accounts[k].owner }
+}

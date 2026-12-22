@@ -134,6 +134,10 @@ output "client" {
     condition     = length(local.bad_releases) == 0
     error_message = "Fix the release settings (docs/releases.md): ${join("; ", local.bad_releases)}."
   }
+  precondition {
+    condition     = length(local.bad_sandbox) == 0
+    error_message = "Fix the sandbox accounts (docs/sandbox.md): ${join("; ", local.bad_sandbox)}."
+  }
 }
 
 output "jumpstart" {
@@ -307,7 +311,7 @@ output "aws" {
     accounts        = local.accounts
     top_ous         = local.top_ous
     child_ous       = local.child_ous
-    permission_sets = local.permission_sets
+    permission_sets = merge(local.permission_sets, local.sandbox_permission_sets)
     groups          = local.groups
     assignments     = local.assignments
     users           = local.aws_users
@@ -337,6 +341,16 @@ output "aws" {
     data_perimeter_rcp = local.features.security.data_perimeter ? "aws-org-data-perimeter-rcp" : null
     # Lets AWS Backup copy between accounts; set from the management account.
     cross_account_backup = local.features.backup.copy_to_backup_account
+    # features.sandbox: an account per person with its own budget. accounts
+    # lists everyone; inactive ones exist only if they were active before.
+    sandbox = {
+      ou             = "Sandbox"
+      accounts       = local.sandbox_accounts
+      permission_set = one(keys(local.sandbox_permission_sets))
+      alert_percents = local.sandbox_in.alert_percents
+      admin_email    = try(local.accounts.mgmt.email, "")
+      scp            = "aws-sandbox-isolation-scp"
+    }
     # features.billing: one monthly cost budget over every account, alerting
     # the management account's root address. Null: no budget.
     budget = local.features.billing.budget_usd == null ? null : {

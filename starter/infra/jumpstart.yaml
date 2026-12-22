@@ -9,6 +9,14 @@
 scale: startup
 # features:
 #   backup: { plan: true }
+#   sandbox: { budget_usd: 100 }   # below: an AWS account each
+
+# Every scale but free gives each engineer, ops and admin person an AWS
+# account of their own to try things in, with a budget of $50 a month that
+# only sends emails (Jumpstart's docs/sandbox.md). One person's budget goes on
+# their people line: sandbox: { budget_usd: 200 }, or sandbox: false for no
+# account. AWS allows 10 accounts until you ask for more: do that first if
+# those people plus 4 come to more than 10.
 
 # SOC 2 (Jumpstart's docs/soc2.md): readiness grades the floor at any scale
 # and changes nothing. enforced (startup and above, a paid add-on turned on
