@@ -405,7 +405,7 @@ features:                          # the startup values
   # One AWS account per person for experiments (docs/sandbox.md), in the
   # Sandbox OU: <prefix>-sandbox-<name>, theirs alone, with no link to the
   # environments. One person's settings go on their people line:
-  #   sandbox: { budget_usd: 200, name: ana2 }, or
+  #   sandbox: { budget_usd: 200, delete_after_days: 30, name: ana2 }, or
   #   sandbox: false for no account, sandbox: true for one outside the teams.
   # At 100% of the budget the management account's root address is emailed
   # too. Emails only: nothing stops spending.
@@ -416,6 +416,12 @@ features:                          # the startup values
     role: developer                # a key of aws.roles; what they hold in their own account
     budget_usd: 50                 # each person's monthly budget, in USD, before any credits
     alert_percents: [50, 80]       # emails the person at these shares of the budget, and always at 100
+    # The nightly cleanup (starter's sandbox-cleanup.yml) deletes what has
+    # been in a sandbox this long. Tag a resource jumpstart:keep-until with a
+    # date (2027-01-31) to keep it until then.
+    delete_after_days: 14          # deletes each resource this many days after it first appears; null: never
+    warn_days: 3                   # days of warning before anything is deleted
+    keep_max_days: 90              # how far ahead a jumpstart:keep-until tag may reach
 
 # Changes from the startup values. Network keys go under network:.
 scales:

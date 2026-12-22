@@ -1,0 +1,31 @@
+# Every night: delete old resources in people's sandbox accounts (Jumpstart's
+# docs/sandbox.md). Three days before anything goes, an issue in this repo
+# tells its owner. The days, the warning and the keep tag's reach are under
+# features.sandbox in jumpstart.yaml; with no sandbox accounts it does nothing.
+#
+# Runs from main only, in the infra environment, which the cleanup's roles
+# trust. Replace JUMPSTART_OWNER.
+name: Sandbox cleanup
+
+on:
+  schedule:
+    - cron: "43 7 * * *"   # 07:43 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time: two at once would write the same record.
+concurrency:
+  group: sandbox-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    permissions:
+      contents: read
+      id-token: write   # the cleanup roles
+      issues: write     # the warnings
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/sandbox-cleanup.yml@v1
+    with:
+      environment: infra
