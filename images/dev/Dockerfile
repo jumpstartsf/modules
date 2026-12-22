@@ -121,7 +121,7 @@ COPY --from=uv /uv /uvx /opt/python/bin/
 RUN set -eu; \
     UV_PYTHON_INSTALL_DIR=/opt/python/versions UV_PYTHON_BIN_DIR=/opt/python/bin \
     uv python install --no-cache --default 3.14; \
-    rm -r /opt/python/versions/*/lib/python3.*/site-packages/pip /opt/python/versions/*/lib/python3.*/site-packages/pip-*.dist-info /opt/python/versions/*/bin/pip*
+    cd /opt/python/versions/cpython-3.14.*/; rm -r bin/pip* lib/python3.14/site-packages/pip*
 
 # ---- go ----------------------------------------------------------------------
 FROM golang:1.27-trixie AS go-toolchain
