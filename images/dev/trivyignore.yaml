@@ -1,0 +1,5 @@
+# Findings we accept for a while, each with why and until when:
+#   - id: CVE-2026-0000
+#     statement: gh only uses this for ...; fixed in its next release
+#     expired_at: 2027-01-15
+vulnerabilities: []

@@ -1,0 +1,156 @@
+# The dev images (images/dev): built, tested and scanned on Intel and Arm,
+# and published as ghcr.io/jumpstartsf/dev:1, 1-node, 1-python, 1-go, 1-rust.
+#
+#   pull request   build, test and scan. Nothing is published.
+#   push to main   the same, then publish.
+#   every day      scan what is published, and rebuild it when a High or
+#                  Critical vulnerability in it has a fix. Mondays always
+#                  rebuild, for the week's other patches.
+name: dev images
+
+on:
+  pull_request:
+    paths: [images/**, .github/workflows/dev-images.yml]
+  push:
+    branches: [main]
+    paths: [images/**, .github/workflows/dev-images.yml]
+  schedule:
+    - cron: "23 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/jumpstartsf/dev
+  MAJOR: "1"
+  TARGETS: base node python go rust
+  TRIVY_IMAGE: ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+
+jobs:
+  # Runs the pull request's own code, so it holds no write permission.
+  build:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and scan
+        run: |
+          failed=()
+          for target in $TARGETS; do
+            echo "::group::$target"
+            images/dev/build.sh "$target" || failed+=("$target")
+            echo "::endgroup::"
+          done
+          docker image ls jumpstart-dev
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Failed: ${failed[*]}"
+            exit 1
+          fi
+
+  # Whether to publish: always on main and by hand; on the daily run, on
+  # Mondays or when a published image has a finding that a rebuild may fix.
+  decide:
+    if: github.event_name != 'pull_request'
+    name: Scan what is published
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.decide.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          publish=false
+          if [ "$EVENT" != schedule ] || [ "$(date -u +%u)" = 1 ]; then
+            publish=true
+          else
+            for target in $TARGETS; do
+              tag="$MAJOR"; [ "$target" = base ] || tag="$MAJOR-$target"
+              images/dev/scan.sh "$IMAGE:$tag" "$TRIVY_IMAGE" remote || publish=true
+            done
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  # Every target must build, pass and scan clean before anything is pushed.
+  push:
+    needs: decide
+    if: needs.decide.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    name: Build and push (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      BUILD: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, test and scan
+        run: for target in $TARGETS; do images/dev/build.sh "$target"; done
+      - name: Push under this build's own tags
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$TOKEN"
+          for target in $TARGETS; do
+            docker tag "jumpstart-dev:$target" "$IMAGE:build-$BUILD-$target-$ARCH"
+            docker push --quiet "$IMAGE:build-$BUILD-$target-$ARCH"
+          done
+          docker logout ghcr.io
+
+  # Only now do the tags clients use move: dev:1-node, and a dated one that
+  # never moves, to pin or go back to.
+  publish:
+    needs: push
+    if: ${{ !cancelled() && needs.push.result == 'success' }}
+    name: Publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BUILD: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          RUN: ${{ github.run_number }}
+        run: |
+          docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$TOKEN"
+          for target in $TARGETS; do
+            tag="$MAJOR"; [ "$target" = base ] || tag="$MAJOR-$target"
+            docker buildx imagetools create \
+              --tag "$IMAGE:$tag" --tag "$IMAGE:$tag-$(date -u +%Y%m%d)-$RUN" \
+              "$IMAGE:build-$BUILD-$target-amd64" "$IMAGE:build-$BUILD-$target-arm64"
+            echo "- \`$IMAGE:$tag\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          docker logout ghcr.io

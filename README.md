@@ -17,6 +17,8 @@ driven by one `jumpstart.yaml`.
   client's own machines, through Orchard.
 - `runners/docker/`: the same bridge for Windows, Mac and Linux machines with
   Docker: the controller's and the jobs' images.
+- `images/dev/`: the public images a client's dev container starts from: a
+  small base, and Node, Python, Go and Rust on top.
 - `tunnels/`: the connector install and rotation scripts for apps on a
   client's own machines, published through Cloudflare Tunnels.
 - `docs/`: how client releases, access requests and CI runners work

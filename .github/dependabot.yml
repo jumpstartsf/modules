@@ -1,0 +1,11 @@
+# Weekly pull requests that move the pinned tools in the dev images. Official
+# language images float, and the weekly rebuild takes their patches.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /images/dev
+    schedule:
+      interval: weekly
+    groups:
+      dev-image-tools:
+        patterns: ["*"]
