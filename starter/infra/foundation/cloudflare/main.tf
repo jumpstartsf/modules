@@ -1,13 +1,13 @@
-# Cloudflare: the zone and its TLS and security settings, dashboard members,
-# Zero Trust (Google sign-in, an Access group per Cloudflare role, the
-# internal apps and the access request portal), the static sites in `sites`
-# on Cloudflare Pages, deployed from GitHub, and the Cloudflare Tunnels in
-# `tunnels` with the type: tunnel services they publish (docs/tunnels.md). CI signs in with
-# CLOUDFLARE_API_TOKEN; apply also has TF_VAR_google_idp_client_secret.
+# Your domain on Cloudflare: TLS and security settings, dashboard members,
+# Google sign-in for internal apps, the access request portal, static sites on
+# Cloudflare Pages, and apps published through Cloudflare Tunnels (Jumpstart's
+# docs/tunnels.md). CI signs in with CLOUDFLARE_API_TOKEN; apply also needs
+# TF_VAR_google_idp_client_secret.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
-# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
+# every 1.x release on the next plan. Your settings come from
+# ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -41,8 +41,7 @@ module "cloudflare" {
   google_idp_client_secret = var.google_idp_client_secret
 }
 
-# The zone already exists: the guide has you add the domain to Cloudflare
-# first, and the tokens can't create zones. Adopt it on the first apply.
+# Takes over the domain you already added to Cloudflare.
 data "cloudflare_zones" "existing" {
   account = { id = module.config.cloudflare.account_id }
   name    = module.config.client.domain
@@ -53,9 +52,8 @@ import {
   id = one(data.cloudflare_zones.existing.result).id
 }
 
-# Each site builds from its repo on every push. Cloudflare's GitHub app must
-# be installed on the org first (runbook). Preview URLs sign in with Google
-# through Access, like the internal apps (sites.<name>.protect).
+# Static sites, built from their repo on every push. Install Cloudflare's
+# GitHub app on the org first.
 module "pages" {
   source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-pages?ref=v1"
   account_id = module.config.cloudflare.account_id
@@ -66,9 +64,9 @@ module "pages" {
   access_group_ids = module.cloudflare.access_group_ids
 }
 
-# Apps on your own machines, through a Cloudflare Tunnel per site. After the
-# first apply, run tunnels/install-connector.sh on each machine with the token
-# token_steps points to.
+# Apps on your own machines. After the first apply, run Jumpstart's
+# tunnels/install-connector.sh on each machine; token_steps says where to find
+# the token.
 module "tunnels" {
   source       = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-tunnel?ref=v1"
   account_id   = module.config.cloudflare.account_id

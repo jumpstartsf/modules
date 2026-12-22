@@ -1,12 +1,9 @@
-# Plans every infra stack on each pull request that touches infra/, and scans
-# the Terraform and the repo for secrets. The workflow itself lives in
-# Jumpstart's reusable-workflows repo; this file only passes this client's
-# values. It's called @v1, so each 1.x release, security fixes included,
-# applies on the next run with nothing to bump. Prod's stacks are planned too, against prod as it
-# stands; they apply at the next release.
+# Plans every infra stack on each pull request that touches infra/, scans for
+# secrets and unsafe Terraform, and comments what would change. The steps live
+# in Jumpstart's reusable workflows, so fixes arrive by themselves. Prod is
+# planned too, and applied at the next release.
 #
-# The account and region come from the repository variables
-# AWS_MGMT_ACCOUNT_ID and AWS_REGION, which the github stack sets.
+# Account IDs and the region come from variables the github stack sets.
 name: infra plan
 
 on:
@@ -20,8 +17,8 @@ permissions:
   id-token: write        # GitHub OIDC sign-in to AWS and Google; no stored keys
   pull-requests: write   # one plan comment per stack
 
-# A new push cancels the plan of the old one. That is safe because plans take
-# no state lock (reusable-workflows' README, "Cancelling a run").
+# A new push cancels the plan of the old one. That is safe: plans take no state
+# lock.
 concurrency:
   group: infra-plan-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -35,9 +32,9 @@ jobs:
       # Google sign-in for the identity stack (Workload Identity Federation):
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
-    # Read-only credentials, as repository secrets: pull requests never get
-    # write access. Named one by one, because secrets: inherit doesn't reach
-    # a workflow in another org.
+    # Read-only credentials, as repository secrets. Pull requests never get
+    # write access. Name each one: secrets: inherit doesn't reach a workflow in
+    # another org.
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}

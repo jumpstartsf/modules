@@ -1,6 +1,5 @@
 locals {
-  # Global services answer from us-east-1 whatever the client's regions are,
-  # so the region guardrail must not cover them.
+  # Global services, which the region limit must not cover.
   global_service_actions = [
     "a4b:*", "account:*", "acm:*", "aws-marketplace:*", "aws-portal:*", "budgets:*",
     "ce:*", "chime:*", "cloudfront:*", "config:*", "cur:*", "directconnect:*",
@@ -58,8 +57,7 @@ locals {
         Sid    = "ProtectJumpstartRoles"
         Effect = "Deny"
         Action = [
-          # CreateRole too: the SCPs exempt roles by name, so nobody else may
-          # create a role with a CI role's name.
+          # Nobody but CI may create a role with a CI role's name.
           "iam:AttachRolePolicy", "iam:CreateRole", "iam:DeleteRole", "iam:DeleteRolePermissionsBoundary", "iam:DeleteRolePolicy",
           "iam:DetachRolePolicy", "iam:PutRolePermissionsBoundary", "iam:PutRolePolicy", "iam:TagRole",
           "iam:UntagRole", "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
@@ -70,11 +68,11 @@ locals {
           "arn:aws:iam::*:role/OrganizationAccountAccessRole",
           "arn:aws:iam::*:role/stacksets-exec-*",
         ]
-        # StackSets creates the member-account CI roles.
+        # StackSets creates the member accounts' CI roles.
         Condition = { ArnNotLike = { "aws:PrincipalArn" = [local.ci_role_arn_pattern, "arn:aws:iam::*:role/stacksets-exec-*"] } }
       },
       {
-        # Every CI and deploy role trusts this provider; removing it stops CI.
+        # CI signs in through this provider.
         Sid    = "ProtectGitHubOidc"
         Effect = "Deny"
         Action = [
@@ -85,9 +83,7 @@ locals {
         Condition = { ArnNotLike = { "aws:PrincipalArn" = [local.ci_role_arn_pattern, "arn:aws:iam::*:role/stacksets-exec-*"] } }
       },
       {
-        # Org logs: nobody deletes them, and only CI changes the buckets'
-        # settings. Services that write logs aren't subject to SCPs, and S3
-        # lifecycle expiry still runs.
+        # Nobody deletes the logs, and only CI changes their buckets.
         Sid    = "ProtectLogObjects"
         Effect = "Deny"
         Action = [
@@ -120,10 +116,8 @@ locals {
     ]
   }
 
-  # Protected environments: no IAM users or keys, and only the env's own
-  # readonly and break-glass admin permission sets may act there. That stops a
-  # mistaken assignment (for example aws-dev-admin-ps on a prod account) from
-  # working. Identity Center role names embed the permission set name.
+  # Protected environments: no IAM users or keys, and only the environment's
+  # own readonly and break-glass admin permission sets may act there.
   protected_scp = { for env, path in local.protected_ou_paths : env => {
     Version = "2012-10-17"
     Statement = [
@@ -156,12 +150,10 @@ locals {
     Statement = [{ Sid = "DenyEverything", Effect = "Deny", Action = "*", Resource = "*" }]
   }
 
-  # Data perimeter (RCP), from AWS's data-perimeter examples. S3, SQS, KMS,
-  # Secrets Manager and STS resources answer only to principals in the org,
-  # to AWS services acting for the org, and only over TLS. A resource a
-  # vendor must reach (a bucket a SaaS reads, a role it assumes) carries the
-  # tag jumpstart:external-access=true. Web identity and SAML sign-in (GitHub
-  # OIDC, Identity Center) aren't in the action list, so they still work.
+  # Data perimeter: S3, SQS, KMS, Secrets Manager and STS answer only the
+  # organization and AWS services, over TLS. To let a vendor in, tag the
+  # resource jumpstart:external-access=true. Sign-in through GitHub and
+  # Identity Center still works.
   perimeter_services = ["s3:*", "sqs:*", "kms:*", "secretsmanager:*"]
   data_perimeter_rcp = {
     Version = "2012-10-17"
@@ -209,8 +201,8 @@ locals {
     ]
   }
 
-  # The boundary allows everything except the guardrails, so it limits what a
-  # bounded principal can grant, not what it can do day to day.
+  # Allows everything except the guardrails, so nothing created under it can
+  # get around them.
   boundary_document = {
     Version = "2012-10-17"
     Statement = [

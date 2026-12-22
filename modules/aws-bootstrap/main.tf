@@ -1,7 +1,6 @@
-# Bootstrap: the Terraform state bucket, GitHub's OIDC provider and the two CI
-# roles, all in the management account. Every other stack depends on these.
-# The first apply runs locally with the temporary admin and local state; the
-# state then moves into the bucket it created (see the starter stack).
+# Where a new organization starts: the Terraform state bucket, GitHub sign-in
+# and the CI roles, all in the management account. Every other stack needs
+# these, so apply this one first, by hand (see the starter's bootstrap stack).
 
 data "aws_caller_identity" "current" {}
 
@@ -12,8 +11,7 @@ locals {
 }
 
 # ---- State bucket ----------------------------------------------------------
-# S3-managed encryption (free) instead of a KMS key ($1 a month each). Locking
-# uses Terraform's native S3 lock files, so there is no DynamoDB table.
+# Locks with Terraform's own S3 lock files.
 
 resource "aws_s3_bucket" "state" {
   bucket = local.bucket
@@ -91,9 +89,8 @@ resource "aws_s3_bucket_policy" "state" {
 }
 
 # ---- GitHub OIDC and CI roles ----------------------------------------------
-# No cloud keys in GitHub. Plan can read everything and write only lock files;
-# apply is the one principal that changes the organization. Both names match
-# the SCP's protected-role pattern, so member accounts can't alter CI roles.
+# CI signs in with GitHub OIDC, so no keys are stored. The plan role only
+# reads; the apply role changes the organization.
 
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://${local.github}"
@@ -113,7 +110,7 @@ locals {
         Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
         Condition = {
           StringEquals = { "${local.github}:aud" = "sts.amazonaws.com" }
-          # Like, not Equals: release subjects end in a tag pattern (refs/tags/v*).
+          # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
           StringLike = { "${local.github}:sub" = subjects }
         }
       }]
@@ -155,9 +152,8 @@ resource "aws_iam_role" "apply" {
   tags                 = var.tags
 }
 
-# Apply manages the Organization, Identity Center, IAM and StackSets, so it
-# needs admin in the management account. SCPs never limit this account; the
-# guard is the trust policy above and the reviewed merge to main.
+# Managing the organization needs admin here. The trust policy above limits who
+# can use the role.
 resource "aws_iam_role_policy_attachment" "apply_admin" {
   role       = aws_iam_role.apply.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"

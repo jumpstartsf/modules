@@ -1,7 +1,5 @@
-# features.billing.budget_usd: a monthly cost budget in the management
-# account. Consolidated billing makes it cover every member account. One email
-# once actual spend passes the limit; the free scale sets $0.01, so any charge
-# at all is noticed. Budgets without actions cost nothing.
+# A monthly cost budget over every account (features.billing.budget_usd). Sends
+# one email when spend passes it.
 
 resource "aws_budgets_budget" "org" {
   count = var.aws.budget == null ? 0 : 1

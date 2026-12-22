@@ -1,9 +1,10 @@
-# AWS Organization: OUs, accounts, SCPs and the workload boundary.
-# Runs in the management account with the CI apply role.
+# Your AWS Organization: its accounts, organizational units and guardrails.
+# Runs in the management account.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
-# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
+# every 1.x release on the next plan. Your settings come from
+# ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -28,9 +29,7 @@ provider "aws" {
   }
 }
 
-# The setup guide's AWS script creates the Organization before CI can run
-# (and turns on StackSets' trusted access, which Terraform can't): adopt it.
-# Once it's in state, this import does nothing.
+# Takes over the Organization the setup guide created.
 data "aws_organizations_organization" "existing" {}
 
 import {

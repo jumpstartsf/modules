@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Adds this machine to the Orchard cluster as a runner worker.
+# Adds this machine to the Orchard cluster, so it can run jobs.
 #   Mac (Apple silicon): ./install-worker.sh <controller URL> <bootstrap token> [labels]
-#   Linux (Vetu, less proven): same command, run with sudo
-# Make the token on the controller: orchard get bootstrap-token <worker name>
-# labels: comma-separated k=v that pools can target with worker_labels, e.g. size=large
+#   Linux: the same command, with sudo
+# Get the token on the controller: orchard get bootstrap-token <worker name>
+# labels: comma-separated k=v that pools can target with worker_labels, such as
+# size=large
 set -euo pipefail
 
 url=${1:?controller URL, e.g. https://orchard.example.com:6120}
@@ -21,8 +22,8 @@ Darwin)
   brew list orchard >/dev/null 2>&1 || brew install openai/tools/orchard
   orchard_bin=$(command -v orchard)
   user=$(id -un)
-  # The worker runs as root (for softnet isolation between VMs) and drops to
-  # this user for Tart. macOS allows 2 macOS VMs per Mac at a time.
+  # The worker runs as root and starts VMs as this user. macOS allows 2 macOS
+  # VMs per Mac.
   plist=/Library/LaunchDaemons/dev.jumpstart.orchard-worker.plist
   args=""
   for a in "$orchard_bin" worker run "$url" --name "$name" --bootstrap-token "$token" --user "$user" "${label_args[@]}"; do

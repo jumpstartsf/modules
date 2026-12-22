@@ -1,4 +1,4 @@
-// Lambda's entry points: index.collect, index.detect, index.webhook, index.search.
+// Lambda's entry points.
 import * as app from "./app.mjs";
 import { deps } from "./aws.mjs";
 

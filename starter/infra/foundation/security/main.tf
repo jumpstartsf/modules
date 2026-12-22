@@ -1,9 +1,8 @@
-# Org-wide security services: GuardDuty in every account and allowed region,
-# run from security-audit as its delegated administrator (named from the
-# management account). Runs after aws-org.
+# Threat detection: GuardDuty in every account and allowed region, run from
+# security-audit. Runs after aws-org.
 #   terraform init -backend-config=backend.hcl
 #
-# Member-account sign-in works as in foundation/logs/main.tf.
+# Signs in to member accounts as foundation/logs/main.tf does.
 
 terraform {
   required_version = ">= 1.10"

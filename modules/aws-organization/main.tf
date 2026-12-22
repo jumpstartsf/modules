@@ -1,6 +1,6 @@
-# The AWS Organization: OUs, member accounts, guardrail SCPs, and the workload
-# boundary policy delivered to every member account by a StackSet.
-# Apply from the management account only.
+# The AWS organization: its accounts and OUs, the guardrails (SCPs) that limit
+# every account, and the boundary policy that limits what workloads can do.
+# Apply it from the management account.
 
 locals {
   ci_role_arn_pattern = "arn:aws:iam::*:role/${var.aws.ci_role_pattern}"
@@ -68,15 +68,15 @@ resource "aws_organizations_account" "this" {
   tags                       = merge(var.tags, { env = each.value.scope })
 
   lifecycle {
-    # A closed account is suspended for 90 days and its email can never be
-    # reused. Removing an account is a deliberate, manual decision.
+    # A closed account's email can never be reused, so closing one is a
+    # decision for a person.
     prevent_destroy = true
     ignore_changes  = [role_name, iam_user_access_to_billing]
   }
 }
 
 # ---- SCPs ------------------------------------------------------------------
-# SCPs never apply to the management account. Keep each under 5,120 bytes.
+# They never apply to the management account. Keep each under 5,120 bytes.
 
 resource "aws_organizations_policy" "baseline" {
   name        = var.aws.scp_names.baseline
@@ -122,7 +122,7 @@ resource "aws_organizations_policy_attachment" "suspended" {
 }
 
 # ---- Data perimeter (RCP) ----------------------------------------------------
-# RCPs, like SCPs, never apply to the management account. Also 5,120 bytes.
+# Never applies to the management account. Keep it under 5,120 bytes.
 
 resource "aws_organizations_policy" "data_perimeter" {
   count       = var.aws.data_perimeter_rcp == null ? 0 : 1
@@ -140,7 +140,7 @@ resource "aws_organizations_policy_attachment" "data_perimeter" {
 }
 
 # ---- Cross-account backup ----------------------------------------------------
-# Only the management account can let AWS Backup copy between accounts.
+# Lets AWS Backup copy between accounts.
 
 resource "aws_backup_global_settings" "this" {
   count = var.aws.cross_account_backup ? 1 : 0
@@ -151,10 +151,8 @@ resource "aws_backup_global_settings" "this" {
 }
 
 # ---- Workload boundary -----------------------------------------------------
-# One customer-managed policy, aws-org-workload-boundary-policy, in every member
-# account. Permission sets and developer-created roles carry it as their
-# permissions boundary. Terraform cannot loop providers over accounts, so a
-# service-managed StackSet deploys it, including to accounts added later.
+# aws-org-workload-boundary-policy, in every member account, including ones
+# added later. It limits developers' permission sets and the roles they create.
 
 resource "aws_cloudformation_stack_set" "boundary" {
   name             = var.aws.boundary_stackset
@@ -181,8 +179,7 @@ resource "aws_cloudformation_stack_set_instance" "boundary" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Deploying to a top-level OU covers its child OUs too. Sandbox has its
-    # own instance (sandbox.tf).
+    # Includes child OUs. Sandbox has its own instance (sandbox.tf).
     organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != var.aws.sandbox.ou]
   }
 }

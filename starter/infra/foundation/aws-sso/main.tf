@@ -1,6 +1,6 @@
-# IAM Identity Center: users, access groups, permission sets, boundaries and
-# assignments. Runs in the management account after aws-org, once Identity
-# Center has been enabled (runbook).
+# Who can sign in to AWS and what they can do: users, access groups and
+# permission sets in IAM Identity Center. Runs in the management account, after
+# aws-org and once Identity Center is enabled.
 #   terraform init -backend-config=backend.hcl
 
 terraform {

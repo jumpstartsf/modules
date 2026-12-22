@@ -1,24 +1,20 @@
-# The ECS platform for one environment: a cluster and one HTTPS load balancer
-# that every service in the environment shares, plus GitHub's OIDC provider so
-# service repos can deploy without keys. One load balancer per environment
-# instead of per service saves about $16 a month for each extra service.
-# The scale adds Container Insights, WAF, an alerts topic, access logs and
-# the role blue-green deploys need.
+# What the services in one environment share: an ECS cluster, an HTTPS load
+# balancer, and GitHub sign-in for deploys. The scale can add Container
+# Insights, a WAF, an alerts topic, access logs and blue-green deploys.
 
 resource "aws_ecs_cluster" "this" {
   name = var.platform.cluster
   tags = var.tags
 
-  # disabled | enabled | enhanced, from features.service.container_insights.
-  # Paid per metric; enhanced adds per-task and per-container metrics.
+  # disabled | enabled | enhanced. Paid per metric.
   setting {
     name  = "containerInsights"
     value = var.platform.container_insights
   }
 }
 
-# Protected environments run on regular Fargate. Others use Fargate Spot,
-# which costs much less and may stop a task with two minutes' notice.
+# Protected environments run on regular Fargate, others on Fargate Spot, which
+# costs less and can stop a task with two minutes' notice.
 resource "aws_ecs_cluster_capacity_providers" "this" {
   cluster_name       = aws_ecs_cluster.this.name
   capacity_providers = ["FARGATE", "FARGATE_SPOT"]
@@ -38,8 +34,7 @@ resource "aws_security_group" "alb" {
   tags        = merge(var.tags, { Name = var.platform.security_group })
 }
 
-# Public by design: the stacks pass Cloudflare's ranges as ingress_cidrs, so
-# only Cloudflare reaches it; the default is for a stack that doesn't.
+# Pass Cloudflare's ranges as ingress_cidrs, so only Cloudflare reaches it.
 #trivy:ignore:aws-ec2-no-public-ingress-sgr
 resource "aws_vpc_security_group_ingress_rule" "alb" {
   for_each          = { for pair in setproduct(var.ingress_cidrs, [80, 443]) : "${pair[0]}/${pair[1]}" => pair }
@@ -121,8 +116,7 @@ resource "aws_lb_listener" "https" {
 }
 
 # ---- GitHub OIDC -----------------------------------------------------------
-# Jumpstart accounts get GitHub's provider from the CI StackSet; this is only
-# for an account outside it.
+# Only for an account that doesn't have GitHub's provider yet.
 
 data "aws_caller_identity" "current" {}
 
@@ -134,8 +128,8 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 # ---- Alerts ------------------------------------------------------------------
-# Service alarms notify this topic. Subscribe the on-call address or a chat
-# webhook to it once; Terraform doesn't manage the subscriptions.
+# Service alarms go here. Subscribe the on-call address or a chat webhook to
+# it.
 
 resource "aws_sns_topic" "alerts" {
   count             = var.platform.alerts_topic == null ? 0 : 1
@@ -145,8 +139,7 @@ resource "aws_sns_topic" "alerts" {
 }
 
 # ---- Blue-green and canary deploys -------------------------------------------
-# ECS moves traffic between each service's two target groups itself, by
-# editing the listener rule with this role.
+# ECS uses this role to shift traffic during a deploy.
 
 resource "aws_iam_role" "deploy_infra" {
   count = var.platform.deploy_infra_role == null ? 0 : 1
@@ -169,9 +162,8 @@ resource "aws_iam_role_policy_attachment" "deploy_infra" {
 }
 
 # ---- WAF ---------------------------------------------------------------------
-# Cloudflare sits in front, so the load balancer only ever sees Cloudflare's
-# addresses. The rate limit therefore keys on CF-Connecting-IP, and the IP
-# reputation list (which checks the source address) is left out.
+# For a load balancer behind Cloudflare: the rate limit uses the visitor's
+# address from CF-Connecting-IP.
 
 resource "aws_wafv2_web_acl" "this" {
   count       = var.platform.waf_acl == null ? 0 : 1

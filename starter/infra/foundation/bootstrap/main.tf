@@ -1,13 +1,12 @@
-# Bootstrap: the state bucket and the CI roles, in the management account.
-# Every other stack's backend and CI sign-in depend on this one.
+# The first stack: the bucket that holds Terraform's state, and the roles CI
+# signs in with. Every other stack depends on it.
 #
-# Jumpstart's aws.sh (run in AWS CloudShell) applies this the first time: it
-# uses local state until the bucket exists, then moves the state into it.
-# After that, by hand:
+# The setup guide applies it the first time. After that, by hand:
 #   terraform init -backend-config=backend.hcl && terraform apply
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
-# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
+# every 1.x release on the next plan. Your settings come from
+# ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -25,8 +24,7 @@ module "config" {
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
-# The state bucket's region (client.regions.state, else the primary). IAM
-# and the OIDC provider are global.
+# The state bucket's region (client.regions.state, else the primary).
 provider "aws" {
   region = module.config.aws.state_region
   default_tags {

@@ -1,15 +1,12 @@
 # AWS Backup for one environment, or a vault that only receives copies.
 #
-#   env vault + plan    each protected env: daily and monthly backups of
-#                       everything tagged backup=jumpstart, kept in its own
-#                       vault, optionally copied on.
-#   air-gapped vault    the backup account (enterprise): compliance-locked,
-#                       so no one, root included, deletes a copy early.
-#   second-region vault a copy outside the primary region (copy_region).
+#   environment vault  daily and monthly backups of everything tagged
+#                      backup=jumpstart, copied on if you want
+#   air-gapped vault   in the backup account; nobody can delete a copy early
+#   second region      a copy outside the primary region
 #
-# Cross-account copies of RDS need the database's own KMS key shared with
-# the backup account (aws-postgres key_user_account_ids), and the management
-# account must turn cross-account backup on (aws-organization does).
+# To copy databases to another account, share their KMS key with it
+# (aws-postgres key_user_account_ids).
 
 locals {
   standard   = var.vault.kind == "standard"
@@ -45,9 +42,8 @@ resource "aws_backup_vault" "this" {
   }
 }
 
-# GOVERNANCE: deletions need a special permission, and the lock can be
-# lifted. COMPLIANCE: after 3 days the lock is permanent; nobody can shorten
-# retention or delete a recovery point early.
+# GOVERNANCE: the lock can be lifted with a special permission.
+# COMPLIANCE: permanent after 3 days; nobody can delete a backup early.
 resource "aws_backup_vault_lock_configuration" "this" {
   count               = local.standard && var.vault.lock != null ? 1 : 0
   backup_vault_name   = aws_backup_vault.this[0].name
@@ -165,8 +161,7 @@ resource "aws_backup_plan" "this" {
   depends_on = [aws_backup_vault.this, aws_backup_logically_air_gapped_vault.this]
 }
 
-# Everything in this account tagged backup=jumpstart. aws-postgres tags
-# protected databases when the scale has a backup plan.
+# Everything in this account tagged backup=jumpstart.
 resource "aws_backup_selection" "this" {
   count        = local.has_plan ? 1 : 0
   name         = var.plan.selection
@@ -181,8 +176,8 @@ resource "aws_backup_selection" "this" {
 }
 
 # ---- Restore testing -----------------------------------------------------------
-# On the 2nd of each month, restore the latest recovery point of each
-# database into its own subnets, check it comes up, then delete it.
+# Each month, restores every database's latest backup, checks it and deletes
+# it.
 
 resource "aws_backup_restore_testing_plan" "this" {
   count               = local.has_plan && try(var.plan.restore_testing, false) ? 1 : 0

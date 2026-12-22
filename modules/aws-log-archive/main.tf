@@ -1,30 +1,13 @@
-# The org's log archive, in the account that holds the logs (security-audit
-# unless a client split out security-logs), plus the organization trail that
-# writes into it from the management account (unless logs.org_trail is
-# false).
+# The organization's logs, kept where nobody can change or delete them, and the
+# organization-wide CloudTrail that writes them.
 #
-#   archive bucket  CloudTrail. Object Lock on every object: GOVERNANCE or
-#                   COMPLIANCE for retention_days, then deleted.
-#   network bucket  load balancer access logs and VPC flow logs. Versioned
-#                   and protected by the baseline SCP, not Object Lock: ELB
-#                   writes only with SSE-S3, and neither ELB nor flow logs
-#                   document Object Lock support.
-#   evidence bucket the SOC 2 evidence locker, when logs.evidence is set
-#                   (docs/soc2.md): one JSON snapshot a night from the ci
-#                   repo's nightly workflow, locked like the archive for its
-#                   own retention_days. Only aws-security-evidence-role may
-#                   write it, and that role may do nothing else;
-#                   aws-security-evidence-reader-role only reads it, for the
-#                   auditor export.
+#   archive bucket   CloudTrail, locked for retention_days
+#   network bucket   load balancer access logs and VPC flow logs
+#   evidence bucket  nightly SOC 2 snapshots, when logs.evidence is set
+#                    (docs/soc2.md)
 #
-# With logs.siem set, the SIEM add-on (../aws-siem, docs/siem.md) runs here too:
-# it reads each new object in the archive bucket and keeps its own under siem/.
-#
-# Every name matches aws-security-*-logs-*-s3, so the baseline SCP stops anyone
-# but CI changing their settings and anyone at all deleting their objects.
-# Objects move to Glacier Instant Retrieval after archive_after_days. S3 skips
-# objects under 128 KB, which Glacier IR would bill as 128 KB anyway, so most
-# small log files rightly stay in Standard.
+# Logs move to cheaper storage (Glacier Instant Retrieval) after
+# archive_after_days. With logs.siem set, it also adds the SIEM (docs/siem.md).
 
 data "aws_caller_identity" "logs" {}
 data "aws_caller_identity" "mgmt" {
@@ -44,7 +27,7 @@ locals {
     },
     local.evidence == null ? {} : { evidence = format(var.aws.log_bucket_format, local.evidence.name, data.aws_caller_identity.logs.account_id) },
   )
-  # Days each bucket keeps an object. The lock ends a day before expiry.
+  # Days each bucket keeps an object.
   retention_days = {
     archive  = var.logs.retention_days
     network  = var.logs.retention_days
@@ -88,7 +71,7 @@ resource "aws_s3_bucket_versioning" "this" {
   }
 }
 
-# SSE-S3: the only encryption ELB access logs accept.
+# The encryption load balancer logs need.
 resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
   for_each = local.buckets
   bucket   = aws_s3_bucket.this[each.key].id
@@ -131,7 +114,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     status = "Enabled"
     filter {}
 
-    # Snapshots are a few KB, which Glacier IR would bill as 128 KB.
+    # Snapshots are too small to gain from Glacier.
     dynamic "transition" {
       for_each = each.key == "evidence" ? [] : [1]
       content {
@@ -139,7 +122,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
         storage_class = "GLACIER_IR"
       }
     }
-    # A day past the lock, so the lock has always expired first.
+    # A day after the lock ends.
     expiration {
       days = local.retention_days[each.key] + 1
     }
@@ -217,8 +200,7 @@ resource "aws_s3_bucket_policy" "network" {
   depends_on = [aws_s3_bucket_public_access_block.this]
 }
 
-# Only the nightly job writes snapshots, and the SCP keeps anyone but CI from
-# changing this policy, so nobody else can add to the record either.
+# Only the nightly job writes snapshots.
 resource "aws_s3_bucket_policy" "evidence" {
   count  = local.evidence == null ? 0 : 1
   bucket = aws_s3_bucket.this["evidence"].id
@@ -239,9 +221,7 @@ resource "aws_s3_bucket_policy" "evidence" {
   depends_on = [aws_s3_bucket_public_access_block.this]
 }
 
-# The nightly workflow's role: GitHub OIDC from the ci repo's main branch (or
-# its infra environment), allowed to add snapshots and nothing else. It
-# can't read, overwrite a locked version, or delete.
+# The nightly job's role: it can add snapshots, and nothing else.
 resource "aws_iam_role" "evidence" {
   count                = local.evidence == null ? 0 : 1
   name                 = local.evidence.role
@@ -262,8 +242,7 @@ resource "aws_iam_role" "evidence" {
   })
 }
 
-# The auditor export's role: the same trust, allowed to list and read
-# snapshots and their locks, and nothing else. It can't add to the record.
+# The auditor export's role: it can read snapshots, and nothing else.
 resource "aws_iam_role" "evidence_reader" {
   count                = local.evidence == null ? 0 : 1
   name                 = local.evidence.reader_role
@@ -324,11 +303,9 @@ locals {
 }
 
 # ---- Organization trail (management account) -----------------------------------
-# Every account, every region, management events, with digest files so any
-# change to a log file can be detected. Enterprise adds S3 object-level
-# events, except on the log buckets themselves. The free scale has no trail
-# (logs.org_trail false): each account keeps CloudTrail's free 90-day event
-# history, and the archive bucket waits, empty, for the trail to be turned on.
+# Management events from every account and region, with digest files that show
+# any tampering. Off at the free scale, where each account keeps CloudTrail's
+# free 90-day history.
 
 moved {
   from = aws_cloudtrail.org

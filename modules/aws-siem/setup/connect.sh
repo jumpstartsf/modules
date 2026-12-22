@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Connects one system to the SIEM: stores its read-only credential, encrypted,
-# in Parameter Store in the log account. Jumpstart's app gives the command.
+# in Parameter Store in the log account. Jumpstart's app gives you the command.
 #
-# Run in AWS CloudShell, in the log account, as an administrator. Run it again
-# to replace a credential. Nothing is printed or sent anywhere else.
+# Run it in AWS CloudShell, in the log account, as an administrator. Run it
+# again to replace a credential. Nothing is printed or sent anywhere else.
 #
 #   bash connect.sh github --account <log account> --region <region> --org <org> --code <code from GitHub>
 #   bash connect.sh github --account … --region … --org <org> --app-id <id> --key-file <file.pem>   (a new key)
@@ -36,7 +36,7 @@ done
 umask 077
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 
-# The wrong account is the easy mistake: the SIEM would never see it there.
+# It has to be the log account: the SIEM looks nowhere else.
 here=$(aws sts get-caller-identity --query Account --output text)
 [ "$here" = "$account" ] || die "This is account $here, but the SIEM runs in $account. Open CloudShell there and run this again."
 
@@ -52,7 +52,7 @@ case "$system" in
     [ -n "$org" ] || die "--org is needed."
     if [ -n "$code" ]; then
       [[ "$code" =~ ^[A-Za-z0-9_-]+$ ]] || die "That code doesn't look right. Copy the command from Jumpstart's app."
-      # GitHub hands over the app's key once, for a code that works for one hour.
+      # The code works once, for an hour.
       curl -fsS -X POST -H "Accept: application/vnd.github+json" -o "$tmp/app.json" "https://api.github.com/app-manifests/$code/conversions" \
         || die "GitHub didn't accept the code. It works once, for an hour. Delete the app at https://github.com/organizations/$org/settings/apps and create it again from Jumpstart's app."
       owner=$(jq -r '.owner.login' "$tmp/app.json")
@@ -83,7 +83,7 @@ case "$system" in
     printf '\nStored, and the token can read the audit log.\n' ;;
   google)
     [ -n "$audience" ] && [ -n "$service_account" ] && [ -n "$admin" ] || die "--audience, --service-account and --admin are needed. The Google Cloud script prints this command."
-    # No secret here: Google trusts the collector's AWS role itself.
+    # No secret here: Google trusts the collector's AWS role.
     jq -cn --arg audience "$audience" --arg sa "$service_account" --arg admin "$admin" '{audience: $audience, service_account: $sa, admin: $admin}' > "$tmp/google.json"
     store google "$tmp/google.json"
     printf '\nStored.\n' ;;

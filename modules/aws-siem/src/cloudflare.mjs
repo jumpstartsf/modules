@@ -1,5 +1,4 @@
-// Cloudflare: the account audit log (version 2), with a token that can read
-// it and nothing else.
+// Reads Cloudflare's account audit log, with a read-only token.
 import { startOf, unseen } from "./window.mjs";
 
 const OVERLAP_MS = 15 * 60 * 1000;

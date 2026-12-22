@@ -1,16 +1,12 @@
-# Org logs: the archive and network log buckets in the log account
-# (security-logs if the client has one, otherwise security-audit) and the
-# org CloudTrail in the management account. Runs after aws-org.
+# Your audit trail: the org's CloudTrail and the locked buckets that keep it,
+# in security-logs if you have that account, otherwise security-audit. Runs
+# after aws-org.
 #   terraform init -backend-config=backend.hcl
 #
-# This is the pattern for every stack that reaches a member account. The
-# default provider is the management account, where state lives. Each member
-# account gets its own provider that signs in there directly:
-#   - in CI, with the GitHub OIDC token as that account's
-#     aws-<scope>-terraform-<plan|apply>-role (Jumpstart's workflows set
-#     ci_role and oidc_token_file);
-#   - on a person's machine, through OrganizationAccountAccessRole from their
-#     management-account session (break-glass only; CI applies).
+# Every stack that works in a member account signs in the way this one does: in
+# CI, with GitHub's sign-in token as that account's plan or apply role; on a
+# person's machine, from their management-account session (for emergencies
+# only; CI applies).
 
 terraform {
   required_version = ">= 1.10"
@@ -112,7 +108,7 @@ output "network_bucket" {
   value = module.log_archive.network_bucket
 }
 
-# The SOC 2 evidence locker (modules' docs/soc2.md), or null when it is off.
+# The SOC 2 evidence locker (Jumpstart's docs/soc2.md), or null when it is off.
 output "evidence_bucket" {
   value = module.log_archive.evidence_bucket
 }

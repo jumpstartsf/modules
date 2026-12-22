@@ -1,9 +1,8 @@
-# Each quarter: a PR that adds infra/access-reviews/<yyyy>-q<n>.md, listing
-# everyone's access from jumpstart.yaml and what changed since the last
-# review. The compliance.access_reviewers teams (default admin) sign it off
-# by approving (SOC 2 CC6.2, CC6.3; Jumpstart's docs/soc2.md, "Access
-# reviews"). Opened with the access agent's GitHub App, so the PR's checks
-# run. Replace JUMPSTART_OWNER.
+# Each quarter, opens a pull request that lists everyone's access and what
+# changed since the last review. The compliance.access_reviewers teams sign it
+# off by approving (SOC 2 CC6.2, CC6.3; Jumpstart's docs/soc2.md, "Access
+# reviews"). Uses the same GitHub App as access-request.yml. Replace
+# JUMPSTART_OWNER.
 name: access review
 
 on:

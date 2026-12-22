@@ -1,37 +1,29 @@
-# Jumpstart's own monitoring hub (docs/monitoring.md), in the account named by
-# monitoring_hub.account in Jumpstart's own jumpstart.yaml:
-#   aws-security-monitoring-sink          one OAM sink per region in
-#                                       monitoring_hub.regions; a client links
-#                                       to the one in its primary region
-#   aws-security-monitoring-bus           event bus clients forward alerts to,
-#                                       in the primary region (rules in other
-#                                       regions send to it across regions)
-#   aws-security-monitoring-alerts-rule   pages on the alerts that need a person
-#   aws-security-monitoring-alerts-sns    the page; monitoring_hub.alert_emails get it
-#   aws-security-monitoring-reader-role   the only principal client read roles
-#                                       trust; assumes them with each client's
-#                                       external ID
-# With monitoring_hub.console on (Jumpstart's console, jumpstartsf/console):
-#   aws-security-monitoring-console-role  the console signs in here with its
-#                                       own OIDC tokens (no stored AWS key)
-#                                       and may only assume the reader role and
-#                                       clients' SIEM search roles (docs/siem.md),
-#                                       which the reader role can't
-#   aws-security-monitoring-console-rule  every client event on the bus, OK
-#   aws-security-monitoring-console-sns   states included, pushed to the
-#                                       console's ingest URL over HTTPS; the
-#                                       console checks SNS's signature
-# Only orgs listed under monitoring_hub.clients can link or send events.
+# The receiving side of monitoring: one account that watches many
+# organizations. Jumpstart uses it to watch its clients (docs/monitoring.md); a
+# client doesn't need it.
+#
+#   aws-security-monitoring-sink          shared metrics, logs and traces, one
+#                                         sink per region
+#   aws-security-monitoring-bus           alerts from clients
+#   aws-security-monitoring-alerts-rule   picks the alerts that need a person
+#   aws-security-monitoring-alerts-sns    pages monitoring_hub.alert_emails
+#   aws-security-monitoring-reader-role   the only role clients let in
+#
+# With monitoring_hub.console on, for Jumpstart's monitoring API:
+#   aws-security-monitoring-console-role  signs in without a stored key
+#   aws-security-monitoring-console-rule  forwards every client event
+#   aws-security-monitoring-console-sns   to the API
+#
+# Only the organizations in monitoring_hub.clients can connect.
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
   account_id = data.aws_caller_identity.current.account_id
-  # With no clients yet, the sinks and bus accept nothing.
+  # With no clients, nothing can connect.
   has_clients = length(var.hub.org_ids) > 0
-  # Identity Center roles have a generated suffix and sit under a path, so
-  # the trust matches them by pattern on aws:PrincipalArn.
+  # Identity Center adds a suffix to role names, so match them by pattern.
   console = try(var.hub.console, null)
   reader_patterns = concat(
     [for ps in var.hub.reader_permission_sets : "arn:aws:iam::${local.account_id}:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${ps}_*"],
@@ -43,8 +35,7 @@ locals {
 
 # ---- OAM sink ------------------------------------------------------------------
 
-# OAM is regional, so each region gets its own sink. The provider's
-# per-resource region (AWS provider 6) avoids one provider per region.
+# One sink per region, through the provider's per-resource region.
 resource "aws_oam_sink" "this" {
   for_each = toset(var.hub.regions)
   region   = each.key
@@ -94,7 +85,7 @@ resource "aws_cloudwatch_event_bus_policy" "this" {
   })
 }
 
-# EventBridge can't use the AWS-managed SNS key, so the topic has its own.
+# EventBridge needs a customer-managed key to publish to an encrypted topic.
 resource "aws_kms_key" "alerts" {
   description         = "Encrypts ${var.hub.alerts_topic}."
   enable_key_rotation = true
@@ -141,7 +132,7 @@ resource "aws_sns_topic_policy" "alerts" {
   })
 }
 
-# Each address confirms once from AWS's email; until then it gets nothing.
+# Each address confirms once by email.
 resource "aws_sns_topic_subscription" "alerts" {
   for_each  = toset(try(var.hub.alert_emails, []))
   topic_arn = aws_sns_topic.alerts.arn
@@ -188,7 +179,7 @@ resource "aws_cloudwatch_event_target" "alerts" {
 }
 
 # ---- Reader role ---------------------------------------------------------------
-# Clients' read roles trust this role by ARN, so its name must not change.
+# Clients trust this role by ARN, so its name must not change.
 
 resource "aws_iam_role" "reader" {
   name                 = var.hub.reader_role
@@ -201,13 +192,13 @@ resource "aws_iam_role" "reader" {
       Effect    = "Allow"
       Principal = { AWS = [for a in local.reader_accounts : "arn:aws:iam::${a}:root"] }
       Action    = "sts:AssumeRole"
-      # Only these roles in those accounts, never anyone else there.
+      # Only these roles in those accounts.
       Condition = { ArnLike = { "aws:PrincipalArn" = local.reader_patterns } }
     }]
   })
 
   lifecycle {
-    # Recreating it breaks every client's trust until their StackSet reapplies.
+    # Recreating it would cut off every client.
     prevent_destroy = true
   }
 }
@@ -225,7 +216,7 @@ resource "aws_iam_role_policy" "reader" {
         Resource = [for r in var.hub.client_roles : "arn:aws:iam::*:role/${r}"]
       },
       {
-        # What the clients' links share into this account.
+        # What clients share with this account.
         Sid    = "ReadSharedTelemetry"
         Effect = "Allow"
         Action = [
@@ -242,9 +233,8 @@ resource "aws_iam_role_policy" "reader" {
 }
 
 # ---- Console -------------------------------------------------------------------
-# Jumpstart's console reads through the reader role like a person would. It
-# proves who it is with a token it signs itself (an OIDC issuer at
-# console.issuer), so no AWS key is stored anywhere.
+# Jumpstart's monitoring API signs in with tokens it issues itself, so no AWS
+# key is stored.
 
 resource "aws_iam_openid_connect_provider" "console" {
   count          = local.console == null ? 0 : 1
@@ -289,9 +279,7 @@ resource "aws_iam_role_policy" "console" {
   })
 }
 
-# Every client event, not only the ones that page, so the console sees alarms
-# clear and low findings too. SNS signs each message; the console checks the
-# signature and the topic, so no shared secret is needed.
+# Every client event, so the API also sees alarms clear.
 resource "aws_sns_topic" "console" {
   count             = try(local.console.ingest_url, null) == null ? 0 : 1
   name              = var.hub.console_topic
@@ -333,7 +321,7 @@ resource "aws_cloudwatch_event_target" "console" {
   arn            = aws_sns_topic.console[0].arn
 }
 
-# The console confirms the subscription itself when SNS first calls it.
+# The API confirms the subscription itself.
 resource "aws_sns_topic_subscription" "console" {
   count                  = try(local.console.ingest_url, null) == null ? 0 : 1
   topic_arn              = aws_sns_topic.console[0].arn

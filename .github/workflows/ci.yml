@@ -1,7 +1,5 @@
-# Format, validate every module, run the mocked tests, the on-prem runner
-# bridge's and the SIEM's tests, scan with Trivy, and commits for secrets. The
-# starter's stacks are skipped: their module sources carry the
-# JUMPSTART_OWNER placeholder until a client copies them.
+# Checks every change: format, validate, module tests, runner and SIEM tests, a
+# Trivy scan and a secret scan.
 name: ci
 
 on:

@@ -192,8 +192,7 @@ class Docker:
         """This machine's name, the job network, and a job image no older than IMAGE_AGE."""
         now = time.time() if now is None else now
         if not self.machine:
-            # Unnamed in the config: this Docker Engine's own ID, so two
-            # machines never take each other's runners for their own.
+            # With no name in the config, this Docker Engine's own ID.
             engine = self._docker("info", "--format", "{{.ID}}").strip()
             if not engine:
                 raise OSError("docker info gave no engine ID")
@@ -235,8 +234,8 @@ class Docker:
         return out
 
     def create(self, name, pool, jit):
-        # -e with a name only: the config stays off the command line. The
-        # runner reads it from there and drops it from its environment.
+        # The runner's config goes in its environment, never on the command
+        # line.
         self._docker("run", "-d", "--init", "--name", name, "--label", self.LABEL, "--network", self.NETWORK,
                      "--cpus", str(pool["cpu"]), "--memory", f"{int(pool['memory_mb'])}m", "--pids-limit", "4096",
                      "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -256,7 +255,7 @@ dir="$HOME/actions-runner"
 if [ ! -x "$dir/run.sh" ]; then
   v={RUNNER_VERSION}
   tgz="actions-runner-{platform}-$v.tar.gz"
-  # The release notes carry each tarball's SHA-256 between markers.
+  # The release notes carry each download's SHA-256.
   want=$(curl -fsSL "https://api.github.com/repos/actions/runner/releases/tags/v$v" \\
     | python3 -c 'import json,re,sys; b=json.load(sys.stdin)["body"]; print(re.search(r"BEGIN SHA {platform} -->([0-9a-f]{{64}})", b).group(1))')
   curl -fsSLo "/tmp/$tgz" "https://github.com/actions/runner/releases/download/v$v/$tgz"
@@ -361,7 +360,7 @@ def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
         elif vm.get("status") == "finished":
             reason = "its runner finished its job"
         elif vm.get("status") == "failed":
-            # A container that fails at once would otherwise be replaced on every pass.
+            # Wait before replacing a container that failed at once.
             if a > RETRY_WAIT or not isinstance(host, Docker):
                 reason = f"it failed: {vm.get('status_message', '')}"
         elif a > 2 * MAX_AGE:
@@ -375,7 +374,7 @@ def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
         elif runner is not None and runner.get("status") != "online" and a > BOOT_GRACE:
             reason = "its runner never came online"
         if reason:
-            # GitHub first: it refuses if the runner took a job since we looked.
+            # GitHub first: it refuses if the runner has just taken a job.
             if runner is not None and not github.delete_runner(runner["id"]) and vm.get("status") == "running" and a <= 2 * MAX_AGE:
                 live.append(vm)
                 continue

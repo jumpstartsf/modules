@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Sets up the Orchard controller and the Jumpstart runner bridge on one Mac
-# (it can also be a worker). Run as the admin user that will own them:
+# Sets up the Orchard controller and Jumpstart's runner bridge on one always-on
+# Mac (runners/onprem/README.md). Run it as the admin user that will own them:
 #   ./install-controller.sh <controller hostname> <bridge config .json> <runner app key .pem>
-# The config is `terraform output -json onprem_bridge` from infra/foundation/ci-runners.
+# The config is `terraform output -json onprem_bridge` from
+# infra/foundation/ci-runners.
 set -euo pipefail
 
 host=${1:?controller hostname, e.g. orchard.example.com}
@@ -78,8 +79,7 @@ plist dev.jumpstart.runner-bridge /usr/bin/python3 "$home/bridge.py" --config "$
 
 echo
 echo "Controller: $url (certificate: $cert)"
-# The Cloudflare tunnel checks the origin against this certificate and the
-# name it carries (originServerName), so print both for its config.
+# For the Cloudflare tunnel's config, if you use one.
 cert_name=$(openssl x509 -in "$cert" -noout -ext subjectAltName 2>/dev/null | sed -n 's/.*DNS:\([^,]*\).*/\1/p' | head -1)
 [ -n "$cert_name" ] || cert_name=$(openssl x509 -in "$cert" -noout -subject -nameopt multiline | sed -n 's/^ *commonName *= *//p')
 echo "Certificate name (the tunnel's originServerName): $cert_name"
