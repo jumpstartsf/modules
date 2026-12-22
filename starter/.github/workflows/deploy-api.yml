@@ -125,8 +125,10 @@ jobs:
         id="smoke-$GITHUB_RUN_ID"
         trap 'docker rm -f "$id" "$id-db" >/dev/null; docker network rm "$id" >/dev/null' EXIT
         docker network create "$id"
+        db=public.ecr.aws/docker/library/postgres:17-alpine
+        for try in 1 2 3 4; do docker pull --quiet "$db" && break; sleep "$((try * 10))"; done
         docker run -d --name "$id-db" --network "$id" --network-alias db \
-          -e POSTGRES_USER=app -e POSTGRES_PASSWORD=password public.ecr.aws/docker/library/postgres:17-alpine
+          -e POSTGRES_USER=app -e POSTGRES_PASSWORD=password "$db"
         timeout 60 sh -c "until docker exec $id-db pg_isready --host 127.0.0.1 --username app; do sleep 1; done"
         docker run -d --name "$id" --network "$id" -p 127.0.0.1::8080 -e PGSSLMODE=disable \
           -e DB_HOST=db -e DB_PORT=5432 -e DB_NAME=app -e DB_USER=app -e DB_PASSWORD=password "$IMAGE"

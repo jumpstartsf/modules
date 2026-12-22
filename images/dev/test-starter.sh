@@ -40,7 +40,9 @@ own 1000:1000
 
 inside() { docker compose exec -T dev "$@"; }
 step "the container starts and sets itself up"
-docker compose up --quiet-pull --detach --build --wait
+# AWS's public registry limits how fast one address can pull, and CI machines share theirs.
+for try in 1 2 3 4; do docker compose pull --quiet --ignore-buildable --policy missing && break; sleep "$((try * 10))"; done
+docker compose up --detach --build --wait
 inside bash .devcontainer/setup.sh
 inside bash -ic '[ "$DB_HOST" = db ] && [ "$(command -v dev)" = /workspace/.devcontainer/bin/dev ]'
 inside claude --version
