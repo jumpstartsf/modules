@@ -406,9 +406,11 @@ locals {
     active = (local.sandbox_on && p.status == "active" && !p.jumpstart && try(local.c.people[i].sandbox, true) != false
     && (try(local.c.people[i].sandbox, null) != null || length(setintersection(p.teams, local.sandbox_in.teams)) > 0))
     budget_usd = try(local.c.people[i].sandbox.budget_usd, local.sandbox_in.budget_usd)
-    valid      = try(local.c.people[i].sandbox, true) == null || can(tobool(try(local.c.people[i].sandbox, true))) || can(keys(local.c.people[i].sandbox))
+    # An explicit null on the person means never, so try() must pass it on.
+    delete_after_days = try(local.c.people[i].sandbox.delete_after_days, local.sandbox_in.delete_after_days)
+    valid             = try(local.c.people[i].sandbox, true) == null || can(tobool(try(local.c.people[i].sandbox, true))) || can(keys(local.c.people[i].sandbox))
     unknown = [
-      for k in try(keys(local.c.people[i].sandbox), []) : k if !contains(["name", "budget_usd"], k)
+      for k in try(keys(local.c.people[i].sandbox), []) : k if !contains(["name", "budget_usd", "delete_after_days"], k)
     ]
   }]
   # Grouped by name, so a clash reaches bad_sandbox instead of failing here.
@@ -422,7 +424,21 @@ locals {
       name      = "aws-sandbox-${name}-budget"
       limit_usd = try(tonumber(group[0].budget_usd), 0)
     }
+    delete_after_days = try(tonumber(group[0].delete_after_days), null)
   } }
+  # The nightly cleanup: a role in every sandbox account that only main's
+  # infra jobs can use, and one in the management account that finds the
+  # accounts, reads their budgets and keeps the cleanup's record. Null: off.
+  sandbox_cleanup = local.ci_repo == null || alltrue([for a in values(local.sandbox_accounts) : a.delete_after_days == null]) ? null : {
+    role          = "aws-sandbox-cleanup-role"
+    mgmt_role     = "aws-mgmt-sandbox-cleanup-role"
+    stackset      = "aws-sandbox-cleanup-stackset"
+    subjects      = local.ci_main_subjects
+    state_prefix  = "sandbox-cleanup/" # in the state bucket
+    warn_days     = local.sandbox_in.warn_days
+    keep_max_days = local.sandbox_in.keep_max_days
+    keep_tag      = "jumpstart:keep-until"
+  }
   sandbox_owners = { for k, a in local.sandbox_accounts : k => a.owner if a.active }
   sandbox_permission_sets = length(local.sandbox_owners) == 0 || !contains(keys(local.aws_settings.roles), local.sandbox_in.role) ? {} : {
     "aws-sandbox-${local.sandbox_in.role}-ps" = {
@@ -445,11 +461,13 @@ locals {
       [for t in local.sandbox_in.teams : "features.sandbox.teams: ${t} is not a team under access" if !contains(keys(local.access), t)],
       contains(keys(local.aws_settings.roles), local.sandbox_in.role) ? [] : ["features.sandbox.role: ${local.sandbox_in.role} is not a key of aws.roles"],
       length(local.sandbox_in.alert_percents) <= 4 && alltrue([for p in local.sandbox_in.alert_percents : try(p > 0 && p < 100, false)]) ? [] : ["features.sandbox.alert_percents must be up to 4 numbers between 0 and 100"],
+      [for k in ["warn_days", "keep_max_days"] : "features.sandbox.${k} must be a whole number of days, 1 or more" if !try(local.sandbox_in[k] >= 1 && floor(local.sandbox_in[k]) == local.sandbox_in[k], false)],
       flatten([for s in local.sandbox_people : [for problem in concat(
-        s.valid ? [] : ["sandbox must be true, false or { budget_usd, name }"],
-        [for k in s.unknown : "sandbox.${k} is not a setting; use name or budget_usd"],
+        s.valid ? [] : ["sandbox must be true, false or { budget_usd, delete_after_days, name }"],
+        [for k in s.unknown : "sandbox.${k} is not a setting; use name, budget_usd or delete_after_days"],
         can(regex("^[a-z0-9]([a-z0-9-]{0,22}[a-z0-9])?$", s.name)) ? [] : ["the sandbox name ${s.name} must be 1-24 lowercase letters, digits or dashes; set sandbox: { name: ... }"],
         try(tonumber(s.budget_usd) >= 1, false) ? [] : ["the sandbox budget_usd must be a number, 1 or more"],
+        s.delete_after_days == null || try(tonumber(s.delete_after_days) >= 1 && floor(tonumber(s.delete_after_days)) == tonumber(s.delete_after_days), false) ? [] : ["the sandbox delete_after_days must be a whole number of days, 1 or more, or null for never"],
         length(local.sandbox_by_name[s.name]) == 1 ? [] : ["the sandbox name ${s.name} is also ${join(", ", [for o in local.sandbox_by_name[s.name] : o.email if o.email != s.email])}'s; set sandbox: { name: ... } on the newer person"],
         # AWS's limit on an account's root address.
         length(local.sandbox_accounts["sandbox-${s.name}"].email) <= 64 ? [] : ["the account address ${local.sandbox_accounts["sandbox-${s.name}"].email} is over AWS's 64 characters; set a shorter sandbox: { name: ... }"],

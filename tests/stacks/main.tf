@@ -273,6 +273,10 @@ output "sandbox" {
   value = module.organization.sandbox
 }
 
+output "sandbox_cleanup" {
+  value = module.organization.sandbox_cleanup
+}
+
 output "sandbox_assignments" {
   value = module.sso.sandbox_assignments
 }

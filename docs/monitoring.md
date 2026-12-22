@@ -66,7 +66,7 @@ which lasts an hour.
 | Metadata | Read | Required by GitHub |
 | Contents | Write | Read `jumpstart.yaml`, push the branch for a PR, and start `runner-fallback.yml` ([runners.md](runners.md#when-none-of-your-machines-is-free)) |
 | Pull requests | Write | Open PRs: version bumps, people, engineer grants |
-| Actions | Read | Read apply runs and download the `jumpstart-report` artifact |
+| Actions | Read | Read apply runs and download the `jumpstart-report` and `jumpstart-sandbox` artifacts |
 | Checks | Read | Show a PR's plan and approval checks |
 
 It has no `workflows` permission, so it can't change `.github/workflows/`,
@@ -173,6 +173,10 @@ JSON file, kept as the run's `jumpstart-report` artifact for 14 days:
 Jumpstart's monitoring API reads the artifact through the GitHub App, and
 the console and the client's own view in Jumpstart's app show it. Nothing
 leaves the client's repo otherwise.
+
+`sandbox-cleanup.yml` keeps a second artifact, `jumpstart-sandbox`, that the
+app's Sandboxes tab reads: per [sandbox account](sandbox.md#cleanup) its
+owner, spend, resource names, and what is deleted when.
 
 ## Engineer access
 

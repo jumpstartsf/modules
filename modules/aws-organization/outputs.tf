@@ -78,3 +78,11 @@ output "sandbox" {
     budget_usd = a.budget.limit_usd
   } }
 }
+
+output "sandbox_cleanup" {
+  description = "The nightly cleanup's roles in the sandbox accounts and the management account, or null when nothing is deleted."
+  value = local.sandbox_cleanup == null ? null : {
+    role_name     = local.sandbox_cleanup.role
+    mgmt_role_arn = aws_iam_role.sandbox_cleanup[0].arn
+  }
+}

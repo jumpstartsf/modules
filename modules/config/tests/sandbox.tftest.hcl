@@ -32,6 +32,58 @@ run "one_account_per_person" {
   }
 }
 
+run "cleans_up_after_days" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/sandbox.yaml"
+  }
+
+  assert {
+    condition     = output.aws.sandbox.accounts["sandbox-ana-ruiz"].delete_after_days == 30 && output.aws.sandbox.accounts["sandbox-big2"].delete_after_days == null
+    error_message = "A person's own delete_after_days wins over the client's, and null means never."
+  }
+  assert {
+    condition     = output.aws.sandbox.cleanup.role == "aws-sandbox-cleanup-role" && output.aws.sandbox.cleanup.subjects == tolist(["repo:test/app:environment:infra"]) && output.aws.sandbox.cleanup.warn_days == 3
+    error_message = "The cleanup roles trust main's infra environment only."
+  }
+}
+
+run "cleanup_defaults" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/lean.yaml"
+  }
+
+  assert {
+    condition     = output.aws.sandbox.accounts["sandbox-a"].delete_after_days == 14
+    error_message = "Two weeks by default."
+  }
+  assert {
+    condition     = output.aws.sandbox.cleanup.subjects == tolist(["repo:test/app:ref:refs/heads/main"])
+    error_message = "GitHub Free has no environments on private repos, so there the roles trust main."
+  }
+}
+
+run "no_cleanup_without_ci" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/enterprise-overrides.yaml"
+  }
+
+  assert {
+    condition     = output.ci.repo == null && output.aws.sandbox.cleanup == null
+    error_message = "With no infra repo, nothing runs the cleanup, so it makes no roles."
+  }
+}
+
+run "rejects_sandbox_days" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/sandbox-bad-days.yaml"
+  }
+  expect_failures = [output.client]
+}
+
 run "every_scale_but_free" {
   command = plan
   variables {

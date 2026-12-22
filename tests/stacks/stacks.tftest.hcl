@@ -335,7 +335,7 @@ run "free_applies" {
     error_message = "Free has no GuardDuty."
   }
   assert {
-    condition     = length(output.sandbox) == 0 && length(output.sandbox_assignments) == 0
+    condition     = length(output.sandbox) == 0 && length(output.sandbox_assignments) == 0 && output.sandbox_cleanup == null
     error_message = "Free has no sandbox accounts."
   }
   assert {
@@ -467,6 +467,10 @@ run "sandbox_applies" {
   assert {
     condition     = contains(keys(output.scp_bytes), "sandbox")
     error_message = "The Sandbox OU has its isolation SCP."
+  }
+  assert {
+    condition     = output.sandbox_cleanup.role_name == "aws-sandbox-cleanup-role" && output.scp_bytes["sandbox"] < 5120
+    error_message = "The nightly cleanup has its role, and the SCP that protects it fits."
   }
 }
 
