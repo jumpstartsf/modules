@@ -21,7 +21,7 @@ driven by one `jumpstart.yaml`.
   client's own machines, published through Cloudflare Tunnels.
 - `docs/`: how client releases, access requests and CI runners work
   (`docs/runners.md`), apps on a client's own machines (`docs/tunnels.md`),
-  each engineer's sandbox account and budget (`docs/sandbox.md`), how much
+  each engineer's sandbox account, budget and cleanup (`docs/sandbox.md`), how much
   Jumpstart may reach in a client (`docs/monitoring.md`), and the SIEM add-on
   (`docs/siem.md`).
 

@@ -350,6 +350,8 @@ output "aws" {
       alert_percents = local.sandbox_in.alert_percents
       admin_email    = try(local.accounts.mgmt.email, "")
       scp            = "aws-sandbox-isolation-scp"
+      # Deletes old resources each night (docs/sandbox.md), or null.
+      cleanup = local.sandbox_cleanup
     }
     # features.billing: one monthly cost budget over every account, alerting
     # the management account's root address. Null: no budget.

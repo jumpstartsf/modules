@@ -5,11 +5,11 @@ github: { org: test, plan: team, repos: { app: {} } }
 ci: { repo: app }
 people:
   - { email: ana.ruiz@test.example, given_name: Ana, family_name: Ruiz, teams: [engineers] }
-  - { email: big@test.example, given_name: Big, family_name: Spender, teams: [engineers], sandbox: { budget_usd: 200, name: big2 } }
+  - { email: big@test.example, given_name: Big, family_name: Spender, teams: [engineers], sandbox: { budget_usd: 200, delete_after_days: null, name: big2 } }
   - { email: out@test.example, given_name: Out, family_name: Opted, teams: [engineers], sandbox: false }
   - { email: sal@test.example, given_name: Sal, family_name: Sales, teams: [sales], sandbox: true }
   - { email: bill@test.example, given_name: Bill, family_name: Ing, teams: [billing] }
   - { email: left@test.example, given_name: Left, family_name: Behind, teams: [engineers], status: suspended }
   - { email: eng@jumpstart.example, given_name: Jump, family_name: Start, jumpstart: true }
 features:
-  sandbox: { budget_usd: 75, alert_percents: [90] }
+  sandbox: { budget_usd: 75, alert_percents: [90], delete_after_days: 30 }
