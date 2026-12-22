@@ -63,7 +63,8 @@ again within an hour is one alert. Two readings to know about:
 ## Person search
 
 Pick a person and a range of dates, and see what they did in all four systems
-in one list, newest first. It reaches back a year. Typical uses: someone's
+in one list, newest first. Everything is kept for a year. On the first day it
+holds the last week from Google and Cloudflare; AWS and GitHub start then. Typical uses: someone's
 laptop was stolen, someone left on bad terms, or an alert names a person and
 you want to see the hour around it.
 
@@ -77,8 +78,8 @@ you want to see the hour around it.
   GitHub. A GitHub login the file doesn't know is `github:<login>`, an IAM
   user `aws:<name>`, and root `aws-root`; those can be searched too.
 - **What it leaves out**: what programs do, API tokens included; GitHub
-  pushes, pull requests and code (the app can't read them); email, files and
-  chat; and reading, beyond one line per hour for each kind of AWS read.
+  pushes, pull requests and code (the app can't read them); Cloudflare Access
+  sign-ins; email, files and chat; and reading, beyond one line per hour for each kind of AWS read.
 
 ### Telling your people
 
