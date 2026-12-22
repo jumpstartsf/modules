@@ -84,6 +84,15 @@ mock_provider "aws" {
       }]
     }
   }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:us-west-2:111111111111:function:mock" }
+  }
+  mock_resource "aws_dynamodb_table" {
+    defaults = { arn = "arn:aws:dynamodb:us-west-2:111111111111:table/mock" }
+  }
+  mock_resource "aws_cloudwatch_event_rule" {
+    defaults = { arn = "arn:aws:events:us-west-2:111111111111:rule/mock" }
+  }
   mock_resource "aws_iam_openid_connect_provider" {
     defaults = { arn = "arn:aws:iam::000000000000:oidc-provider/token.actions.githubusercontent.com" }
   }
@@ -151,6 +160,10 @@ run "acme_applies" {
   assert {
     condition     = output.trail != null
     error_message = "Every scale but free has the org trail."
+  }
+  assert {
+    condition     = output.siem == null
+    error_message = "The SIEM is an add-on: off unless its switch is on."
   }
   assert {
     condition     = output.evidence.bucket == null && output.evidence.role_arn == null && output.evidence.reader == null
@@ -386,5 +399,32 @@ run "soc2_enforced_applies" {
   assert {
     condition     = output.evidence.bucket != null && output.evidence.role_arn != null && output.evidence.reader != null
     error_message = "Enforced, the log archive adds the evidence locker and its writer role."
+  }
+}
+
+# The SIEM add-on (docs/siem.md) in the log account.
+run "siem_applies" {
+  command   = apply
+  state_key = "siem"
+  variables {
+    config_file = "../../modules/config/tests/fixtures/siem.yaml"
+  }
+  override_data {
+    target = module.log_archive.module.siem[0].data.aws_caller_identity.current
+    values = { account_id = "111111111111" }
+  }
+
+  assert {
+    condition = output.siem.functions == {
+      collect = "aws-security-siem-collect-fn"
+      detect  = "aws-security-siem-detect-fn"
+      search  = "aws-security-siem-search-fn"
+      webhook = "aws-security-siem-webhook-fn"
+    }
+    error_message = "The log archive adds the SIEM's four functions."
+  }
+  assert {
+    condition     = output.siem.search_role_arn != null && output.siem.webhook_url != null
+    error_message = "With the role Jumpstart's app searches through, and the webhook URL for GitHub."
   }
 }

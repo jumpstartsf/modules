@@ -1,0 +1,28 @@
+# The SIEM add-on on a startup-scale client, with its own settings: ops may
+# search too, one trusted GitHub App, and a standing Google super admin.
+client: { name: Test, prefix: test, domain: test.example }
+identity: { provider: google-workspace, terraform_admin: terraform@test.example }
+people:
+  - { email: Lee@test.example, given_name: Lee, family_name: One, github: lee-one, teams: [admin] }
+  - { email: kim@test.example, given_name: Kim, family_name: Two, github: kim-two, teams: [ops] }
+  - { email: ana@test.example, given_name: Ana, family_name: Three, github: ana-three, teams: [engineers] }
+  - { email: old@test.example, given_name: Old, family_name: Hire, teams: [ops], status: suspended }
+access:
+  admin:
+    aws: { dev: admin, prod: readonly, shared: admin, security: admin }
+    github: admin
+    cloudflare: admin
+    google: [super-admin]
+github: { org: test, plan: team, repos: { infra: { visibility: private } } }
+ci: { repo: infra }
+cloudflare: { account_id: 0123abcd, super_admins: [Founder@test.example] }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus
+features:
+  security: { siem: true }
+siem:
+  searchers: [admin, ops]
+  trusted_github_apps: [Renovate]

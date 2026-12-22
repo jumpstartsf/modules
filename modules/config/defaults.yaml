@@ -291,6 +291,23 @@ monitoring_hub:
     audience: sts.amazonaws.com
     ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
 
+# ---- SIEM ----------------------------------------------------------------------
+# docs/siem.md. Set only when features.security.siem is on. Alerts and person
+# search reach the client through Jumpstart's app, so monitoring must be on.
+siem:
+  # Look up everything one person did, across every connected system. Tell
+  # your people their work accounts are logged before you turn this on
+  # (docs/siem.md, "Telling your people").
+  person_search: true
+  # Teams whose members may search. Every search is itself recorded.
+  searchers: [admin]
+  # Jumpstart staff may search too, for example while helping with an
+  # incident. false: only your searchers.
+  jumpstart_staff_search: false
+  # GitHub Apps, by slug, whose changes to repos and rules are expected, on
+  # top of Terraform's own app.
+  trusted_github_apps: []
+
 # ---- SOC 2 ---------------------------------------------------------------------
 # docs/soc2.md. The floor a SOC 2 Type 2 auditor expects from the settings
 # in this file, checked on every plan.
@@ -345,6 +362,8 @@ features:                          # the startup values
     config: false                  # resource history, paid per change recorded
     inspector: false               # vulnerability scans of images in ECR
     data_perimeter: false          # RCP: org data reachable only from the org and AWS services
+    siem: false                    # paid add-on, off at every scale: alerts and person search across AWS,
+                                   # GitHub, Google and Cloudflare (docs/siem.md); a few dollars a month
   logs:
     org_trail: true                # one org CloudTrail into the archive. false (free): each account's
                                    # free 90-day CloudTrail event history only, and the archive stays empty

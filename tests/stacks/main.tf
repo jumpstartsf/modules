@@ -244,6 +244,10 @@ output "evidence" {
   }
 }
 
+output "siem" {
+  value = module.log_archive.siem
+}
+
 output "state_bucket" {
   value = module.bootstrap.state_bucket
 }

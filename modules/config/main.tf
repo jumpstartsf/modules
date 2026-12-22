@@ -58,6 +58,8 @@ locals {
 
   ci_settings = merge(local.d.ci, try(local.c.ci, {}))
   ci_repo     = try("${local.github.org}/${local.ci_settings.repo}", null)
+  # Every CI role, in every account. The SCPs and the SIEM's rules match it.
+  ci_role_name_pattern = "aws-*-terraform-*-role"
   # GitHub's OIDC subject starts "repo:<org>/<repo>", or with immutable
   # subjects (the default for repos created since 2026) "repo:<org>@<id>/<repo>@<id>".
   ci_sub = coalesce(try(local.ci_settings.oidc_subject_prefix, null), "repo:${coalesce(local.ci_repo, "-")}")
@@ -608,6 +610,8 @@ locals {
     trail   = "aws-mgmt-org-trail"
     # The SOC 2 evidence locker (soc2.tf), in the same account, or null.
     evidence = local.evidence
+    # The SIEM (siem.tf), in the same account, or null.
+    siem = local.siem
   })
 
   # ---- Jumpstart's access (docs/monitoring.md) -------------------------------
@@ -644,6 +648,8 @@ locals {
     console_role  = "aws-security-monitoring-console-role"
     console_rule  = "aws-security-monitoring-console-rule"
     console_topic = "aws-security-monitoring-console-sns"
+    # The role the console may assume in a client with the SIEM (docs/siem.md).
+    siem_search_role = "aws-security-jumpstart-siem-search-role"
     # The roles the reader role may assume in every client account.
     client_roles = ["aws-org-jumpstart-monitor-role", "aws-mgmt-jumpstart-monitor-role"]
   }
@@ -652,8 +658,12 @@ locals {
     alarms    = { source = "aws.cloudwatch", detail_type = "CloudWatch Alarm State Change" }
     guardduty = { source = "aws.guardduty", detail_type = "GuardDuty Finding" }
     health    = { source = "aws.health", detail_type = "AWS Health Event" }
+    # The SIEM's own alerts. Forwarded whenever the SIEM is on, not chosen
+    # in monitoring.forward.
+    siem = { source = "jumpstart.siem", detail_type = "Jumpstart SIEM Alert" }
   }
-  monitoring_share_types = ["AWS::CloudWatch::Metric", "AWS::Logs::LogGroup", "AWS::XRay::Trace", "AWS::ApplicationInsights::Application", "AWS::InternetMonitor::Monitor"]
+  monitoring_forward_keys = [for k in keys(local.monitoring_events) : k if k != "siem"]
+  monitoring_share_types  = ["AWS::CloudWatch::Metric", "AWS::Logs::LogGroup", "AWS::XRay::Trace", "AWS::ApplicationInsights::Application", "AWS::InternetMonitor::Monitor"]
 
   monitoring = local.monitoring_in.enabled ? {
     role              = "aws-org-jumpstart-monitor-role"
@@ -676,7 +686,7 @@ locals {
     regions       = sort(distinct(concat([local.client.regions.primary], local.client.regions.allowed)))
     share         = sort(distinct(local.monitoring_in.share))
     event_bus_arn = try(tostring(local.monitoring_in.event_bus_arn), null)
-    forward       = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(local.monitoring_in.forward) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
+    forward       = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(concat(local.monitoring_in.forward, local.siem_on ? ["siem"] : [])) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
     read_logs     = local.monitoring_in.read_logs
   } : null
 
@@ -718,7 +728,7 @@ locals {
         ? [] : ["monitoring.event_bus_arn must be an event bus in monitoring.jumpstart_account_id"]
       ),
       [for t in local.monitoring_in.share : "monitoring.share: unknown type ${t}; use ${join(", ", local.monitoring_share_types)}" if !contains(local.monitoring_share_types, t)],
-      [for k in local.monitoring_in.forward : "monitoring.forward: unknown ${k}; use ${join(", ", keys(local.monitoring_events))}" if !contains(keys(local.monitoring_events), k)],
+      [for k in local.monitoring_in.forward : "monitoring.forward: unknown ${k}; use ${join(", ", local.monitoring_forward_keys)}" if !contains(local.monitoring_forward_keys, k)],
       contains([true, false], local.monitoring_in.read_logs) ? [] : ["monitoring.read_logs must be true or false"],
       [for r, a in try(local.monitoring_in.sink_arns, {}) : "monitoring.sink_arns.${r}: ${r} is not in client.regions.allowed" if !contains(local.client.regions.allowed, r)],
       [
