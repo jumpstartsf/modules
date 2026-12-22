@@ -17,7 +17,7 @@ FROM ghcr.io/j178/prek:0.6.2 AS prek
 FROM hashicorp/terraform:1.17.2 AS terraform
 FROM amazon/aws-cli:2.44.6 AS aws
 # Not needed at a terminal: tab completion and the help pages' examples.
-RUN rm -r /usr/local/bin/aws_completer /usr/local/aws-cli/v2/current/bin/aws_completer \
+RUN rm -r /usr/local/aws-cli/v2/current/bin/aws_completer \
           /usr/local/aws-cli/v2/current/dist/aws_completer \
           /usr/local/aws-cli/v2/current/dist/awscli/examples
 
@@ -49,11 +49,11 @@ RUN set -eu; \
     git config --system safe.directory /workspace
 
 COPY --from=aws /usr/local/aws-cli /usr/local/aws-cli
-COPY --from=aws /usr/local/bin/aws /usr/local/bin/aws
 COPY --from=tools /usr/bin/gh /usr/local/bin/gh
 COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
 COPY --from=prek /prek /usr/local/bin/prek
 COPY --from=terraform /bin/terraform /usr/local/bin/terraform
+RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
 
 # Anthropic's signed packages, so a client installs claude-code by name.
 ADD --chmod=644 https://downloads.claude.ai/keys/claude-code.asc /etc/apt/keyrings/claude-code.asc
@@ -73,7 +73,7 @@ WORKDIR /workspace
 
 # ---- node --------------------------------------------------------------------
 FROM node:26-trixie-slim AS node-toolchain
-RUN set -eu; npm install --global pnpm@12; rm /usr/local/bin/nodejs /usr/local/bin/docker-entrypoint.sh
+RUN set -eu; npm install --global --allow-scripts=pnpm pnpm@12; rm /usr/local/bin/nodejs /usr/local/bin/docker-entrypoint.sh
 
 FROM base AS node
 COPY --from=node-toolchain /usr/local/bin /opt/node/bin
