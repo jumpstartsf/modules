@@ -26,3 +26,8 @@ output "evidence_reader_role_arn" {
   description = "The role the auditor export reads snapshots with, or null."
   value       = one(aws_iam_role.evidence_reader[*].arn)
 }
+
+output "siem" {
+  description = "The SIEM add-on's webhook URL, functions, table and the role Jumpstart's app searches through, or null when it is off."
+  value       = one(module.siem[*])
+}

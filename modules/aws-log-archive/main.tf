@@ -17,6 +17,9 @@
 #                   aws-security-evidence-reader-role only reads it, for the
 #                   auditor export.
 #
+# With logs.siem set, the SIEM add-on (../aws-siem, docs/siem.md) runs here too:
+# it reads each new object in the archive bucket and keeps its own under siem/.
+#
 # Every name matches aws-security-*-logs-*-s3, so the baseline SCP stops anyone
 # but CI changing their settings and anyone at all deleting their objects.
 # Objects move to Glacier Instant Retrieval after archive_after_days. S3 skips
@@ -371,4 +374,15 @@ resource "aws_cloudtrail" "org" {
   }
 
   depends_on = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
+}
+
+# ---- SIEM add-on (docs/siem.md) -------------------------------------------------
+
+module "siem" {
+  count          = try(var.logs.siem, null) == null ? 0 : 1
+  source         = "../aws-siem"
+  siem           = var.logs.siem
+  archive_bucket = { id = aws_s3_bucket.this["archive"].id, arn = aws_s3_bucket.this["archive"].arn }
+  tags           = var.tags
+  depends_on     = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
 }

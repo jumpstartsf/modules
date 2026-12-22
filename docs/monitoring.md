@@ -133,9 +133,11 @@ the hub's role and topic.
 
 - `aws-security-monitoring-console-role`, which trusts the API's own
   OIDC issuer (`console.issuer`, tokens with `sub: console`) and may only
-  assume the reader role. The API never holds an AWS key.
+  assume the reader role, and the search role of clients with the SIEM
+  (`docs/siem.md`), which the reader role can't. The API never holds an AWS
+  key.
 - `aws-security-monitoring-console-rule` and `-sns`: every client event on
-  the bus, OK states and low findings included, pushed over HTTPS to
+  the bus, OK states, low findings and SIEM alerts included, pushed over HTTPS to
   `console.ingest_url`. The API checks SNS's signature and the topic ARN,
   and confirms the subscription itself.
 

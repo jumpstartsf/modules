@@ -24,6 +24,12 @@ scale: startup
 compliance:
   soc2: readiness
 
+# SIEM (Jumpstart's docs/siem.md), a paid add-on turned on from the client app:
+# alerts and person search across AWS, GitHub, Google and Cloudflare. Needs
+# monitoring below.
+# features:
+#   security: { siem: true }
+
 client:
   name: <Client name>
   prefix: <prefix>          # 2-10 chars, lowercase, never changes

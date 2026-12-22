@@ -14,7 +14,9 @@
 # With monitoring_hub.console on (Jumpstart's console, jumpstartsf/console):
 #   aws-security-monitoring-console-role  the console signs in here with its
 #                                       own OIDC tokens (no stored AWS key)
-#                                       and may only assume the reader role
+#                                       and may only assume the reader role and
+#                                       clients' SIEM search roles (docs/siem.md),
+#                                       which the reader role can't
 #   aws-security-monitoring-console-rule  every client event on the bus, OK
 #   aws-security-monitoring-console-sns   states included, pushed to the
 #                                       console's ingest URL over HTTPS; the
@@ -150,11 +152,11 @@ resource "aws_sns_topic_subscription" "alerts" {
 # Everything clients send lands on the bus; only these page a person.
 resource "aws_cloudwatch_event_rule" "alerts" {
   name           = var.hub.alerts_rule
-  description    = "Pages on client alarms, GuardDuty findings of severity 7 or more, and Health issues."
+  description    = "Pages on client alarms, GuardDuty findings of severity 7 or more, Health issues, and critical SIEM alerts."
   event_bus_name = aws_cloudwatch_event_bus.this.name
   tags           = var.tags
   event_pattern = jsonencode({
-    "$or" = [
+    "$or" = concat([
       {
         source        = [var.hub.events.alarms.source]
         "detail-type" = [var.hub.events.alarms.detail_type]
@@ -170,7 +172,11 @@ resource "aws_cloudwatch_event_rule" "alerts" {
         "detail-type" = [var.hub.events.health.detail_type]
         detail        = { eventTypeCategory = ["issue"] }
       },
-    ]
+      ], try(var.hub.events.siem, null) == null ? [] : [{
+        source        = [var.hub.events.siem.source]
+        "detail-type" = [var.hub.events.siem.detail_type]
+        detail        = { severity = ["critical"], status = ["open"] }
+    }])
   })
 }
 
@@ -250,7 +256,7 @@ resource "aws_iam_openid_connect_provider" "console" {
 resource "aws_iam_role" "console" {
   count                = local.console == null ? 0 : 1
   name                 = var.hub.console_role
-  description          = "Jumpstart's console signs in with its OIDC token; it may only assume the reader role."
+  description          = "Jumpstart's console signs in with its OIDC token; it may only assume the reader role and clients' SIEM search roles."
   max_session_duration = 3600
   tags                 = var.tags
   assume_role_policy = jsonencode({
@@ -278,7 +284,7 @@ resource "aws_iam_role_policy" "console" {
     Statement = [{
       Effect   = "Allow"
       Action   = "sts:AssumeRole"
-      Resource = aws_iam_role.reader.arn
+      Resource = concat([aws_iam_role.reader.arn], try(["arn:aws:iam::*:role/${var.hub.siem_search_role}"], []))
     }]
   })
 }
@@ -296,7 +302,7 @@ resource "aws_sns_topic" "console" {
 resource "aws_cloudwatch_event_rule" "console" {
   count          = try(local.console.ingest_url, null) == null ? 0 : 1
   name           = var.hub.console_rule
-  description    = "Sends every client alarm change, GuardDuty finding and Health event to Jumpstart's console."
+  description    = "Sends every client alarm change, GuardDuty finding, Health event and SIEM alert to Jumpstart's console."
   event_bus_name = aws_cloudwatch_event_bus.this.name
   tags           = var.tags
   event_pattern = jsonencode({

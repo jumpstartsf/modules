@@ -1628,3 +1628,77 @@ run "rejects_unknown_guardduty_plan" {
   }
   expect_failures = [output.client]
 }
+
+# ---- SIEM (docs/siem.md) -----------------------------------------------------------
+
+run "siem_is_off_at_every_scale" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/enterprise.yaml"
+  }
+
+  assert {
+    condition     = output.logs.siem == null && !output.scale.features.security.siem
+    error_message = "The SIEM is an add-on: no scale turns it on."
+  }
+}
+
+run "siem_on" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/siem.yaml"
+  }
+
+  assert {
+    condition     = output.logs.account == "security-audit" && output.logs.siem.table == "aws-security-siem-activity-ddb"
+    error_message = "The SIEM sits with the log archive."
+  }
+  assert {
+    condition     = join(",", sort(keys(output.monitoring.forward))) == "alarms,guardduty,health,siem" && output.monitoring.forward["siem"].source == output.logs.siem.event.source
+    error_message = "Its alerts go to Jumpstart's bus with the rest."
+  }
+  assert {
+    condition     = output.logs.siem.search.trusted_principal == "arn:aws:iam::999999999999:role/aws-security-monitoring-console-role" && output.logs.siem.search.external_id == "jumpstart-test-0001"
+    error_message = "Only the app's own role may search, never the reader role that staff can use."
+  }
+  assert {
+    condition     = join(",", output.logs.siem.expected.searchers) == "kim@test.example,lee@test.example" && !output.logs.siem.expected.staff_search
+    error_message = "Searchers are the active members of siem.searchers; Jumpstart's staff only if the client says so."
+  }
+  assert {
+    condition     = join(",", output.logs.siem.expected.github.owners) == "lee-one" && join(",", output.logs.siem.expected.github.trusted_apps) == "renovate" && join(",", output.logs.siem.expected.google.super_admins) == "lee@test.example"
+    error_message = "The rules compare against the owners and super admins this config gives."
+  }
+  assert {
+    condition     = output.logs.siem.expected.people["ana@test.example"].github == "ana-three" && output.logs.siem.expected.people["old@test.example"].status == "suspended"
+    error_message = "Person search knows everyone, including people who left."
+  }
+}
+
+run "monitoring_without_siem_forwards_no_siem_events" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/monitoring-regions.yaml"
+  }
+
+  assert {
+    condition     = !contains(keys(output.monitoring.forward), "siem")
+    error_message = "A client without the SIEM keeps its alert rule unchanged."
+  }
+}
+
+run "rejects_siem_without_monitoring_or_with_unknown_settings" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/siem-bad.yaml"
+  }
+  expect_failures = [output.logs]
+}
+
+run "rejects_siem_in_monitoring_forward" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/siem-forward-bad.yaml"
+  }
+  expect_failures = [output.monitoring, output.monitoring_hub]
+}

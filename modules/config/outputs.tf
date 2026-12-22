@@ -281,8 +281,13 @@ output "backup" {
 }
 
 output "logs" {
-  description = "The org log archive: which account holds it, retention and lock, and what feeds it."
+  description = "The org log archive: which account holds it, retention and lock, and what feeds it; with the SIEM that reads it, or null (docs/siem.md)."
   value       = local.logs
+
+  precondition {
+    condition     = length(local.bad_siem) == 0
+    error_message = "Fix the SIEM settings (docs/siem.md): ${join("; ", local.bad_siem)}."
+  }
 }
 
 output "runners" {
@@ -314,7 +319,7 @@ output "aws" {
     # state bucket globally unique; the org tag carries the client prefix.
     boundary_policy   = "aws-org-workload-boundary-policy"
     boundary_stackset = "aws-org-workload-boundary-stackset"
-    ci_role_pattern   = "aws-*-terraform-*-role"
+    ci_role_pattern   = local.ci_role_name_pattern
     # Jumpstart's monitoring roles (docs/monitoring.md): only CI and
     # StackSets may change them, so a client turns them off in config.
     jumpstart_role_pattern = "aws-*-jumpstart-*-role"
