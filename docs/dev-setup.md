@@ -130,6 +130,9 @@ against a mocked AWS, and no client runs it yet.
 pull request that touches the service, then builds the production image, starts
 it beside a database and scans it.
 
+It deploys to an environment only once the service has a stack there,
+`infra/services/<name>/<env>/`, so a sample can sit on `main` before then.
+
 - **On a pull request,** the scan fails only on a High or Critical
   vulnerability the pull request adds. One that `main` already has is a
   warning.

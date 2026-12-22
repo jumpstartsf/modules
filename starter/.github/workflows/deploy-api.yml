@@ -1,5 +1,6 @@
 # Example service pipeline. It does nothing until services/api/Dockerfile
-# exists. Copy it to deploy-<service>.yml for each service under
+# exists, and deploys to an environment only once the service has its stack
+# there (infra/services/api/<env>), so a sample service is safe on main. Copy it to deploy-<service>.yml for each service under
 # services in jumpstart.yaml, and replace each <...>.
 #
 #   pull request   run the service's tests and the Git hooks in the dev
@@ -52,8 +53,9 @@ concurrency:
 
 jobs:
   # Whether the service exists yet (a new repo has no services/api, and
-  # this file ships with the starter) and, on a pull request, whether the PR
-  # touches it. Every other job waits on this one.
+  # this file ships with the starter), where it has a stack to deploy to and,
+  # on a pull request, whether the PR touches it. Every other job waits on
+  # this one.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -63,6 +65,8 @@ jobs:
     outputs:
       exists: ${{ steps.diff.outputs.exists }}
       changed: ${{ steps.diff.outputs.changed }}
+      dev: ${{ steps.diff.outputs.dev }}
+      prod: ${{ steps.diff.outputs.prod }}
     steps:
       - id: diff
         env:
@@ -78,6 +82,13 @@ jobs:
             exit 0
           fi
           echo "exists=true" >> "$GITHUB_OUTPUT"
+          for env in dev prod; do
+            if gh api "repos/$REPO/contents/infra/services/api/$env?ref=$REF" --silent 2>/dev/null; then
+              echo "$env=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No infra/services/api/$env yet: nothing to deploy to in $env."
+            fi
+          done
           if [ -z "$PR" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
           if grep -qE '^(services/api/|\.devcontainer/|\.env\.example$|\.github/workflows/deploy-api\.yml$)' <<< "$files"; then
@@ -142,9 +153,9 @@ jobs:
           for result in "$CHECK" "$BUILD"; do [ "$result" = success ] || [ "$result" = skipped ]; done
 
   dev:
-    needs: build
+    needs: [changes, build]
     if: >-
-      !cancelled() && needs.build.result == 'success' &&
+      !cancelled() && needs.build.result == 'success' && needs.changes.outputs.dev == 'true' &&
       github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
@@ -163,7 +174,7 @@ jobs:
   # the service). It must have succeeded.
   release:
     needs: changes
-    if: github.ref_type == 'tag' && needs.changes.outputs.exists == 'true'
+    if: github.ref_type == 'tag' && needs.changes.outputs.prod == 'true'
     permissions:
       contents: read
       actions: read
