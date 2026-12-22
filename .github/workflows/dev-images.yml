@@ -142,7 +142,14 @@ jobs:
           docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$TOKEN"
           for target in $TARGETS; do
             docker tag "jumpstart-dev:$target" "$IMAGE:build-$BUILD-$target-$ARCH"
-            docker push --quiet "$IMAGE:build-$BUILD-$target-$ARCH"
+            # The registry sometimes loses a layer mid-push ("unknown blob").
+            # Pushing again sends only what is missing.
+            pushed=""
+            for try in 1 2 3; do
+              if docker push --quiet "$IMAGE:build-$BUILD-$target-$ARCH"; then pushed=1; break; fi
+              echo "Push $try of $target failed"; sleep "$((try * 10))"
+            done
+            [ -n "$pushed" ]
           done
           docker logout ghcr.io
 
