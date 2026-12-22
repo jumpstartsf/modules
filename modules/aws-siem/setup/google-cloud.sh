@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Google's side of the SIEM's connection: lets the collector's AWS role, and
-# nothing else, act as one service account. No key is made. Jumpstart's app
-# gives the command.
+# Lets the SIEM read your Google sign-in and admin logs, with no key to store.
+# Jumpstart's app gives you the command.
 #
-# Run in Google Cloud Shell (shell.cloud.google.com), signed in as a super
+# Run it in Google Cloud Shell (shell.cloud.google.com), signed in as a super
 # admin of your Google domain. It only creates what's missing, so it's safe to
-# run again. It prints what's left: domain-wide delegation, which Google only
-# offers in the Admin console, and the command for AWS CloudShell.
+# run again. It ends by printing the two steps left: domain-wide delegation in
+# the Admin console, and a command for AWS CloudShell.
 #
 #   bash google-cloud.sh --account <log account> --region <region> --admin <admin email> [--project <project id>]
 set -euo pipefail
@@ -42,7 +41,7 @@ gcloud services enable --project="$project" admin.googleapis.com iam.googleapis.
 say "Service account $sa"
 if ! gcloud iam service-accounts describe "$sa" --project="$project" > /dev/null 2>&1; then
   gcloud iam service-accounts create "$sa_name" --project="$project" --display-name="Jumpstart SIEM, reads audit logs"
-  # Google can take a few seconds to know a new account everywhere.
+  # A new account can take a few seconds to appear.
   for _ in 1 2 3 4 5 6; do gcloud iam service-accounts describe "$sa" --project="$project" > /dev/null 2>&1 && break; sleep 5; done
 fi
 
@@ -57,7 +56,7 @@ if ! gcloud iam workload-identity-pools providers describe "$provider" --workloa
     --attribute-mapping="google.subject=assertion.arn,attribute.aws_role=assertion.arn.extract('assumed-role/{role_name}/')" \
     --attribute-condition="$condition"
 fi
-# Token Creator: the collector signs its own delegation request as the service account.
+# Lets the collector sign in as this service account.
 gcloud iam service-accounts add-iam-policy-binding "$sa" --project="$project" \
   --member="principalSet://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/attribute.aws_role/$role" \
   --role=roles/iam.serviceAccountTokenCreator --condition=None > /dev/null

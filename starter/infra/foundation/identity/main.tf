@@ -1,12 +1,11 @@
-# Google identity: users, people groups, access groups, memberships and
-# Google admin roles.
-# CI signs in through Workload Identity Federation as the Terraform service
-# account, which impersonates identity.terraform_admin through domain-wide
-# delegation (see the runbook). Locally, GOOGLE_CREDENTIALS works too.
+# Google Workspace or Cloud Identity: users, groups, who is in them, and Google
+# admin roles. CI signs in as the Terraform service account, without a key. On
+# your own machine, GOOGLE_CREDENTIALS works too.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
-# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
+# every 1.x release on the next plan. Your settings come from
+# ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -32,17 +31,13 @@ module "config" {
   config_file = "${path.root}/../../jumpstart.yaml"
 }
 
-# Under Workload Identity Federation (CI) there's no key file, and the
-# googleworkspace provider only acts as terraform_admin from a key file or
-# from an access token plus service_account. So with identity.service_account
-# set, take the ambient token here and let the provider sign the delegation
-# as that account (it needs Token Creator on itself). Left null, the provider
-# uses GOOGLE_CREDENTIALS, a service account key.
+# With identity.service_account set, sign in as that account without a key.
+# Otherwise the provider uses GOOGLE_CREDENTIALS.
 data "google_client_config" "ci" {
   count = module.config.identity.service_account == null ? 0 : 1
 }
 
-# The scopes must match the domain-wide delegation grant in the admin console.
+# Must match the domain-wide delegation scopes in the Admin console.
 provider "googleworkspace" {
   customer_id             = module.config.identity.customer_id
   impersonated_user_email = module.config.identity.terraform_admin

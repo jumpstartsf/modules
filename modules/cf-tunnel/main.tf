@@ -1,20 +1,16 @@
-# Apps on the client's own machines, published through Cloudflare Tunnels
-# with no inbound ports (docs/tunnels.md). Per tunnel: the tunnel itself,
-# its routes (one ingress rule per app, then a 404 for anything else), and a
-# health alert once it is connected. Per app: a proxied DNS record to the
-# tunnel and, for an internal app, an Access app and policy for its Google
-# groups, which cloudflared on the machine checks again.
+# Publishes apps that run on your own machines, with no open inbound ports,
+# through Cloudflare Tunnels (docs/tunnels.md). Internal apps need Google
+# sign-in; external ones are public. Each tunnel gets its routes and a health
+# alert, and each app a DNS record.
 #
-# The tunnel's secret is left to Cloudflare and the token is never read, so
-# neither is in Terraform state. A person copies the token from the
-# dashboard (the token_steps output) into tunnels/install-connector.sh on
-# each machine. The zone's rate limits for external apps live in cf-account,
-# which owns the zone's rulesets.
+# The tunnel's token never enters Terraform. Copy it from the dashboard (the
+# token_steps output says where) into tunnels/install-connector.sh on each
+# machine.
 
 locals {
   enabled  = { for k, s in var.services : k => s if s.enabled }
   internal = { for k, s in local.enabled : k => s if s.internal }
-  # Tunnels with a running replica page on health changes.
+  # Alerts start once a tunnel has a connected machine.
   connected = { for k, t in var.tunnels : k => t if t.connected }
 }
 
@@ -22,9 +18,8 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
   for_each   = var.tunnels
   account_id = var.account_id
   name       = each.value.name
-  # Routes come from the API (cloudflared_config below), not a file on the
-  # machine. No tunnel_secret: Cloudflare generates it, and it stays out of
-  # state. Rotate it with tunnels/rotate.sh.
+  # Routes are managed here, not in a file on the machine. Cloudflare keeps the
+  # secret; rotate it with tunnels/rotate.sh.
   config_src = "cloudflare"
 }
 
@@ -82,8 +77,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
         origin_request = merge(
           local.enabled[k].origin_server_name == null ? {} : { origin_server_name = local.enabled[k].origin_server_name },
           local.enabled[k].ca_pool == null ? {} : { ca_pool = local.enabled[k].ca_pool },
-          # cloudflared on the machine drops any request without a valid
-          # Access token for this app, whatever happens at the edge.
+          # The connector also checks the sign-in, on the machine.
           !local.enabled[k].internal ? {} : {
             access = {
               required  = true

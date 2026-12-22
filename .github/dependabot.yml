@@ -1,5 +1,4 @@
-# Weekly pull requests that move the pinned tools in the dev images. Official
-# language images float, and the weekly rebuild takes their patches.
+# Weekly pull requests that update the tools pinned in the dev images.
 version: 2
 updates:
   - package-ecosystem: docker

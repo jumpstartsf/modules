@@ -1,8 +1,11 @@
-# Release every commit on main that passed CI: tag vX.Y.Z, publish the
-# GitHub release and move v1 (reusable-workflows' semver-release.yml).
-# Stacks use ?ref=v1, so they get it on their next plan. A PR titled feat:
-# is a minor release, feat!: or a BREAKING CHANGE: line a major one (v2),
-# anything else a patch. Say [skip release] in a commit to hold it back.
+# Releases every commit on main that passed CI: tags vX.Y.Z, publishes the
+# GitHub release and moves v1.
+#
+#   feat:                       minor release
+#   feat!: or BREAKING CHANGE:  major release
+#   anything else               patch release
+#
+# Add [skip release] to a commit message to hold it back.
 name: release
 
 on:
@@ -23,9 +26,8 @@ jobs:
   release:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     uses: jumpstartsf/reusable-workflows/.github/workflows/semver-release.yml@v1
-    # The key is a secret of the release environment, which the called job
-    # runs in; a reusable workflow sees environment secrets only with inherit.
+    # The key is a secret of the release environment.
     secrets: inherit
     with:
-      app_client_id: Iv23liaqgh9mNNEOQrsC # jumpstart-release (app 6256977); its key is in the release environment
+      app_client_id: Iv23liaqgh9mNNEOQrsC # jumpstart-release
       commit: ${{ github.event.workflow_run.head_sha }}

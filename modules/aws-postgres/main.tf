@@ -1,12 +1,10 @@
-# One Postgres database, as RDS (lowest fixed cost) or Aurora Serverless v2
-# (scales with load, and can pause to zero when idle outside protected envs).
+# One Postgres database, on RDS (lowest fixed cost) or Aurora Serverless v2
+# (scales with load, and can pause when idle outside protected environments).
 #
-# Same contract either way: TLS required, encrypted, never public, the master
-# password generated and rotated by RDS in Secrets Manager (never in state),
-# reachable only from services that add a rule to its security group.
-# Protected envs always get deletion protection, a final snapshot and their
-# own KMS key. The client's scale decides the rest: a standby in a second AZ,
-# readers, the recovery window, Enhanced Monitoring and Database Insights.
+# Always private and encrypted, with TLS required and a password that RDS keeps
+# and rotates in Secrets Manager. Protected environments also get deletion
+# protection, a final snapshot and their own KMS key. The scale can add a
+# standby, readers, longer recovery and more monitoring.
 
 locals {
   d        = var.database
@@ -25,8 +23,7 @@ locals {
 }
 
 # ---- Encryption key ----------------------------------------------------------
-# Protected databases only. A key can't be added to a database later without
-# replacing it, and RDS snapshots can't be copied to another account without one.
+# Protected databases only.
 
 data "aws_caller_identity" "current" {}
 
@@ -93,7 +90,7 @@ resource "aws_db_subnet_group" "this" {
   tags       = var.tags
 }
 
-# No rules of its own: each service that uses the database adds one.
+# Each service that uses the database adds its own rule.
 resource "aws_security_group" "this" {
   name        = local.d.security_group
   description = "${local.d.name} database in ${local.d.env}: in from its services only."
@@ -150,8 +147,7 @@ resource "aws_db_instance" "this" {
 
   monitoring_interval = local.d.monitoring_seconds
   monitoring_role_arn = local.monitoring_role_arn
-  # Standard Database Insights is the default and free for 7 days. Advanced
-  # needs Performance Insights kept 15 months.
+  # Standard is free. Advanced is paid and keeps 15 months.
   database_insights_mode                = local.advanced ? "advanced" : null
   performance_insights_enabled          = local.advanced
   performance_insights_retention_period = local.advanced ? 465 : null
@@ -162,7 +158,7 @@ resource "aws_db_instance" "this" {
   }
 }
 
-# Read replicas: same size, same key, in any AZ. Not backed up themselves.
+# Read replicas. Not backed up themselves.
 resource "aws_db_instance" "replica" {
   count = local.rds ? local.d.readers : 0
 
@@ -237,7 +233,7 @@ resource "aws_rds_cluster" "this" {
   serverlessv2_scaling_configuration {
     min_capacity = local.d.acu.min
     max_capacity = local.d.acu.max
-    # Only a zero floor pauses; an hour idle before it does.
+    # Pauses after an hour idle, when the minimum is zero.
     seconds_until_auto_pause = local.d.acu.min == 0 ? 3600 : null
   }
 
@@ -246,8 +242,7 @@ resource "aws_rds_cluster" "this" {
   }
 }
 
-# The writer, plus readers in other AZs: one when multi_az (Aurora's
-# standby), more when the scale asks for readers.
+# The writer, plus readers in other zones.
 resource "aws_rds_cluster_instance" "this" {
   for_each = local.aurora ? toset(local.aurora_instances) : toset([])
 

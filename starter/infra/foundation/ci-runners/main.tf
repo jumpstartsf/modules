@@ -1,15 +1,11 @@
-# CI runners: CodeBuild-hosted GitHub Actions runners in the shared-ci
-# account, for the hybrid runner package (ci.runners in jumpstart.yaml).
-# With any other package this stack builds nothing. Runs after aws-org.
+# Runs your light CI jobs on AWS CodeBuild instead of GitHub's runners, for
+# less (ci.runners.package: hybrid; Jumpstart's docs/runners.md). With any
+# other package this stack builds nothing. Runs after aws-org.
 #   terraform init -backend-config=backend.hcl
 #
-# First apply: creates the GitHub connection (PENDING) and the CodeBuild
-# project. Someone opens the connection in the AWS console once and installs
-# the AWS Connector for GitHub app on the org (the setup guide's runner
-# step), then sets ci.runners.codebuild.connected: true. The next apply makes
-# the webhook, and the github stack points light jobs at CodeBuild.
-#
-# Member-account provider pattern: see foundation/logs/main.tf.
+# The first apply creates a GitHub connection that waits for you: open it in
+# the AWS console, install the AWS Connector for GitHub app on your org, then
+# set ci.runners.codebuild.connected: true and apply again.
 
 terraform {
   required_version = ">= 1.10"
@@ -68,8 +64,7 @@ locals {
   enabled = local.codebuild != null && contains(keys(local.org.account_ids), try(local.codebuild.account, "-"))
 }
 
-# The shared-ci account. Without it (any package but hybrid) the provider
-# stays on the management account and nothing uses it.
+# The shared-ci account. Unused with any other package.
 provider "aws" {
   alias  = "ci"
   region = module.config.aws.primary_region
@@ -117,8 +112,9 @@ output "labels" {
   value = try(module.runners[0].labels, {})
 }
 
-# The on-prem bridge's settings (runners/onprem/README.md): write them to
-# the bridge host with  terraform output -json onprem_bridge > jumpstart-runners.json
+# Settings for runners on your own machines (Jumpstart's
+# runners/onprem/README.md):
+#   terraform output -json onprem_bridge > jumpstart-runners.json
 output "onprem_bridge" {
   value = module.config.runners.onprem
 }

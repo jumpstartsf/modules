@@ -1,21 +1,15 @@
 # ---- Sandbox accounts (docs/sandbox.md) ----------------------------------------
-# features.sandbox: one account per person in the Sandbox OU, each with a
-# monthly budget held here in the management account. Budgets only send
-# emails; nothing stops spending.
-#
-# The config lists everyone. An account is made for each active person and
-# never removed: an inactive person's existing account stays, and nobody is
-# assigned to it.
+# One account per person to try things in, each with a monthly budget that
+# sends emails. An account is kept when its owner leaves, assigned to nobody.
 
 data "aws_organizations_organization" "current" {}
 
 locals {
-  # Root addresses of open accounts, to tell an inactive person who has an
-  # account (keep it) from one who never did (don't make one).
+  # Open accounts, to tell which people already have one.
   sandbox_existing = [for a in data.aws_organizations_organization.current.accounts : lower(a.email) if a.status == "ACTIVE"]
   sandbox_accounts = { for k, a in var.aws.sandbox.accounts : k => a if a.active || contains(local.sandbox_existing, lower(a.email)) }
 
-  # The OU stays while accounts are in it, even with the feature off.
+  # The OU stays while accounts are in it.
   sandbox_ou = length(local.sandbox_accounts) > 0 || contains(var.aws.top_ous, var.aws.sandbox.ou) ? [var.aws.sandbox.ou] : []
   top_ous    = setunion(var.aws.top_ous, local.sandbox_ou)
 }
@@ -32,16 +26,15 @@ resource "aws_organizations_account" "sandbox" {
   tags                       = merge(var.tags, { env = "sandbox", owner = each.value.owner })
 
   lifecycle {
-    # As for every account: a closed one takes 90 days to go, and its email
-    # can never be reused.
+    # A closed account's email can never be reused.
     prevent_destroy = true
     ignore_changes  = [role_name, iam_user_access_to_billing]
   }
 }
 
 # ---- Workload boundary ---------------------------------------------------------
-# Its own instance of the boundary StackSet: adding an OU to an instance
-# replaces it, which would take the boundary out of every other account first.
+# Separate from the other accounts' instance, because changing its OUs replaces
+# it.
 
 resource "aws_cloudformation_stack_set_instance" "boundary_sandbox" {
   count                     = length(local.sandbox_ou)
@@ -52,14 +45,11 @@ resource "aws_cloudformation_stack_set_instance" "boundary_sandbox" {
     organizational_unit_ids = [local.ou_ids[var.aws.sandbox.ou]]
   }
 
-  # StackSets runs one operation at a time, and the first run should reach
-  # every account made with it.
+  # StackSets runs one operation at a time.
   depends_on = [aws_cloudformation_stack_set_instance.boundary, aws_organizations_account.sandbox]
 }
 
-# The StackSet reaches an account added later within minutes, and aws-sso, which
-# runs next, can't assign a permission set until the boundary is there. One
-# wait per account, so a new person never replaces another's.
+# Gives the boundary time to reach a new account, which aws-sso needs next.
 resource "time_sleep" "sandbox_boundary" {
   for_each        = aws_organizations_account.sandbox
   create_duration = "5m"
@@ -77,7 +67,7 @@ resource "aws_organizations_policy" "sandbox" {
     Version = "2012-10-17"
     Statement = [
       {
-        # Experiments stay apart from the environments' networks and offices.
+        # Keeps experiments apart from the environments' networks.
         Sid    = "DenyJoiningOtherNetworks"
         Effect = "Deny"
         Action = [
@@ -89,8 +79,7 @@ resource "aws_organizations_policy" "sandbox" {
         Resource = "*"
       },
       {
-        # The cleanup role is an administrator. An owner who could edit it, by
-        # way of a role of their own, could make themselves one.
+        # Only CI may change the cleanup's role, which is an administrator.
         Sid    = "ProtectCleanupRole"
         Effect = "Deny"
         Action = [
@@ -113,8 +102,7 @@ resource "aws_organizations_policy_attachment" "sandbox" {
 }
 
 # ---- Budgets -------------------------------------------------------------------
-# One per account, former owners' too: what someone left running still bills.
-# Budgets without actions cost nothing.
+# One per account, including those whose owner left.
 
 resource "aws_budgets_budget" "sandbox" {
   for_each = local.sandbox_accounts
@@ -130,14 +118,13 @@ resource "aws_budgets_budget" "sandbox" {
     values = [aws_organizations_account.sandbox[each.key].id]
   }
 
-  # Count what was used. With credits included, an org living on AWS credits
-  # would never reach a budget.
+  # Counts usage before credits.
   cost_types {
     include_credit = false
     include_refund = false
   }
 
-  # Early warnings to the person; at the limit, the admins hear too.
+  # Early warnings go to the person; at the limit, the admins hear too.
   dynamic "notification" {
     for_each = toset(each.value.active ? [for p in var.aws.sandbox.alert_percents : tostring(p)] : [])
     content {
@@ -161,10 +148,8 @@ resource "aws_budgets_budget" "sandbox" {
 }
 
 # ---- Cleanup -------------------------------------------------------------------
-# The starter's sandbox-cleanup.yml runs every night: reusable-workflows'
-# sandbox-cleanup lists each account's resources, warns the owner and deletes
-# what is past its days (docs/sandbox.md). It signs in to each account directly
-# with GitHub OIDC, as CI does everywhere else, from main's infra jobs only.
+# Roles for the nightly cleanup (docs/sandbox.md), which only CI on main can
+# use.
 
 locals {
   sandbox_cleanup = length(local.sandbox_ou) == 0 ? null : var.aws.sandbox.cleanup
@@ -206,7 +191,7 @@ resource "aws_cloudformation_stack_set" "sandbox_cleanup" {
               } }
             }]
           }
-          # It deletes any kind of resource, so it needs every service.
+          # It deletes every kind of resource.
           ManagedPolicyArns  = ["arn:aws:iam::aws:policy/AdministratorAccess"]
           MaxSessionDuration = 3600
         }
@@ -238,8 +223,7 @@ resource "aws_cloudformation_stack_set_instance" "sandbox_cleanup" {
   depends_on = [aws_organizations_account.sandbox]
 }
 
-# In the management account: finds the sandbox accounts, reads what they have
-# spent, and keeps when each resource was first seen.
+# Finds the sandbox accounts, reads their spend and keeps the cleanup's record.
 resource "aws_iam_role" "sandbox_cleanup" {
   count                = local.sandbox_cleanup == null ? 0 : 1
   name                 = local.sandbox_cleanup.mgmt_role
@@ -252,7 +236,7 @@ resource "aws_iam_role" "sandbox_cleanup" {
     Statement = [{
       Effect = "Allow"
       Action = "sts:AssumeRoleWithWebIdentity"
-      # Made by the bootstrap stack.
+      # From the bootstrap stack.
       Principal = { Federated = "arn:aws:iam::${aws_organizations_organization.this.master_account_id}:oidc-provider/${local.github_oidc}" }
       Condition = { StringEquals = {
         "${local.github_oidc}:aud" = "sts.amazonaws.com"
@@ -289,7 +273,7 @@ resource "aws_iam_role_policy" "sandbox_cleanup" {
         Resource = "arn:aws:s3:::${local.sandbox_state_bucket}/${local.sandbox_cleanup.state_prefix}*"
       },
       {
-        # So a record that doesn't exist yet reads as missing, not denied.
+        # So a missing record reads as missing, not denied.
         Sid       = "ListRecord"
         Effect    = "Allow"
         Action    = ["s3:ListBucket"]

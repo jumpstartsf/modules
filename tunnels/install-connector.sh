@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Runs a Cloudflare Tunnel connector (cloudflared) on this machine as a
-# service, so the apps the tunnel routes are reachable with no inbound ports
-# (docs/tunnels.md). Run it on every machine that should be a replica of the
-# tunnel, as an admin user (it uses sudo):
+# Publishes the apps on this machine or its network through a Cloudflare
+# Tunnel, with no inbound ports (docs/tunnels.md). Run it as an admin user on
+# every machine that should serve the tunnel; it uses sudo.
 #   ./install-connector.sh [--ca <name>=<file>]...    install, or replace the token
 #   ./install-connector.sh --upgrade                   update cloudflared, restart
-# It asks for the tunnel's token (the stack's tunnel_token_steps output says
-# where to copy it). The token never goes on a command line or in a log.
+# It asks for the tunnel's token, which never shows on a command line or in a
+# log. The stack's tunnel_token_steps output says where to copy it.
 # --ca copies an origin's CA certificate to /etc/cloudflared/ca/<name>, the
-# origin_ca a service names; the Orchard controller's is
+# origin_ca a service names. For the Orchard controller:
 #   --ca orchard.crt=$HOME/.orchard/controller/controller.crt
 set -euo pipefail
 
@@ -87,7 +86,7 @@ fi
 if [ "$os" = Darwin ]; then
   user=_cloudflared
   if ! dscl . -read "/Users/$user" >/dev/null 2>&1; then
-    # A hidden system account, like the ones macOS makes for its daemons.
+    # A hidden system account.
     id=$(dscl . -list /Users UniqueID | awk '$2 >= 400 && $2 < 500 {print $2}' | sort -n | tail -1)
     id=$(( ${id:-400} + 1 ))
     sudo dscl . -create "/Groups/$user" PrimaryGroupID "$id"

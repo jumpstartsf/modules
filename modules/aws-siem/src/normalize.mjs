@@ -1,9 +1,9 @@
-// Turns each system's raw audit records into one shape, which the rules and
-// person search both read:
-//   { id, at, system, who, actor, action, what, target, place, ip, ok, read, raw }
-// who is the person's work email when the record names a person this config
-// knows, "aws-root" for an AWS root user, and "<system>:<name>" otherwise.
-// null who: a machine, which the rules still see but person search leaves out.
+// Turns each system's audit records into one shape, for the rules and person
+// search:
+//   { id, at, system, who, actor, action, what, target, place, ip, ok, read,
+//   raw }
+// who is the person's work email when jumpstart.yaml names them, "aws-root" for
+// an AWS root user, "<system>:<name>" for anyone else, and null for a machine.
 
 const str = (v) => (v === undefined || v === null ? "" : String(v));
 const lower = (v) => str(v).trim().toLowerCase();
@@ -31,7 +31,7 @@ function awsWho(rec) {
   const a = awsActor(rec);
   if (a.kind === "root") return "aws-root";
   if (a.kind === "user") return `aws:${lower(a.session)}`;
-  // Identity Center names each session after the person's sign-in, their work email.
+  // Identity Center names each session after the person's work email.
   if (a.kind === "role" && a.role.startsWith("AWSReservedSSO_") && a.session) return lower(a.session);
   return null;
 }
@@ -158,8 +158,7 @@ export function fromGoogle(item) {
 
 export function fromCloudflare(rec) {
   const email = lower(rec.actor?.email);
-  // Through an API token it is a program, Terraform most of the time, even
-  // though Cloudflare still names the person who owns the token.
+  // An API token means a program, usually Terraform.
   const person = ["dash", "oauth"].includes(rec.actor?.context) && isEmail(email);
   return {
     id: str(rec.id),

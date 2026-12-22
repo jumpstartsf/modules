@@ -1,15 +1,21 @@
 # SIEM
 
-A SIEM (security information and event management) collects the audit logs of
-every system in one place, watches them for things that should never happen,
-and lets someone look back at what one person did. Jumpstart's is small on
-purpose: it watches the four systems a Jumpstart client runs on (AWS, GitHub,
-Google and Cloudflare), knows from `infra/jumpstart.yaml` what is supposed to
-be true, and runs in the client's own AWS account for a few dollars a month.
+Get an alert when something happens that never should, and look back at what one
+person did. A SIEM (security information and event management) collects audit logs
+in one place and watches them. This one covers the four systems a startup on
+Jumpstart runs on, AWS, GitHub, Google and Cloudflare, and compares them with what
+`infra/jumpstart.yaml` says should be true. It runs in your own AWS account, for a
+few dollars a month in AWS costs.
 
-It is a paid add-on, off at every scale. Staff mark it as paid in Jumpstart's
-console, and the client turns it on from the app's SIEM page, which opens a
-pull request:
+Use it to:
+
+- hear about a root sign-in, a repo made public or a new super admin within
+  minutes
+- see what an account did after a laptop is stolen or someone leaves
+- show an auditor that someone is watching
+
+It's an optional add-on, off by default. Turn it on from the SIEM page in
+Jumpstart's app, which opens a pull request:
 
 ```yaml
 features:
@@ -22,14 +28,13 @@ siem:                            # these are the defaults
   trusted_github_apps: []        # apps, by slug, whose GitHub changes are expected
 ```
 
-It needs `monitoring` on with an `event_bus_arn`, because its alerts and
-person search reach people through Jumpstart's app. Nothing else in the repo
-changes: the logs stack's `aws-log-archive` module adds it.
+It needs [monitoring](monitoring.md#aws-monitoring) on, because alerts and search
+reach you through Jumpstart's app.
 
 ## What it watches for
 
-Changes that come from Terraform, so from a reviewed pull request, never
-alert. Critical alerts page; warnings show in the app.
+Changes made by Terraform came from a reviewed pull request, so they never alert.
+Critical alerts page someone; warnings show in the app.
 
 | Rule | Severity | Fires when |
 | --- | --- | --- |
@@ -50,115 +55,77 @@ alert. Critical alerts page; warnings show in the app.
 | `cloudflare-setting` | Warning | Someone changes DNS, Access, TLS or firewall rules in the dashboard |
 | `source-quiet` | Warning | A connected system stopped answering for an hour, or CloudTrail for three |
 
-Each alert says who, what, where and what to do next. The same thing seen
-again within an hour is one alert. Two readings to know about:
+Each alert says who, what, where and what to do next. The same thing seen again
+within an hour is one alert.
 
-- GitHub has no event for making someone an owner, so the collector compares
-  the owners every 5 minutes. For everything else it reads, it waits for a
-  second reading, so that a webhook, which says who did it, gets there first.
-- Setting up the Google and Cloudflare connections below trips
-  `google-delegation` and `cloudflare-credential` when another connection is
-  already on. Those are real; acknowledge them.
+Most events arrive within about 5 minutes. Google's sign-in events can take a few
+hours.
+
+Connecting Google or Cloudflare (below) can itself trip `google-delegation` or
+`cloudflare-credential`. Those alerts are real; acknowledge them.
 
 ## Person search
 
-Pick a person and a range of dates, and see what they did in all four systems
-in one list, newest first. Everything is kept for a year. On the first day it
-holds the last week from Google and Cloudflare; AWS and GitHub start then. Typical uses: someone's
-laptop was stolen, someone left on bad terms, or an alert names a person and
-you want to see the hour around it.
+Pick a person and a range of dates, and see what they did in all four systems in
+one list, newest first. Events are kept for a year. On the first day, search
+already holds the last week from Google and Cloudflare; AWS and GitHub start then.
 
-- **Who may search**: active members of the teams under `siem.searchers`. The
-  function in the client's account checks this, not only the app. Jumpstart's
-  staff can't, unless `jumpstart_staff_search` is true.
-- **Every search is recorded**, in the app for all searchers to see, and in
-  the locked archive, where nobody can delete it.
-- **People are matched** by work email in AWS (Identity Center names each
-  session after it), Google and Cloudflare, and by `people[].github` in
-  GitHub. A GitHub login the file doesn't know is `github:<login>`, an IAM
-  user `aws:<name>`, and root `aws-root`; those can be searched too.
-- **What it leaves out**: what programs do, API tokens included; GitHub
-  pushes, pull requests and code (the app can't read them); Cloudflare Access
-  sign-ins; email, files and chat; and reading, beyond one line per hour for each kind of AWS read.
+- **Who may search**: active members of the teams under `siem.searchers`.
+  Jumpstart's staff can't, unless `jumpstart_staff_search` is true.
+- **Every search is recorded**, in the app for all searchers to see and in an
+  archive where nobody can delete it.
+- **How people are matched**: by work email in AWS, Google and Cloudflare, and by
+  `people[].github` in GitHub. You can also search a GitHub login the file doesn't
+  know (`github:<login>`), an IAM user (`aws:<name>`) or `aws-root`.
+- **What it leaves out**: what programs do, API tokens included; GitHub pushes,
+  pull requests and code; Cloudflare Access sign-ins; and email, files and chat.
+  Reading in AWS shows as one line an hour for each kind.
 
 ### Telling your people
 
 Tell everyone that their work accounts are logged and can be searched, before
-turning this on. Some places require it: New York asks for written notice
-when someone is hired and a posted one, and the UK's regulator says workers
-must be told. A paragraph in the handbook covers most cases; check with a
-lawyer for where your people live. Set `person_search: false` to have the
-alerts without it: then no rows about people are kept.
-
-## How it works
-
-Everything runs in the log account (`security-audit`, or `security-logs`
-where a client split it out).
-
-| Part | What it does |
-| --- | --- |
-| `aws-security-siem-collect-fn` | Every 5 minutes: reads GitHub's owners, apps, collaborators, repos and rules, Google's admin and sign-in reports, and Cloudflare's audit log. Notices a source that stopped |
-| `aws-security-siem-webhook-fn` | GitHub's webhooks, over a public URL. Keeps only what carries GitHub's signature. Can read the webhook secret and nothing else |
-| `aws-security-siem-detect-fn` | Runs for each new object in the archive, CloudTrail's files included: applies the rules, sends alerts, fills person search |
-| `aws-security-siem-search-fn` | Answers Jumpstart's app: which sources are connected, and person search |
-| `aws-security-siem-activity-ddb` | Person search's rows for a year, and the collector's place in each log |
-| `aws-security-jumpstart-siem-search-role` | What Jumpstart's app signs in as, with the client's external ID. May call the search function and nothing else. Trusts the app's own role, not the reader role that staff can use |
-
-Raw events go under `siem/` in the archive bucket, with the same Object Lock
-and retention as CloudTrail's. The table can be rebuilt from it. Alerts go to
-the account's event bus as `jumpstart.siem` events, and from there to
-Jumpstart's bus with the alarms and GuardDuty findings (`docs/monitoring.md`).
-
-At the `free` scale there is no org trail, so the AWS rules have nothing to
-read; the other three systems work the same.
-
-CloudTrail files arrive about 5 minutes after the event, Cloudflare's and
-GitHub's within 5, and Google says sign-in events can take a few hours.
+turning this on. Some places require it: New York asks for written notice when
+someone is hired and a posted one, and the UK's regulator says workers must be
+told. A paragraph in the handbook covers most cases; check with a lawyer for where
+your people live. To have the alerts without search, set `person_search: false`:
+then nothing about people is kept for searching.
 
 ## Connecting the systems
 
-AWS connects by itself. The app's SIEM page walks through the other three
-after the first apply. Each is a separate, read-only credential that only the
-client's own account holds:
+AWS connects by itself. At the `free` scale there is no organization trail, so the
+AWS rules have nothing to read; the other three work the same.
+
+The app's SIEM page walks you through the others after the first apply. Each uses
+a separate, read-only credential that only your own account holds:
 
 | System | Credential | May read |
 | --- | --- | --- |
-| GitHub | A GitHub App of the client's own, "<company> SIEM" | Organization administration and members, repository administration and metadata. No code |
-| Google | No key: the collector's AWS role signs in through Workload Identity Federation as one service account with domain-wide delegation | `admin.reports.audit.readonly` |
+| GitHub | A GitHub App of your own, "<company> SIEM" | Organization administration and members, repository administration and metadata. No code |
+| Google | No key: a service account that only the SIEM's AWS role can use | Admin and sign-in audit reports |
 | Cloudflare | An API token | Account settings, which holds the audit log |
 
-The setup scripts (`modules/aws-siem/setup`: `connect.sh` for AWS CloudShell in
-the log account, `google-cloud.sh` for Google Cloud Shell) put them in Parameter Store, encrypted, in the log account:
-`/jumpstart/siem/github`, `github-webhook`, `google` and `cloudflare`. Not in
-Terraform, so they are never in its state. Deleting one disconnects that
-system, and says so with `source-quiet`.
+The setup scripts in [`modules/aws-siem/setup`](../modules/aws-siem/setup) store
+them encrypted in Parameter Store, in the log account, under `/jumpstart/siem/`.
+They never pass through Terraform. Deleting one disconnects that system.
 
-To replace the GitHub App's key: generate a new one in the app's settings,
-upload the file to CloudShell in the log account, run `connect.sh github` with
-`--app-id` and `--key-file` in place of `--code`, then delete the old key.
+To replace the GitHub App's key, generate a new one in the app's settings, upload
+the file to CloudShell in the log account, run `connect.sh github` with `--app-id`
+and `--key-file` in place of `--code`, then delete the old key.
 
-## Cost
+## What it adds to your account
 
-About $1 to $5 a month for a small company: Lambda (inside its free tier),
-DynamoDB on demand, and storage in the archive. Enterprise's S3 object events
-(`logs.trail_data_events`) make the detector read far more, so expect more
-there. `docs/scaling.md` in Jumpstart's repo keeps the numbers.
+Everything runs in the account that holds your logs: four small Lambda functions, a
+table for person search, and a role that lets Jumpstart's app run searches and
+nothing else. Raw events are kept in the log archive, under `siem/`, locked and
+retained like CloudTrail's.
+
+Expect about $1 to $5 a month in AWS costs for a small company. Logging every S3
+object read or write (`logs.trail_data_events`) makes it read far more, so expect
+more there.
 
 ## Turning it off
 
-Set `features.security.siem: false`. The next apply removes the functions,
-the table and the role. What it wrote to the archive stays for the bucket's
-retention. Then delete the GitHub App, the Cloudflare token, the Google
-delegation and the parameters under `/jumpstart/siem`, which Terraform didn't
-make.
-
-## Tests
-
-`modules/aws-siem/test` runs every rule and each function whole, against
-stand-ins for AWS, GitHub, Google and Cloudflare, and both setup scripts:
-
-```
-node --test "modules/aws-siem/test/*.test.mjs"
-```
-
-`modules/aws-siem/tests` checks what each role may do.
+Set `features.security.siem: false`. The next apply removes the functions, the
+table and the role. What is in the archive stays until its retention ends. Then
+delete what Terraform didn't make: the GitHub App, the Cloudflare token, the Google
+delegation and the parameters under `/jumpstart/siem`.

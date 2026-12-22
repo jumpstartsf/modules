@@ -1,6 +1,5 @@
-# Proposes updates to the actions this repo uses. Jumpstart's reusable
-# workflows are called @v1 and float across 1.x on their own; Dependabot
-# only proposes the move to a new major release (v2), which can break.
+# Proposes updates to the actions this repo uses. Jumpstart's workflows update
+# by themselves within v1; Dependabot proposes the next major version.
 version: 2
 updates:
   - package-ecosystem: github-actions

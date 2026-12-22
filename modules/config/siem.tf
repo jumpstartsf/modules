@@ -1,5 +1,4 @@
-# The SIEM add-on (docs/siem.md): features.security.siem, and the siem block.
-# aws-log-archive builds it in the log account, next to the archive it reads.
+# The SIEM add-on's settings (docs/siem.md).
 
 locals {
   siem_on = local.features.security.siem == true
@@ -15,16 +14,14 @@ locals {
     parameters = "/jumpstart/siem" # SSM parameters the setup scripts write
     keep_days  = 365               # how long person search reaches back
     event      = local.monitoring_events.siem
-    # Who may search, and the role Jumpstart's app asks through. Only the
-    # app's own role may use it, with this client's external ID, and it may
-    # only call the search function. Jumpstart's reader role can't.
+    # Who may search, and the role Jumpstart's app searches through.
     search = {
       role              = local.monitoring_hub_names.siem_search_role
       trusted_principal = "arn:aws:iam::${coalesce(local.monitoring_in.jumpstart_account_id, "-")}:role/${local.monitoring_hub_names.console_role}"
       external_id       = try(tostring(local.monitoring_in.external_id), null)
     }
-    # What the rules compare against, taken from this same file, so a change
-    # made through a pull request never alerts.
+    # What should be true according to jumpstart.yaml, so a change made through
+    # a pull request never alerts.
     expected = {
       client        = local.client.name
       people        = { for p in local.people : p.email => { name = "${p.given_name} ${p.family_name}", github = p.github, status = p.status } }

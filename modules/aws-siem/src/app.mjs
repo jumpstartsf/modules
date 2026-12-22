@@ -1,5 +1,5 @@
-// The SIEM's four functions, without AWS in them: everything outside comes in
-// through deps (aws.mjs makes the real ones), so tests can run them whole.
+// The SIEM's four functions: collect, detect, webhook and search. deps is how
+// they reach the outside (aws.mjs):
 //   store    the DynamoDB table: get, put, query
 //   archive  the locked S3 bucket: read, write
 //   secrets  the SSM parameters: get(name), or null when nobody set it
@@ -27,7 +27,7 @@ async function send(deps, alerts) {
   for (const a of alerts) {
     const sk = `${a.status}|${a.key}`, before = await deps.store.get(ALERTS, sk);
     if (before && deps.now() - Date.parse(before.at) < REPEAT_MS) continue;
-    // Sent first, noted after: a crash in between repeats an alert, never loses one.
+    // Sent first, noted after, so an alert is never lost.
     await deps.bus.send({ ...a, account: deps.account });
     await deps.store.put([{ pk: ALERTS, sk, at: iso(deps.now()), expires: epoch(deps.now() + 24 * HOUR) }]);
   }
@@ -72,7 +72,7 @@ export async function collect(deps) {
 /** CloudTrail arrives by itself, so silence is the only sign it stopped. */
 async function checkAws(deps) {
   const t = deps.now(), was = await deps.store.get(STATE, "aws");
-  // The first run starts the clock, so a trail that never writes is noticed too.
+  // The first run starts the clock.
   if (!was) return deps.store.put([{ pk: STATE, sk: "aws", since: iso(t) }]);
   const quiet = t - Date.parse(was.ok_at ?? was.since) >= AWS_QUIET_MS;
   if (quiet === !!was.alerted) return;
@@ -85,13 +85,12 @@ async function checkAws(deps) {
 export async function detect(deps, event) {
   for (const r of event.Records ?? []) {
     const key = decodeURIComponent(r.s3.object.key.replace(/\+/g, " "));
-    // Digests prove the trail wasn't changed; they hold no events. Searches are
-    // the SIEM's own record.
+    // Digests hold no events, and searches are the SIEM's own record.
     if (/\/CloudTrail-Digest\//.test(key) || !key.endsWith(".json.gz") || key.startsWith("siem/search/")) continue;
     const body = await deps.archive.read(r.s3.bucket.name, key);
     const events = normalize(body, deps.expected);
     const { alerts, settled } = evaluate(events, deps.expected, deps.now());
-    // Alerts first: they matter more than search, and a retry sends neither twice.
+    // Alerts first: they matter more than search.
     await send(deps, alerts);
     if (settled.length) await deps.store.put([...new Set(settled)].map((k) => ({ pk: ALERTS, sk: `open|${k}`, at: iso(deps.now()), expires: epoch(deps.now() + 24 * HOUR) })));
     if (deps.expected.person_search) await deps.store.put(rows(events, deps.keepDays));
@@ -113,7 +112,7 @@ export async function webhook(deps, event) {
   const h = Object.fromEntries(Object.entries(event.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
   const answer = (statusCode, text = "") => ({ statusCode, headers: { "content-type": "text/plain" }, body: text });
   if (event.requestContext?.http?.method !== "POST") return answer(405);
-  // Anyone can call this URL. Without GitHub's signature nothing is read or kept.
+  // Anyone can call this URL, so nothing unsigned is read or kept.
   if (!/^sha256=[0-9a-f]{64}$/.test(h["x-hub-signature-256"] ?? "")) return answer(401);
   const secret = await deps.secrets.get("github-webhook");
   const body = Buffer.from(event.body ?? "", event.isBase64Encoded ? "base64" : "utf8");
@@ -160,8 +159,7 @@ export async function search(deps, req) {
   const to = req.to ? Date.parse(req.to) : deps.now(), from = req.from ? Date.parse(req.from) : to - 7 * 24 * HOUR;
   if (!(from < to)) return { error: "from must be a date before to", code: 400 };
 
-  // Recorded before anything is returned, in the locked archive too. More
-  // pages of one search are the same search.
+  // Every search is recorded before anything is returned.
   if (!req.next) {
     const record = { at: iso(deps.now()), by, staff, person, from: iso(from), to: iso(to) };
     await deps.archive.write("search", "record", [record], deps.now());

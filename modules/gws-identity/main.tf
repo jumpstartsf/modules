@@ -1,14 +1,11 @@
-# Google identity: every person's account, the people groups (team-*), the
-# access groups that AWS, GitHub and Cloudflare read, with their members, and
-# Google admin roles held by team or by grant.
-# Works on Google Workspace and on Cloud Identity Free (same Directory API).
+# People and groups in Google Workspace or Cloud Identity Free: every account,
+# the team groups, the access groups that AWS, GitHub and Cloudflare read, and
+# Google admin roles.
 #
-# Never deletes a person: removing someone from config fails the plan
-# (prevent_destroy). Offboard with status: suspended instead.
+# Never deletes a person. To offboard someone, set status: suspended.
 
 # ---- Custom schema ---------------------------------------------------------
-# Holds each person's GitHub username, so GitHub team membership can follow
-# Workspace without SAML or team sync.
+# Each person's GitHub username.
 
 resource "googleworkspace_schema" "jumpstart" {
   schema_name  = var.google.schema_name
@@ -23,10 +20,8 @@ resource "googleworkspace_schema" "jumpstart" {
 }
 
 # ---- Users -----------------------------------------------------------------
-# The first password is random and never output. An admin resets it in the
-# admin console and hands it over through a password manager; the person must
-# change it at first sign-in. It still sits in state, so state stays locked to
-# the CI roles.
+# An admin sets the first password in the admin console. The person changes it
+# at first sign-in.
 
 resource "random_password" "initial" {
   for_each = var.google.users
@@ -58,10 +53,9 @@ resource "googleworkspace_user" "this" {
   }
 
   lifecycle {
-    # Deleting a user deletes their mail and files after the restore window.
+    # Deleting a user deletes their mail and files.
     prevent_destroy = true
-    # People change their own password after the first sign-in, and set
-    # their own recovery email and phone; Terraform never clears them.
+    # People manage their own password and recovery details.
     ignore_changes = [password, change_password_at_next_login, recovery_email, recovery_phone]
   }
 }
@@ -75,27 +69,23 @@ resource "googleworkspace_group" "this" {
   description = each.value.description
 }
 
-# Nobody joins a group by themselves, and nobody outside the domain is added:
-# membership changes only through config.
+# Only this config changes who is in a group.
 resource "googleworkspace_group_settings" "this" {
   for_each               = var.google.groups
   email                  = googleworkspace_group.this[each.key].email
   who_can_join           = "INVITED_CAN_JOIN"
   allow_external_members = false
   who_can_leave_group    = "NONE_CAN_LEAVE"
-  # Only a group that receives alerts (monitoring_hub.alert_emails) takes
-  # mail from outside the domain; the rest keep Google's default.
+  # Only a group that receives alerts takes mail from outside the domain.
   who_can_post_message = try(each.value.external_mail, false) ? "ANYONE_CAN_POST" : null
 
   lifecycle {
-    # Google sets these itself after creation (en_US, OWNERS_AND_MANAGERS);
-    # the provider's defaults would undo them on every plan.
+    # Google sets these itself.
     ignore_changes = [primary_language, who_can_assist_content]
   }
 }
 
-# Authoritative: anyone added by hand is removed on the next apply. Empty
-# groups (break-glass admin with no grant) get no members resource.
+# Members added by hand are removed on the next apply.
 resource "googleworkspace_group_members" "this" {
   for_each = { for k, g in var.google.groups : k => g if length(g.members) > 0 }
   group_id = googleworkspace_group.this[each.key].id
@@ -113,11 +103,8 @@ resource "googleworkspace_group_members" "this" {
 }
 
 # ---- Admin roles -------------------------------------------------------------
-# Google's prebuilt admin roles, looked up by name and assigned to one person
-# at a time, from access.<team>.google and active google grants. Terraform
-# only manages the assignments it made: the break-glass super admins and
-# terraform@, set up by hand, are never touched. A role name Google doesn't
-# know fails the plan here, before anything changes.
+# Google's own admin roles, given to one person at a time. Roles assigned by
+# hand are left alone.
 
 data "googleworkspace_role" "admin" {
   for_each = toset([for a in values(var.google.admin_assignments) : a.role_name])

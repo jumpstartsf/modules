@@ -1,5 +1,4 @@
-// The real outside world for app.mjs: DynamoDB, S3, Parameter Store and
-// EventBridge, through the SDK that Lambda's Node runtime carries.
+// Connects app.mjs to DynamoDB, S3, Parameter Store and EventBridge.
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
@@ -35,7 +34,7 @@ const store = {
     const r = await db.send(new QueryCommand({
       TableName: table, ScanIndexForward: false, Limit: limit,
       KeyConditionExpression: range ? "pk = :pk AND sk BETWEEN :from AND :to" : "pk = :pk",
-      // "~" sorts after every character a sort key can hold after the time.
+      // "~" sorts after every time.
       ExpressionAttributeValues: { ":pk": pk, ...(range ? { ":from": from, ":to": `${to}~` } : {}) },
       ...(next ? { ExclusiveStartKey: { pk, sk: next } } : {}),
     }));
@@ -51,7 +50,7 @@ const archive = {
   async write(source, kind, records, now) {
     const at = new Date(now).toISOString(), body = JSON.stringify({ source, kind, written_at: at, records });
     const name = `${at.replace(/[:.]/g, "-")}-${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
-    // Object Lock's default retention needs a checksum on every upload.
+    // Object Lock needs a checksum on every upload.
     await s3.send(new PutObjectCommand({ Bucket: env.BUCKET, Key: `siem/${source}/${at.slice(0, 10).replaceAll("-", "/")}/${name}.json.gz`, Body: gzipSync(body), ContentType: "application/json", ContentEncoding: "gzip", ChecksumAlgorithm: "SHA256" }));
   },
 };
