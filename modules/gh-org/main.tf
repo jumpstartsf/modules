@@ -1,22 +1,17 @@
-# The GitHub org: settings, teams and their members, who belongs to the org
-# and who owns it, the repos Jumpstart manages with who can reach each, and the
-# rulesets that guard default branches and release tags. Everything comes
-# from jumpstart.yaml through the config module; access changed in GitHub's
-# UI is put back on the next apply.
+# A GitHub organization set up from jumpstart.yaml: its settings, members and
+# teams, repos and who can reach them, and the rules that protect main and
+# release tags. Changes made by hand in GitHub are put back on the next apply.
 
 locals {
   gh   = var.github
   rs   = var.github.default_branch_ruleset
   tags = var.github.tag_ruleset
-  # Org rulesets need GitHub Team or above; on Free, rulesets enforce on
-  # public repos only, so each public repo gets its own.
+  # GitHub Free only enforces rules on public repos, one repo at a time.
   paid       = var.github.plan != "free"
   free_rules = local.paid ? {} : { for n, r in local.gh.repos : n => r if r.visibility == "public" }
 
-  # GitHub makes an org owner a team maintainer, and promotes someone to
-  # maintainer when a team has none; either way a plain member list would
-  # never settle. So owners are maintainers, and in a team without owners the
-  # first member is.
+  # GitHub makes owners team maintainers, and needs one in every team, so
+  # owners or a team's first member are maintainers.
   team_roles = { for k, t in local.gh.teams : k => {
     for i, m in t.members : m => (
       lookup(local.gh.members, m, "member") == "admin"
@@ -26,20 +21,18 @@ locals {
 
   merge_methods = local.gh.merge.squash_only ? ["squash"] : ["merge", "squash", "rebase"]
 
-  # "<repo>/<env>" -> the refs that may deploy to that GitHub environment.
+  # "<repo>/<env>" -> the branches or tags that may deploy to it.
   environments = merge(concat([{}], [
     for repo, r in local.gh.repos : { for env, e in r.environments : "${repo}/${env}" => merge(e, { repo = repo, env = env }) }
   ])...)
-  # "<repo>/<env>/<NAME>" -> value: each environment's variables. Account
-  # variables name an account key; their value is that account's ID.
+  # "<repo>/<env>/<NAME>" -> value. Account variables hold an account's ID.
   environment_variables = merge(concat([{}], [
     for k, e in local.environments : merge(
       { for n, v in try(e.variables, {}) : "${k}/${n}" => { key = k, name = n, value = v } if v != null },
       { for n, a in try(e.account_variables, {}) : "${k}/${n}" => { key = k, name = n, value = var.account_ids[a] } if contains(keys(var.account_ids), a) },
     )
   ])...)
-  # "<repo>/<NAME>" -> value: repository variables, for jobs outside any
-  # environment (pull request plans).
+  # "<repo>/<NAME>" -> value, for jobs outside any environment.
   repo_variables = merge(concat([{}], [
     for repo, r in local.gh.repos : merge(
       { for n, v in try(r.variables, {}) : "${repo}/${n}" => { repo = repo, name = n, value = v } if v != null },
@@ -53,8 +46,7 @@ locals {
       { for t in e.tags : "${k}/tag/${t}" => { key = k, branch = null, tag = t } },
     )
   ])...)
-  # GitHub Actions' app ID: a required check must come from a workflow run,
-  # not from a commit status anyone with write access can post.
+  # GitHub Actions' app ID, so a required check must come from a workflow.
   actions_app_id = 15368
 }
 
@@ -78,12 +70,10 @@ resource "github_organization_settings" "this" {
   dependency_graph_enabled_for_new_repositories            = true
 }
 
-# GitHub's API can't require two-factor authentication, so the plan warns
-# until someone turns it on under the org's Authentication security settings.
-# With SOC 2 enforced (compliance.soc2 in jumpstart.yaml), the plan fails
-# instead. A top-level data source, not one nested in the check: Terraform
-# plans a read of a nested one on every run, which -detailed-exitcode counts
-# as a change, so the nightly drift check would always fail.
+# Someone has to turn on two-factor authentication by hand, in the org's
+# Authentication security settings. The plan warns until then, or fails with
+# SOC 2 enforced. Keep this data source at the top level: inside the check, it
+# would count as a change on every plan.
 data "github_organization" "this" {
   name = local.gh.org
 
@@ -102,8 +92,7 @@ check "two_factor_required" {
   }
 }
 
-# Without a release app, anyone with write access can push a release tag, and
-# a release tag deploys to the environments that deploy from release tags.
+# Without a release app, anyone with write access can release.
 check "release_tags_guarded" {
   assert {
     condition     = !local.gh.release_tags_unguarded
@@ -111,10 +100,8 @@ check "release_tags_guarded" {
   }
 }
 
-# Members, and owners (role admin). Someone dropped from config, or suspended,
-# leaves the org on the next apply; an owner grant that lapses turns back
-# into membership. People Terraform never added (the account that created the
-# org) are left alone.
+# Members and owners. Someone removed or suspended leaves the org on the next
+# apply. People Terraform never added are left alone.
 resource "github_membership" "this" {
   for_each = local.gh.members
   username = each.key
@@ -122,9 +109,7 @@ resource "github_membership" "this" {
 }
 
 # ---- Teams -------------------------------------------------------------------
-# team-<team>, the same name as the Workspace people group. Membership is
-# authoritative: anyone added by hand is removed on the next apply. A team
-# maintainer can't keep a change either, for the same reason.
+# team-<team>. Members added by hand are removed on the next apply.
 
 resource "github_team" "this" {
   for_each    = local.gh.teams
@@ -149,15 +134,11 @@ resource "github_team_members" "this" {
 }
 
 # ---- Repos -------------------------------------------------------------------
-# Squash merge only, the PR title and body as the commit, branches deleted on
-# merge. Removing a repo from config archives it on GitHub; it is never deleted.
+# Squash merge only, and branches are deleted on merge. Removing a repo from
+# config archives it; it is never deleted.
 #
-# GitHub returns a repo's merge settings only to a caller with contents write,
-# so the read-only app that plans pull requests and the nightly drift check
-# reads them all as off and would report drift every time. Terraform sets them
-# when it creates a repo and doesn't diff them after that; the
-# merge_settings check below compares them on every plan and apply that can
-# see them, which is any run with the write app.
+# Merge settings are set once and then checked below, because a read-only plan
+# can't see them.
 
 resource "github_repository" "this" {
   for_each = local.gh.repos
@@ -193,8 +174,8 @@ resource "github_repository" "this" {
 }
 
 locals {
-  # GitHub keeps at least one merge method on, so all three reading off means
-  # these credentials can't see the merge settings: skip that repo.
+  # All three off means these credentials can't see the settings: skip the
+  # repo.
   merge_settings_drift = sort([
     for k, r in github_repository.this : k
     if(r.allow_squash_merge || r.allow_merge_commit || r.allow_rebase_merge) && (
@@ -217,9 +198,8 @@ check "merge_settings" {
   }
 }
 
-# Who can reach each repo: the teams at their access-matrix permission, and
-# people with an active grant. Authoritative: access added by hand is removed.
-# Org owners reach every repo anyway.
+# Who can reach each repo: teams, and people with an active grant. Access added
+# by hand is removed.
 resource "github_repository_collaborators" "this" {
   for_each   = local.gh.repos
   repository = github_repository.this[each.key].name
@@ -244,10 +224,8 @@ resource "github_repository_collaborators" "this" {
 }
 
 # ---- Deployment environments ------------------------------------------------
-# One GitHub environment per environment a repo deploys to, plus the apply
-# environment on the code repo. Each takes deploys from main only, or from
-# release tags only, and admins can't bypass that. The AWS roles behind them
-# trust only their own environment, so a branch can't reach production.
+# Each accepts deploys from main only, or from release tags only, and admins
+# can't bypass that.
 
 resource "github_repository_environment" "this" {
   for_each    = local.environments
@@ -270,9 +248,7 @@ resource "github_repository_environment_deployment_policy" "this" {
   tag_pattern    = each.value.tag
 }
 
-# Each environment's variables: the account and region it deploys to, never
-# a key (CI signs in with OIDC). Workflows read them as vars.AWS_ACCOUNT_ID
-# and so on, so a caller holds no account IDs.
+# The account and region each environment deploys to.
 resource "github_actions_environment_variable" "this" {
   for_each      = local.environment_variables
   repository    = github_repository_environment.this[each.value.key].repository
@@ -290,8 +266,8 @@ resource "github_actions_variable" "this" {
 
 # ---- Rulesets ----------------------------------------------------------------
 
-# Every repo's default branch, managed or not: changes only through a PR with
-# approvals, no force-push or deletion, squash merges only.
+# Every repo's default branch: changes only through an approved pull request,
+# no force-push or deletion, squash merges only.
 resource "github_organization_ruleset" "default_branch" {
   count       = local.paid ? 1 : 0
   name        = "gh-org-default-branch-ruleset"
@@ -325,9 +301,7 @@ resource "github_organization_ruleset" "default_branch" {
   }
 }
 
-# Release tags can't be moved or deleted once pushed (and, with
-# restrict_creation, only the bypassing apps may create them). A release
-# workflow that moves a tag on purpose bypasses with its GitHub App.
+# Release tags can't be moved or deleted.
 resource "github_organization_ruleset" "tags" {
   count       = local.paid && length(local.tags.patterns) > 0 ? 1 : 0
   name        = "gh-org-release-tags-ruleset"
@@ -362,9 +336,8 @@ resource "github_organization_ruleset" "tags" {
   }
 }
 
-# Required checks differ per repo, so each repo that has some gets its own
-# ruleset on top of the org's. On Free this ruleset also carries the
-# default-branch rules for public repos.
+# Each repo's required checks. On Free, also the default-branch rules for
+# public repos.
 resource "github_repository_ruleset" "default_branch" {
   for_each = {
     for n, r in local.gh.repos : n => r
@@ -412,7 +385,7 @@ resource "github_repository_ruleset" "default_branch" {
   }
 }
 
-# Free plan, public repos with no required checks: the default-branch rules.
+# On Free: the default-branch rules for public repos with no required checks.
 resource "github_repository_ruleset" "free_default_branch" {
   for_each    = { for n, r in local.free_rules : n => r if length(r.required_checks) == 0 }
   name        = "gh-${each.key}-default-branch-ruleset"

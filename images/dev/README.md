@@ -1,7 +1,8 @@
 # Dev images
 
-What a client's `.devcontainer/Dockerfile` starts from. Public, for Intel and
-Arm, with nothing in them that is private to anyone.
+Ready-made base images for a [dev container](https://containers.dev). They hold Git, secret scanning,
+Terraform, the GitHub and AWS command lines and your language's tools, so everyone on the team, and
+CI, works with the same setup. Public, small, and for both Intel and Arm.
 
 | Tag | What it holds |
 | --- | --- |
@@ -11,9 +12,9 @@ Arm, with nothing in them that is private to anyone.
 | `ghcr.io/jumpstartsf/dev:1-go` | and Go 1.27, golangci-lint, gcc |
 | `ghcr.io/jumpstartsf/dev:1-rust` | and stable Rust with clippy, rustfmt and rust-analyzer, gcc, OpenSSL headers |
 
-The tags move: a client gets updates on its next rebuild. Each build also has
-a tag that never moves (`1-node-20270104-12`), to pin or go back to. A change
-that would break a client's Dockerfile starts `2`.
+These tags move, so rebuilding your container brings updates and security fixes. To pin one, use its
+dated tag, such as `1-node-20270104-12`, which never moves. A change that would break your Dockerfile
+starts `2`.
 
 ## Using one
 
@@ -25,33 +26,25 @@ COPY --from=ghcr.io/jumpstartsf/dev:1-node /opt/node /opt/node
 RUN apt-get update && apt-get install -y --no-install-recommends claude-code
 ```
 
-With Go or Rust and another language, start from Go or Rust: their C compiler
-is a system package and can't be copied. uv, Go and rustup fetch the version a
-repo asks for by themselves.
+- With Go or Rust and another language, start from Go or Rust, because their C compiler can't be
+  copied.
+- uv, Go and rustup fetch the version your repo asks for by themselves. Python comes without pip; use
+  uv.
+- You work as `dev` (uid 1000), with the repo at `/workspace`. There is no `sudo`: add system packages
+  in the Dockerfile.
+- `jumpstart-login` signs in to GitHub and AWS, and `jumpstart-doctor` finds what is broken.
 
-Engineers work as `dev` (uid 1000). There is no `sudo`: a new system package
-goes in the Dockerfile. The repo is mounted at `/workspace`.
-
-`jumpstart-login` signs in to GitHub and AWS, and `jumpstart-doctor` finds what
-is broken. They are here, not in the client's repo, so a fix reaches everyone
-on their next rebuild. [docs/dev-setup.md](../../docs/dev-setup.md) describes
-the whole setup.
+[Dev setup](../../docs/dev-setup.md) describes the whole environment.
 
 ## Changing one
 
 `images/dev/build.sh node` builds, tests and scans one image on your machine.
-`images/dev/test-starter.sh node` then makes a client's repo from `starter/`
-and uses it as an engineer would: opens it, tests, commits, runs the service,
-changes it, and builds the image for AWS.
-`.github/workflows/dev-images.yml` does it for all of them on every pull
-request, publishes from `main`, and scans what is published every day. It
-rebuilds when a High or Critical vulnerability gets a fix, and every Monday.
+`images/dev/test-starter.sh node` then tries it on a repo made from `starter/`, as an engineer would.
+CI does both for every image on each pull request, publishes from `main`, and rebuilds every Monday and
+whenever a High or Critical vulnerability gets a fix.
 
-- Keep the base small. A tool belongs there only if every client needs it.
-- gitleaks, Terraform and golangci-lint are compiled in the Dockerfile, so a
-  fix in Go reaches them on the next rebuild instead of on their next release.
-  `tools/*/go.mod` and `TERRAFORM_VERSION` hold their versions; Terraform's is
-  the one CI runs.
-- Python comes without pip, because uv installs packages.
-- A fixable High or Critical that upstream hasn't shipped yet goes in
-  `trivyignore.yaml` with a reason and an end date.
+- Keep the base small: a tool belongs there only if every project needs it.
+- `tools/*/go.mod` and `TERRAFORM_VERSION` hold the versions of the tools compiled here. Keep Terraform's
+  the same as CI's.
+- A vulnerability whose fix hasn't shipped upstream goes in `trivyignore.yaml`, with a reason and an end
+  date.

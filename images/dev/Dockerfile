@@ -1,20 +1,14 @@
-# The dev images clients start their .devcontainer/Dockerfile from: a small
-# base with the tools every client needs, and one image per language on top.
-# Each target below is published under its own tag (README.md):
+# The dev images (README.md): a small base with the tools every project needs,
+# and one image per language on top.
 #
 #   base -> dev:1   node -> dev:1-node   python -> dev:1-python
 #   go -> dev:1-go  rust -> dev:1-rust
 #
-# Every toolchain sits in one folder under /opt that is already on the base's
-# PATH, so a client adds a second language with one COPY --from line.
-#
-# Official images float within a major or minor version, so the weekly rebuild
-# picks up their patches. Other tools are pinned; Dependabot moves them.
+# Every language's tools sit in one folder under /opt that is already on the
+# PATH, so you can add a second language with one COPY --from line.
 
-# gitleaks, Terraform and golangci-lint are compiled here, from their own
-# source at the versions below. Their published builds carry whatever Go
-# release they were made with, and wait weeks or months for its security
-# fixes; these get them on the next rebuild. Versions: tools/*/go.mod.
+# Compiled here from source, so they carry the latest Go security fixes.
+# Versions: tools/*/go.mod.
 FROM golang:1.27-trixie AS go-builder
 ENV CGO_ENABLED=0
 
@@ -27,7 +21,7 @@ RUN version=$(go list -m -f '{{.Version}}' github.com/zricethezav/gitleaks/v8); 
       github.com/zricethezav/gitleaks/v8
 
 FROM go-builder AS terraform
-# The version CI runs (terraform_version in reusable-workflows) and its commit.
+# The version CI runs, and its commit.
 ARG TERRAFORM_VERSION=1.17.2
 ARG TERRAFORM_COMMIT=ae094fc0ee6d4f3d2a990b40ac48a6d2dbaeb53e
 WORKDIR /src
@@ -48,12 +42,12 @@ RUN version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)
 
 FROM ghcr.io/j178/prek:0.6.2 AS prek
 FROM amazon/aws-cli:2.44.6 AS aws
-# Not needed at a terminal: tab completion and the help pages' examples.
+# Not needed in a terminal: tab completion and help examples.
 RUN rm -r /usr/local/aws-cli/v2/current/bin/aws_completer \
           /usr/local/aws-cli/v2/current/dist/aws_completer \
           /usr/local/aws-cli/v2/current/dist/awscli/examples
 
-# Tools that need a download. Nothing here ships except what is copied out.
+# Downloads. Only what is copied out ends up in an image.
 FROM debian:trixie-slim AS tools
 ADD https://cli.github.com/packages/githubcli-archive-keyring.gpg /etc/apt/keyrings/github.gpg
 RUN set -eu; \
@@ -69,8 +63,8 @@ LABEL org.opencontainers.image.source=https://github.com/jumpstartsf/modules \
       org.opencontainers.image.description="Jumpstart dev container images" \
       org.opencontainers.image.licenses=Elastic-2.0
 
-# Git and what its commands and editors need. libatomic1 is for Node, wherever
-# a client copies it. No sudo, curl, Python or SSH client.
+# Git and what its commands and editors need. libatomic1 is for Node. No sudo,
+# curl, Python or SSH client.
 RUN set -eu; \
     apt-get update; apt-get upgrade -y; \
     apt-get install -y --no-install-recommends \
@@ -90,13 +84,13 @@ RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
 # `dev login` and `dev doctor`.
 COPY bin/ /usr/local/bin/
 
-# Anthropic's signed packages, so a client installs claude-code by name.
+# Claude Code's signed packages, so you can install claude-code by name.
 ADD --chmod=644 https://downloads.claude.ai/keys/claude-code.asc /etc/apt/keyrings/claude-code.asc
 RUN echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/stable stable main" \
       > /etc/apt/sources.list.d/claude-code.list
 
-# The client's repo is mounted at /workspace. Its own `dev` command comes last
-# on PATH, so nothing in a repo can stand in for a system command.
+# Your repo is mounted at /workspace. Its own commands come last on the PATH,
+# so they can't replace system ones.
 ENV REPO_ROOT=/workspace \
     RUSTUP_HOME=/opt/rust/rustup \
     PATH=/opt/node/bin:/opt/python/bin:/opt/go/bin:/opt/rust/bin:$PATH:/home/dev/go/bin:/home/dev/.cargo/bin:/home/dev/.local/bin:/workspace/.devcontainer/bin
@@ -121,8 +115,7 @@ FROM base AS python
 # The cache is in the home volume and the repo is not, so uv can't link files.
 ENV UV_LINK_MODE=copy
 COPY --from=uv /uv /uvx /opt/python/bin/
-# Only for this step: the versions uv fetches later go in the user's home. uv
-# installs packages, so the pip that comes with Python goes.
+# uv installs packages, so Python's own pip goes.
 RUN set -eu; \
     UV_PYTHON_INSTALL_DIR=/opt/python/versions UV_PYTHON_BIN_DIR=/opt/python/bin \
     uv python install --no-cache --default 3.14; \
@@ -130,7 +123,7 @@ RUN set -eu; \
 
 # ---- go ----------------------------------------------------------------------
 FROM golang:1.27-trixie AS go-toolchain
-# A test key for Go's own tests. Nobody needs it, and secret scanners report it.
+# A test key from Go's own tests, which secret scanners report.
 RUN rm /usr/local/go/src/crypto/x509/platform_root_key.pem
 
 FROM base AS go
@@ -150,6 +143,6 @@ RUN set -eu; \
     apt-get update; \
     apt-get install -y --no-install-recommends gcc libc6-dev libssl-dev pkg-config; \
     rm -rf /var/lib/apt/lists/*
-# The dev user owns the toolchains, so rustup can add the one a repo asks for.
+# The dev user owns the tools, so rustup can add the version a repo asks for.
 COPY --from=rust-toolchain --chown=dev:dev /usr/local/rustup /opt/rust/rustup
 COPY --from=rust-toolchain /usr/local/cargo/bin /opt/rust/bin

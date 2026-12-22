@@ -1,37 +1,28 @@
-# Jumpstart defaults.
-# A client's infra/jumpstart.yaml overrides any key here. Only the config
-# module reads this file; stacks never read it directly.
+# Every setting and its default. Override any of them in your
+# infra/jumpstart.yaml.
 
 client:
   regions:
     primary: us-west-2
     allowed: [us-west-2]
-    # Where bootstrap made the state bucket; null: the primary region. Set it
-    # when the primary region changes after bootstrap, because a bucket
-    # can't move (stacks' backend.hcl files name the same region).
+    # The state bucket's region; null: the primary region. Set it if you change
+    # the primary region later, because the bucket stays where it was made.
     state: null
 
 identity:
   # google-workspace: paid, includes Gmail.
-  # cloud-identity-free: $0 up to the user cap (about 50), no Gmail. Users,
-  # groups, SAML apps and 2-step verification still work, so Terraform and SSO
-  # are unchanged; mail for the domain must come from somewhere else.
+  # cloud-identity-free: $0 for about 50 users, no Gmail. Sign-in, groups and
+  # 2-Step Verification work the same.
   provider: google-workspace
-  # The Google customer ID (C0...: Admin console > Account > Account settings).
-  # The setup guide's config script fills it in from gcloud. null leaves the
-  # identity stack's provider without one.
+  # Your Google customer ID (C0...), in the Admin console under Account >
+  # Account settings.
   customer_id: null
   github_username_attribute: github_username   # custom Workspace user attribute
-  # The Terraform service account's email (<name>@<project>.iam.gserviceaccount.com).
-  # Needed when CI signs in through Workload Identity Federation: with no key
-  # file, the provider can only act as terraform_admin (domain-wide
-  # delegation) by signing as this account. Left null, every Admin SDK call
-  # is made as the service account itself and Google answers 403.
+  # The Terraform service account (<name>@<project>.iam.gserviceaccount.com).
+  # Needed when CI signs in to Google without a key.
   service_account: null
-  # Google admin roles Jumpstart hands out, by Google's role name. Each is
-  # assigned to people one at a time (Cloud Identity Free can't assign roles to
-  # groups). Terraform never touches an assignment it didn't make, so the two
-  # named break-glass super admins and terraform@ stay as set up by hand.
+  # Google admin roles that can be given to people, by Google's role name.
+  # Roles assigned by hand in Google are left alone.
   admin_roles:
     super-admin:    _SEED_ADMIN_ROLE
     groups-admin:   _GROUPS_ADMIN_ROLE
@@ -39,15 +30,14 @@ identity:
     help-desk:      _HELP_DESK_ADMIN_ROLE
     services-admin: _SERVICES_ADMIN_ROLE
 
-# Team -> role per scope. A scope is an environment name, or shared, security
-# or mgmt. Each (scope, role) pair becomes one access group (aws-<scope>-<role>)
-# and one permission set (aws-<scope>-<role>-ps, e.g. aws-prod-readonly-ps).
-# Protected environments only take readonly here; admin there is granted
-# per person with an expiry, under "grants".
-# github: the team's permission on every repo in github.repos (read, triage,
-# write, maintain, admin). cloudflare: a key of cloudflare.roles. google: a
-# list of identity.admin_roles held all the time; none by default, because a
-# Google admin can change the groups everything else trusts.
+# What each team gets: a role per scope. A scope is an environment, or shared,
+# security or mgmt.
+#   github      the team's permission on every repo in github.repos: read,
+#               triage, write, maintain or admin
+#   cloudflare  a key of cloudflare.roles
+#   google      a list of identity.admin_roles
+# Protected environments only take readonly here. Admin there is given to one
+# person at a time, with an end date, under grants.
 access:
   engineers:
     aws: { dev: developer, prod: readonly }
@@ -66,11 +56,11 @@ access:
   sales:
     cloudflare: apps
 
-# Who approves a grant and how long it may run (docs/access-requests.md).
-# Ordered: the first rule matching a grant's system, scope and role wins.
-# "*" matches anything; scope "protected" matches any protected environment.
-# approvers are teams; the grantee never counts. approvals defaults to 1.
-# A grant that matches no rule is refused. A client's list replaces this one.
+# Who approves an access grant and how long it may last
+# (docs/access-requests.md). The first rule that matches wins; a grant no rule
+# matches is refused. "*" matches anything, and scope "protected" any protected
+# environment. The person getting access never counts as an approver. Your own
+# list replaces this one.
 access_policy:
   - { system: aws,        scope: protected, role: admin,       approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: mgmt,      role: admin,       approvers: [admin],      max_days: 1 }
@@ -85,32 +75,27 @@ access_policy:
   - { system: google,     scope: "*",       role: super-admin, approvers: [admin],      max_days: 1 }
   - { system: google,     scope: "*",       role: "*",         approvers: [admin],      max_days: 7 }
 
-# Each environment deploys from main or from release tags (deploys_from).
-# By default protected ones deploy from release tags and the rest from main.
+# Each environment deploys from main or from release tags (deploys_from). By
+# default, protected ones use release tags and the rest main.
 environments:
   prod: { cidr: 10.10.0.0/16, azs: 3, protected: true }
   dev:  { cidr: 10.20.0.0/16, azs: 2, protected: false }
 
-# main is the release candidate: every merge builds each changed service once,
-# tests and scans that image, and deploys it to the environments that deploy
-# from main. A release is a tag (github.tag_ruleset.patterns, vX.Y.Z) on a
-# commit of main, made by the release workflow after a reviewed PR to
-# release.yaml. Environments that deploy from release tags never build: they
-# copy the image source_env ran for the tagged commit and deploy it by digest.
+# Releases (docs/releases.md). A release is a vX.Y.Z tag on main. Environments
+# that deploy from release tags run the same image source_env ran for that
+# commit.
 releases:
   source_env: null                 # null: the one environment that deploys from main
   keep_images: 100                 # images source_env's registries keep for releases to pick from
   environment: release             # GitHub environment (main only) that holds the release app's key
 
 network:
-  # vpc:  one separate VPC per environment with public and private subnets
-  #       and free S3/DynamoDB endpoints, no NAT or Transit Gateway. $0 fixed.
-  #       Containers run in public subnets, reachable only from the load balancer.
-  # hub:  adds the shared-network account with a Transit Gateway and one
-  #       shared NAT exit. About $180/month fixed (2 NAT gateways, 3 TGW
-  #       attachments) plus data processing. For many environments, central
-  #       inspection, or private links to an office or VPN.
-  # none: no VPCs yet.
+  # vpc:  a separate network per environment, with no fixed cost. Containers
+  #       accept traffic only from the load balancer.
+  # hub:  a shared network account with a Transit Gateway and one way out to
+  #       the internet. About $180 a month fixed. For many environments,
+  #       central inspection, or private links to an office or VPN.
+  # none: no networks yet.
   mode: vpc
   ipam_pool: 10.0.0.0/8
   hub_cidr: 10.0.0.0/16
@@ -119,21 +104,19 @@ network:
 
 aws:
   account_email: "aws+{account}@{domain}"   # plus-addressing, one mailbox
-  # Accounts besides one <prefix>-<env>-workloads per environment.
-  # create: false = the management account, which already exists.
-  # security-audit holds the org's logs and runs the security tools. The logs
-  # sit in aws-security-*-logs-* buckets that the baseline SCP and Object Lock
-  # protect from changes and deletion. To keep logs in their own account, a
-  # client adds security-logs: { scope: security, ou: Security }.
+  # Accounts besides the one each environment gets. create: false is the
+  # management account, which already exists. security-audit holds the logs and
+  # runs the security tools. To keep logs in an account of their own, add
+  # security-logs: { scope: security, ou: Security }.
   accounts:
     mgmt:           { scope: mgmt,     ou: Root, create: false }
     security-audit: { scope: security, ou: Security, create: true }
     shared-network: { scope: shared,   ou: Infrastructure, create: true, network_mode: hub }   # only in hub mode
     security-backup: { scope: security, ou: BusinessContinuity, create: true, feature: backup_account }  # only with features.org.backup_account
     shared-ci:      { scope: shared,   ou: Infrastructure, create: true, runners: codebuild }   # only with a CodeBuild runner package (ci.runners)
-  # Role templates behind every permission set. Sessions are ISO 8601.
-  # boundary: the set carries aws-org-workload-boundary-policy.
-  # iam_with_boundary: may create IAM roles under /app/ that carry the boundary.
+  # What each AWS role may do. Sessions are ISO 8601 durations.
+  # boundary: limited by the workload boundary policy.
+  # iam_with_boundary: may create IAM roles under /app/ with that boundary.
   roles:
     admin:     { display: Admin,     policies: [AdministratorAccess], session: PT4H, protected_session: PT1H, boundary: true }
     developer: { display: Developer, policies: [PowerUserAccess], session: PT8H, boundary: true, iam_with_boundary: true }
@@ -141,9 +124,8 @@ aws:
     audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H }
     billing:   { display: Billing,   policies: [job-function/Billing], session: PT4H }
 
-# Golden paths. A client lists its services and databases; these are the
-# defaults for every field it leaves out. env_overrides holds per-environment
-# changes, for example { prod: { scale: { min: 2, max: 8 } } }.
+# Defaults for your services, databases and sites. env_overrides changes one
+# environment, for example { prod: { scale: { min: 2, max: 8 } } }.
 golden_paths:
   ecs_service:
     port: 8080
@@ -168,134 +150,109 @@ golden_paths:
     # What a full cache does. noeviction refuses new data, which job queues
     # need. allkeys-lru drops the least used, for a client that only caches.
     eviction: noeviction
-  # A static site on Cloudflare Pages, built by Cloudflare from a repo in
-  # github.repos on every push. Pages installs dependencies itself when the
-  # root_dir has a lock file, so build_command only builds.
+  # A static site on Cloudflare Pages, built from a repo in github.repos on
+  # every push. Dependencies install by themselves, so build_command only
+  # builds.
   pages_site:
     branch: main                   # pushes here deploy production
     build_command: npm run build
     output_dir: dist
     root_dir: ""                   # the folder in the repo the site builds from; "" is the root
     previews: true                 # every other branch and PR gets a preview URL
-    # Who has to sign in with Access (Google, as for every Access app):
-    # none | previews (every preview URL, *.<project>.pages.dev) | all (the
-    # custom host and <project>.pages.dev too). Needs Zero Trust with a Google
-    # sign-in; until cloudflare has one, previews stay public and all is refused.
-    # Access takes *.<project>.pages.dev only once the project exists, so if
-    # a new site's first apply fails with "domain does not belong to zone"
-    # (a project waiting on an Access AUD in its own secrets), add it with
-    # protect: none, then raise protect in a second change.
+    # Who has to sign in with Google to see it:
+    #   none | previews (every preview URL) | all (the whole site)
+    # Needs cloudflare.zero_trust and a Google sign-in. Until then previews are
+    # public, and all is refused. If a new site's first apply fails with
+    # "domain does not belong to zone", add it with none, then change it.
     protect: previews
     allow: []                      # Cloudflare roles let in; [] is every role in cloudflare.roles
     session: 24h
 
-  # An app on the client's own machine, published through a Cloudflare Tunnel
-  # (a service with type: tunnel). internal: behind Access for the allowed
-  # Cloudflare roles and teams. external: public, behind the WAF and a rate
-  # limit. docs/tunnels.md.
+  # An app on your own machine, published through a Cloudflare Tunnel
+  # (docs/tunnels.md). internal: people sign in first. external: public, with a
+  # firewall and a rate limit.
   tunnel_service:
     exposure: internal             # internal | external
     allow: [admin]                 # Cloudflare roles (internal only)
     teams: []                      # teams from the access matrix (internal only)
     session: 24h
-    # external only. Free zones: one zone-wide rule, 10s period and timeout.
+    # external only. Free zones have one rule for the whole zone, with a 10s
+    # period and timeout.
     rate_limit: { requests: 100, period: 10s, timeout: 10s }
     origin_server_name: null       # the name the origin's certificate carries
     origin_ca: null                # a CA file name under /etc/cloudflared/ca/ on every replica
     enabled: true
 
-# Services: name -> { type: ecs-service (the default) | tunnel, ... }. An
-# ecs-service runs in every environment (golden_paths.ecs_service). A tunnel
-# service is an app on the client's own machines (golden_paths.tunnel_service):
-#   { type: tunnel, tunnel: <name under tunnels>, origin: http://10.0.0.20:3000,
-#     host: <name>.<domain>, exposure: internal | external, allow, teams }
+# Your services, by name.
+#   ecs-service (the default)  a container on ECS, in every environment
+#   tunnel                     an app on your own machines: { type: tunnel,
+#                              tunnel: <name under tunnels>, origin:
+#                              http://10.0.0.20:3000, exposure, allow, teams }
 services: {}
 databases: {}
 # Redis: name -> { size, version, eviction, copies, envs, env_overrides }. A
 # service with cache: <name> gets it as REDIS_URL.
 caches: {}
-# Cloudflare Tunnels: one per site or LAN, <prefix>-<name> in Cloudflare.
-# name -> { replicas: 2, connected: false }. Every machine that runs
-# cloudflared with the tunnel's token is a replica (tunnels/install-connector.sh).
-# connected: true once the replicas show as healthy; it turns on the tunnel's
-# health alert. With on-prem runners, the Orchard controller is published as
-# the internal tunnel service orchard (ci.runners.onprem.tunnel).
+# Cloudflare Tunnels, one per site or LAN: name -> { replicas: 2, connected:
+# false }. Each machine that runs the connector is a replica
+# (tunnels/install-connector.sh). Set connected: true once they show as
+# healthy, to turn on alerts.
 tunnels: {}
-# Static sites: name -> { repo, host, and any pages_site field }. Each is a
-# Cloudflare Pages project <prefix>-<name> (served at <prefix>-<name>.pages.dev),
-# deploying repo's branch on every push; host adds a custom domain in the zone.
-# protect puts previews (or the whole site) behind Access as cf-shared-site-<name>-app.
-# repo defaults to ci.repo. Cloudflare's GitHub app must be on the org first
-# (docs/runbook.md).
+# Static sites on Cloudflare Pages: name -> { repo, host, and any pages_site
+# field }. Each is served at <prefix>-<name>.pages.dev; host adds your own
+# domain. repo defaults to ci.repo. Install Cloudflare's GitHub app on the org
+# first.
 sites: {}
 
-# How much Jumpstart may reach (docs/monitoring.md).
+# What Jumpstart may reach (docs/monitoring.md).
 jumpstart:
-  # managed: Jumpstart may connect where this file allows (monitoring below,
-  # engineer access). self-managed: the modules and workflows only; turning
-  # on monitoring or engineer access fails the plan.
+  # managed: Jumpstart may connect where you allow it below.
+  # self-managed: you run the modules and workflows yourself, and any Jumpstart
+  # access is refused.
   mode: managed
-  # Let Jumpstart engineers (people lines with jumpstart: true and no teams)
-  # hold time-boxed grants. An engineer is active only while this is true and
-  # they hold an unexpired grant; otherwise they are suspended everywhere on
-  # the next apply. false is how a client takes engineer access away.
+  # Lets Jumpstart engineers hold time-boxed grants that you approve. false
+  # suspends all of them on the next apply.
   engineer_access: false
-  # Teams whose members approve every grant to a Jumpstart engineer, whatever
-  # access_policy says. The policy's approvals and max_days still apply.
+  # Teams that approve every grant to a Jumpstart engineer.
   engineer_approvers: [admin]
 
-# Jumpstart watching this client's AWS (docs/monitoring.md). Off until the
-# client agrees. Jumpstart then sends the four values below; nothing else
-# about Jumpstart is in this file. Turning it off removes every role, link
-# and rule on the next apply, which is how a client revokes access.
+# Lets Jumpstart watch your AWS accounts, read-only (docs/monitoring.md).
+# Jumpstart sends the values. Turning it off removes the access.
 monitoring:
   enabled: false
   jumpstart_account_id: null       # Jumpstart's monitoring account
   external_id: null                # unique to this client, issued by Jumpstart
   sink_arn: null                   # Jumpstart's CloudWatch OAM sink; null: share nothing
-  # Jumpstart's sinks in this client's other allowed regions: region -> sink
-  # ARN. OAM is regional, so each region links to its own sink; a region
-  # left out shares nothing. Alerts are forwarded from every allowed region.
+  # Jumpstart's sinks in your other regions: region -> sink ARN. A region
+  # without one shares no metrics, but still sends alerts.
   sink_arns: {}
   event_bus_arn: null              # Jumpstart's event bus; null: forward nothing
-  # What the OAM link shares into Jumpstart's monitoring account. Free for
-  # metrics and logs; traces are billed as X-Ray traces read.
+  # What is shared with Jumpstart. Metrics and logs are free; traces are billed
+  # as X-Ray traces read.
   share: [AWS::CloudWatch::Metric, AWS::Logs::LogGroup, AWS::XRay::Trace]
-  # Events forwarded to Jumpstart's bus: alarms (CloudWatch alarm state
-  # changes), guardduty (findings), health (AWS Health events). About $1
-  # per million events sent.
+  # Alerts sent to Jumpstart: alarms (CloudWatch), guardduty (findings), health
+  # (AWS Health). About $1 per million events.
   forward: [alarms, guardduty, health]
-  # The read role may read log lines, not only log group names. Logs can
-  # hold customer data; false keeps Jumpstart to metrics, alarms and metadata.
+  # Whether Jumpstart may read log lines, which can hold customer data. false:
+  # metrics, alarms and metadata only.
   read_logs: true
 
-# Jumpstart's own side, set only in Jumpstart's own jumpstart.yaml: the OAM
-# sink, event bus, paging topic and reader role that clients' monitoring
-# settings point at (starter/infra/foundation/monitoring-hub/).
+# Only for the organization that watches others: Jumpstart itself.
 monitoring_hub:
   enabled: false
   account: null                    # key under aws.accounts that holds the hub
-  # One OAM sink per region: a client links only to the sink in its own
-  # primary region. Each must be in client.regions.allowed. Empty: the
-  # primary region. The alert bus stays in the primary region; clients
-  # elsewhere forward to it across regions.
+  # Regions with a sink. Empty: the primary region. Clients link to the sink in
+  # their own region.
   regions: []
-  # Who may use the reader role: holders of these permission sets in the
-  # hub account (e.g. aws-security-admin-ps), and role ARNs or ARN patterns
-  # (the triage agent's role). Never an account root.
+  # Who may read clients' monitoring: permission sets in the hub account, and
+  # role ARNs or patterns.
   reader_permission_sets: []
   readers: []
-  # One entry per monitored client: name -> { org_id: o-..., external_id: ... }.
-  # external_id is what that client puts in monitoring.external_id.
+  # name -> { org_id: o-..., external_id: ... }
   clients: {}
-  # Who gets paged: emails subscribed to the alerts topic (each confirms
-  # once from AWS's email). A Google group of this config also gets told to
-  # accept mail from outside the domain, or AWS's mail would bounce.
+  # Who gets paged. Each address confirms once by email.
   alert_emails: []
-  # Jumpstart's console (jumpstartsf/console). With it on, the hub trusts the
-  # console's OIDC issuer for aws-security-monitoring-console-role, which may
-  # only assume the reader role, and sends every client event to the
-  # console's ingest URL through aws-security-monitoring-console-sns.
+  # Connects Jumpstart's monitoring API (docs/monitoring.md).
   console:
     enabled: false
     issuer: null                   # https://<console host>/api/public/oidc
@@ -303,77 +260,62 @@ monitoring_hub:
     ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
 
 # ---- SIEM ----------------------------------------------------------------------
-# docs/siem.md. Set only when features.security.siem is on. Alerts and person
-# search reach the client through Jumpstart's app, so monitoring must be on.
+# Security alerts and person search across your systems (docs/siem.md). Used
+# when features.security.siem is on. Needs monitoring.
 siem:
-  # Look up everything one person did, across every connected system. Tell
-  # your people their work accounts are logged before you turn this on
-  # (docs/siem.md, "Telling your people").
+  # Look up everything one person did. Tell your people their work accounts are
+  # logged first (docs/siem.md, "Telling your people").
   person_search: true
-  # Teams whose members may search. Every search is itself recorded.
+  # Teams that may search. Every search is recorded.
   searchers: [admin]
-  # Jumpstart staff may search too, for example while helping with an
-  # incident. false: only your searchers.
+  # Whether Jumpstart staff may search too.
   jumpstart_staff_search: false
-  # GitHub Apps, by slug, whose changes to repos and rules are expected, on
-  # top of Terraform's own app.
+  # GitHub Apps, by slug, whose changes shouldn't alert.
   trusted_github_apps: []
 
 # ---- SOC 2 ---------------------------------------------------------------------
-# docs/soc2.md. The floor a SOC 2 Type 2 auditor expects from the settings
-# in this file, checked on every plan.
-#   readiness  any scale: report which floor settings fall short (the config
-#              module's compliance output, read by the scorecard and the
-#              client app). Changes nothing and fails nothing.
-#   enforced   startup scale and above: every floor setting must hold or the
-#              plan fails, and the github stack checks the org's live 2FA
-#              setting. Switch to it 4 to 6 weeks before the observation window.
-#   off        report nothing.
+# Checks these settings against what a SOC 2 Type 2 auditor expects
+# (docs/soc2.md).
+#   readiness  report what falls short; changes nothing
+#   enforced   fail any plan that falls short (startup scale and above). Turn
+#              it on 4 to 6 weeks before your observation window
+#   off        report nothing
 compliance:
   soc2: readiness
-  # The evidence locker: a dated snapshot each night of who has access and
-  # why, what merged with its reviews and checks, and these grades, kept
-  # where nobody can change or delete it for evidence_days (an Object Lock
-  # bucket in the log account). A Type 2 auditor samples it across the
-  # observation window. null: on once soc2 is enforced. true: on now, so
-  # the record starts before enforcement. A few cents a year.
+  # A nightly record of access, changes and grades that nobody can change or
+  # delete, for your auditor. null: on once soc2 is enforced. true: on now.
+  # Costs a few cents a year.
   evidence_locker: null
   evidence_days: 400               # a 12-month window plus the audit itself
-  # Teams whose members sign off the quarterly access review: the pull
-  # request infra-access-review.yml opens each quarter, listing who has what.
+  # Teams that sign off the quarterly access review.
   access_reviewers: [admin]
-  # The two SOC 2 categories beyond Security that infrastructure can back,
-  # for a report that covers them (docs/soc2.md, "Availability and
-  # Confidentiality"). Each adds its checks to the floor and its controls to
-  # what needs a person. Availability asks for redundancy and backups that
-  # cost money: a database standby doubles its instance price.
+  # Add these SOC 2 categories when your report covers them. Availability needs
+  # redundancy that costs more: a standby doubles a database's instance price.
   availability: false
   confidentiality: false
 
 # ---- Scale -------------------------------------------------------------------
-# How much the client pays for: free, startup, growth or enterprise. Each
-# scale is a preset of the feature switches below; a client picks one with
-# `scale:` and can still set any single switch under `features:` in
-# jumpstart.yaml. Costs: docs/scaling.md.
+# How much AWS you run and pay for: free, startup, growth or enterprise. Each
+# scale is a preset of the switches below. Set any single switch under
+# features: to change it.
 #
-# The database, service and backup switches apply to protected environments
-# only. Other environments always run the startup values: dev needs none of it.
+# Database, service and backup switches apply to protected environments only.
+# The others always run the startup values.
 scale: startup
 
 features:                          # the startup values
   security:
     guardduty: true                # threat detection in every account and allowed region, run from
                                    # security-audit; a few dollars a month for a small org (off in free)
-    # GuardDuty's protection plans, each billed on its own: any of s3, eks,
-    # malware, rds, lambda, runtime. Empty: foundational detection only
-    # (CloudTrail management events, VPC flow logs, DNS logs), which is what
-    # docs/scaling.md prices and what SOC 2 needs.
+    # GuardDuty's extra protection plans, each billed on its own: s3, eks,
+    # malware, rds, lambda or runtime. Empty: threat detection from CloudTrail,
+    # network and DNS logs.
     guardduty_protections: []
     security_hub: false            # posture checks, paid per check
     config: false                  # resource history, paid per change recorded
     inspector: false               # vulnerability scans of images in ECR
     data_perimeter: false          # RCP: org data reachable only from the org and AWS services
-    siem: false                    # paid add-on, off at every scale: alerts and person search across AWS,
+    siem: false                    # optional add-on: alerts and person search across AWS,
                                    # GitHub, Google and Cloudflare (docs/siem.md); a few dollars a month
   logs:
     org_trail: true                # one org CloudTrail into the archive. false (free): each account's
@@ -413,28 +355,26 @@ features:                          # the startup values
   billing:
     budget_usd: null               # monthly AWS cost budget for the whole org, in USD; null: none.
                                    # Emails the management account's root address once actual spend passes it
-  # One AWS account per person for experiments (docs/sandbox.md), in the
-  # Sandbox OU: <prefix>-sandbox-<name>, theirs alone, with no link to the
-  # environments. One person's settings go on their people line:
-  #   sandbox: { budget_usd: 200, delete_after_days: 30, name: ana2 }, or
-  #   sandbox: false for no account, sandbox: true for one outside the teams.
-  # At 100% of the budget the management account's root address is emailed
-  # too. Emails only: nothing stops spending.
-  # AWS allows 10 accounts in an org until you ask for more (docs/sandbox.md).
+  # One AWS account per person to try things in (docs/sandbox.md). It has a
+  # monthly budget that sends emails but doesn't stop spending. Change one
+  # person's on their people line:
+  #   sandbox: { budget_usd: 200, delete_after_days: 30, name: ana2 }
+  #   sandbox: false (no account) or true (one, though their team has none)
+  # AWS allows 10 accounts until you ask for more.
   sandbox:
     enabled: true                  # an account per person in teams (off in free)
     teams: [engineers, ops, admin] # who gets one
     role: developer                # a key of aws.roles; what they hold in their own account
     budget_usd: 50                 # each person's monthly budget, in USD, before any credits
     alert_percents: [50, 80]       # emails the person at these shares of the budget, and always at 100
-    # The nightly cleanup (starter's sandbox-cleanup.yml) deletes what has
-    # been in a sandbox this long. Tag a resource jumpstart:keep-until with a
-    # date (2027-01-31) to keep it until then.
+    # What has been in a sandbox this long is deleted at night, after a
+    # warning. Tag a resource jumpstart:keep-until with a date (2027-01-31) to
+    # keep it.
     delete_after_days: 14          # deletes each resource this many days after it first appears; null: never
     warn_days: 3                   # days of warning before anything is deleted
     keep_max_days: 90              # how far ahead a jumpstart:keep-until tag may reach
 
-# Changes from the startup values. Network keys go under network:.
+# What each scale changes from the startup values.
 scales:
   free:                            # $0 for the foundation; the app stack still costs what it costs
     security: { guardduty: false }
@@ -447,7 +387,7 @@ scales:
     logs: { flow_logs: true, alb_access_logs: true, app_retention_days: 90 }
     backup: { plan: true }
     database: { multi_az: true, backup_days: 14, monitoring_seconds: 60 }
-    # Request scaling follows one target group, so blue-green services scale on CPU.
+    # Request scaling isn't available with blue-green deploys.
     service: { min_tasks: 2, scale_on_requests: true, deployment: blue-green, container_insights: enabled }
     org: { extra_ous: [Suspended, Sandbox] }
   enterprise:
@@ -459,108 +399,88 @@ scales:
     org: { extra_ous: [Suspended, Sandbox, PolicyStaging], backup_account: true }
     network: { mode: hub }
 
-# CI signs in to AWS with GitHub OIDC; no cloud keys are stored anywhere.
+# CI/CD on GitHub Actions. It signs in to AWS with GitHub OIDC, so there are no
+# cloud keys to store.
 ci:
   repo: null                       # the code repo in github.org that holds infra/
   environment: infra               # GitHub environment the apply job runs in; deploys from main only
-  # The start of the code repo's GitHub OIDC subject, which the CI roles trust.
-  # null: "repo:<org>/<repo>". A repo with immutable subjects (GitHub's default
-  # for new repos) uses "repo:<org>@<org id>/<repo>@<repo id>": the setup
-  # guide's config script reads it from GitHub and sets it here.
+  # The start of the repo's GitHub OIDC subject. null: "repo:<org>/<repo>". A
+  # repo with immutable subjects (GitHub's default for new repos) uses
+  # "repo:<org>@<org id>/<repo>@<repo id>".
   oidc_subject_prefix: null
-  # Checks every PR to the code repo must pass. "access / approval" is the grant
-  # approval check (starter/.github/workflows/infra-access.yml); it passes at
-  # once on a PR that adds no grant. "secrets / scan" scans the PR's commits
-  # for secrets (starter/.github/workflows/secrets.yml). Another repo
-  # that copies secrets.yml lists it in github.repos.<repo>.required_checks.
+  # Checks every pull request to the infra repo must pass. "access / approval"
+  # checks access grants, and "secrets / scan" looks for secrets. For other
+  # repos, use github.repos.<repo>.required_checks.
   required_checks: ["access / approval", "secrets / scan"]
-  # Where CI jobs run. Every job of Jumpstart's workflows has a class: light
-  # (short scripts: access checks, releases, reports), check (secret scans;
-  # part of light unless it has its own label), terraform (applies), plan
-  # (plans, module tests; part of terraform unless it has its own label),
-  # docker (Trivy scans, deploys) or build (image builds, native arm64). The
-  # github stack writes the label each class runs on into the
-  # JUMPSTART_RUNNERS variable of every repo in github.repos; a class with no
-  # label runs on GitHub-hosted runners. Your own machines (onprem) go into
-  # JUMPSTART_RUNNERS_FIRST_TRY instead: a job none of them takes within 5
-  # minutes runs again without them (docs/runners.md). Public repos never get
-  # an on-prem label: anyone can open a pull request there.
+  # Where CI jobs run (docs/runners.md). Jobs come in classes:
+  #   light      short scripts: access checks, releases, reports
+  #   check      secret scans; runs with light unless it has its own label
+  #   terraform  applies
+  #   plan       plans and module tests; runs with terraform unless it has its
+  #              own label
+  #   docker     image scans and deploys
+  #   build      image builds, native arm64
+  # A class with no label runs on GitHub's runners. If none of your own
+  # machines takes a job within 5 minutes, it moves to GitHub's. Public repos
+  # never use your machines.
   runners:
-    # github:        every job on GitHub-hosted runners. Nothing is set.
-    # github-onprem: the classes in onprem.classes run on your own machines
-    #                (an Orchard cluster of Macs and Linux boxes, or any
-    #                machines with Docker), the rest on GitHub.
-    # hybrid:        light jobs on CodeBuild Lambda in the shared-ci account
-    #                (about $0.0006 a minute), onprem.classes on your machines,
-    #                the rest on GitHub. Creates the shared-ci account.
+    # github:        every job on GitHub's runners.
+    # github-onprem: the classes in onprem.classes on your own machines, the
+    # rest on GitHub's.
+    # hybrid:        light jobs on AWS CodeBuild (about $0.0006 a minute),
+    #                onprem.classes on your machines, the rest on GitHub's.
     package: github
-    # Labels by class that win over the package: { light: <label>, ... }.
+    # Your own label for a class: { light: <label>, ... }.
     classes: {}
     codebuild:
-      # The ci-runners stack creates a GitHub connection in shared-ci that
-      # starts PENDING: someone opens it in the AWS console once and installs
-      # the AWS Connector for GitHub app (the setup guide's runner step).
-      # Then set this true: the next apply creates the webhooks and light
-      # jobs move to CodeBuild. Until then they stay on GitHub.
+      # Set true once someone has opened the GitHub connection in the AWS
+      # console and installed the AWS Connector for GitHub app. Until then
+      # light jobs stay on GitHub's runners.
       connected: false
-      # Lambda compute: no Docker, no root, writes only under /tmp, 15
-      # minutes at most, no VPC. Only the light class runs here.
+      # AWS Lambda: no Docker, no root, 15 minutes at most. Light jobs only.
       compute_type: BUILD_LAMBDA_1GB
       environment_type: ARM_LAMBDA_CONTAINER
       image: aws/codebuild/amazonlinux-aarch64-lambda-standard:nodejs20
       log_retention_days: 30
     onprem:
-      # Class -> pool, e.g. { terraform: linux, docker: linux }. A job of that
-      # class runs on a VM from the pool, labelled jumpstart-<pool>.
+      # Class -> pool, for example { terraform: linux, docker: linux }.
       classes: {}
       # name -> { os: macos | linux, runtime: tart | vetu | docker, image, cpu,
-      # memory_mb, disk_gb, idle, max, worker_labels }. runtime defaults to
-      # tart for macos (Mac workers) and vetu for linux (Linux workers); a
-      # linux pool can use tart to run on Macs. runtime docker is Linux
-      # containers on one or more Windows, Mac or Linux machines
-      # (runners/docker), each with its own idle and max: no Orchard and no image needed, and no Docker inside the job, so it can't run the docker or
-      # build class. idle VMs stay booted and registered, waiting for jobs;
-      # max caps the pool. worker_labels picks Orchard workers (orchard worker
-      # run --labels), e.g. { size: large }.
+      # memory_mb, disk_gb, idle, max, worker_labels }.
+      #   tart, vetu  a fresh VM per job, on a cluster of Macs or Linux
+      #               machines (runners/onprem)
+      #   docker      a fresh container per job, on any machine with Docker
+      #               (runners/docker). Can't run the docker or build class
+      # idle machines wait for jobs, and max caps the pool.
       pools: {}
-      # The machines that serve the docker pools: name -> { os: windows |
-      # macos | linux, idle, max, pools }. idle and max default to the pool's
-      # and pools to every docker pool. Any machine with an idle runner takes
-      # the next job. The github stack's runner_machines output has the
-      # commands that set each one up.
+      # The machines behind the docker pools: name -> { os: windows | macos |
+      # linux, idle, max, pools }. The github stack's runner_machines output
+      # has the commands to set each one up.
       machines: {}
-      # The Orchard controller the bridge talks to, e.g. https://orchard.lan:6120.
-      # Not needed when every pool is runtime docker.
+      # The Orchard controller, for example https://orchard.lan:6120. Not
+      # needed when every pool uses docker.
       orchard_url: null
-      # The tunnel that publishes the controller as orchard.<domain>, an
-      # internal app for ops and admin (docs/tunnels.md). null: the only
-      # tunnel, if there is exactly one. Override it with a service named
-      # orchard, or set that service's enabled: false.
+      # The tunnel that publishes the controller as orchard.<domain>, for ops
+      # and admin. null: the only tunnel, if there is one.
       tunnel: null
-      # The client's own runner GitHub App (the setup guide makes it): its
-      # numeric app ID and installation ID. Its key stays on the bridge host.
+      # Your runner GitHub App's ID and installation ID. Its key stays on your
+      # machine.
       github_app_id: null
       github_app_installation_id: null
-      # Set true once the bridge and at least one worker are running. Until
-      # then onprem.classes stay on GitHub-hosted runners, so no job waits
-      # for a machine that isn't there.
+      # Set true once your machines show an idle runner. Until then their jobs
+      # run on GitHub's runners.
       connected: false
 
 github:
   plan: team                       # free | team | enterprise
   billing_email: "billing@{domain}" # must be a verified billing contact set as primary, or the apply fails (runbook step 3)
   owners: [admin]                  # teams whose members are organization owners
-  # Repos Terraform creates and controls: repo -> { visibility, description,
-  # topics, teams: { <team>: <permission> } to override the access matrix,
-  # required_checks: [<check name>], auto_release: true for a repo whose
-  # release.yml tags every merge with the release app, which gives it the
-  # main-only release environment for the app's key }. Teams get their access-matrix
-  # permission on every repo listed here; grants add single people.
+  # The repos to manage: repo -> { visibility, description, topics, teams: {
+  # <team>: <permission> }, required_checks: [<check name>], auto_release: true
+  # (tag a release on every merge) }.
   repos: {}
-  # GitHub Free enforces rulesets on public repos only, so on Free nothing
-  # stops a push straight to main of a private repo. The config refuses
-  # plan: free while any environment is protected, unless this is true.
-  # Free only: Team and Enterprise always enforce main's rules and ignore it.
+  # GitHub Free can't protect main in private repos, so plan: free is refused
+  # while an environment is protected. true accepts that.
   unenforced_main_ok: false
   org_settings:
     two_factor_required: true
@@ -583,12 +503,9 @@ github:
     block_force_push: true
     block_deletion: true
     required_checks: []
-  # Release tags: nobody can move or delete one once pushed, on every repo in
-  # the org. Once release_app_id is set, only that app (the release workflow)
-  # may create them, so prod deploys only what a reviewed release PR named.
-  # The release app also moves major tags (v1) in repos that release
-  # themselves on every merge (repos.<name>.auto_release). Other apps that
-  # must move a tag on purpose bypass with bypass_app_ids.
+  # Nobody can move or delete a release tag. Once release_app_id is set, only
+  # that app can create one. bypass_app_ids lists other apps that may move
+  # tags.
   tag_ruleset:
     patterns: ["v*"]
     restrict_creation: null        # null: true once release_app_id is set
@@ -598,34 +515,29 @@ github:
 cloudflare:
   plan: free                       # free | pro | business
   zero_trust: true
-  # Cloudflare roles. Each is a Google group cf-shared-<role> and a Zero Trust
-  # Access group of the same name. account_roles are dashboard roles, by the
-  # names in Cloudflare's account roles list; apps reaches internal apps only.
+  # Cloudflare roles. Each gives dashboard roles (account_roles, by
+  # Cloudflare's names) and access to the internal apps that allow it. apps
+  # reaches internal apps only.
   roles:
     admin:    { account_roles: [Administrator] }
     readonly: { account_roles: [Administrator Read Only] }
     apps:     { account_roles: [] }
-  # The Zero Trust team name, chosen once in the dashboard: Access lives at
-  # <team>.cloudflareaccess.com, which is also the SAML app's ACS URL.
+  # Your Zero Trust team name: <team>.cloudflareaccess.com.
   team: null
-  # Zero Trust signs people in with Google, one of two ways (set one):
-  # - google_saml: a custom SAML app in the Google admin console, made by hand
-  #   (Google has no API for it). Works on Google Workspace and Cloud Identity
-  #   Free and needs no secret. Paste the app's SSO URL, entity ID and
-  #   certificate here: { sso_url, entity_id, certificate }. The app sends
-  #   the user's groups in a "groups" attribute, which the Access groups match.
-  # - google_idp_client_id: an OAuth client in the Google Cloud console; its
-  #   secret is TF_VAR_google_idp_client_secret, and Access reads groups from
-  #   Google's directory.
+  # How people sign in to internal apps with Google. Set one:
+  # - google_saml: { sso_url, entity_id, certificate }, from a SAML app you
+  #   make in the Google admin console. Works on Cloud Identity Free too.
+  # - google_idp_client_id: an OAuth client from the Google Cloud console. Its
+  #   secret goes in TF_VAR_google_idp_client_secret.
   google_saml: null
   google_idp_client_id: null
-  # Internal apps behind Access: name -> { host, allow: [<cloudflare role>], session: 24h }
+  # Internal apps behind sign-in: name -> { host, allow: [<cloudflare role>],
+  # session: 24h }
   access_apps: {}
-  # The access request portal (apps/access-portal), open to everyone in people.
+  # Where people ask for access. Open to everyone in people.
   access_portal: { host: null, session: 24h }
-  # The account's super administrators (whoever created it, and a second for
-  # break-glass). Terraform never manages their membership, so it can't
-  # demote them to the roles their teams give.
+  # Super administrators of the Cloudflare account, managed by hand. List at
+  # least two.
   super_admins: []
   zone_security:
     ssl: strict

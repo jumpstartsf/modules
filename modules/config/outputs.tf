@@ -194,7 +194,7 @@ output "releases" {
     tag_patterns = local.github.tag_ruleset.patterns
     keep_images  = local.releases_in.keep_images
     app_id       = local.github.release_app_id
-    # GitHub environment each release environment's infra applies from.
+    # The GitHub environment each release environment's infra applies from.
     infra_environments = local.ci.release_environments
   }
 }
@@ -250,7 +250,7 @@ output "access" {
     policy  = local.access_policy
     catalog = local.access_catalog
     grants  = local.access_grants
-    # GitHub login -> email, for mapping PR reviews to people.
+    # GitHub login -> email.
     logins = { for e, p in local.active_people : lower(p.github) => e if p.github != null }
   }
 }
@@ -269,8 +269,7 @@ output "apps" {
     caches    = local.caches
     # Static sites on Cloudflare Pages, by name.
     sites = local.sites_out
-    # Cloudflare Tunnels by name, the apps they publish (type: tunnel
-    # services, by name), and who a tunnel's health alert emails.
+    # Tunnels, the apps they publish, and who their health alerts email.
     tunnels             = local.tunnels
     tunnel_services     = local.tunnel_services
     tunnel_alert_emails = local.tunnel_alert_emails
@@ -320,17 +319,16 @@ output "aws" {
     groups          = local.groups
     assignments     = local.assignments
     users           = local.aws_users
-    # Cloud resources: <saas>-<env>-<name>-<type>. The account ID keeps the
-    # state bucket globally unique; the org tag carries the client prefix.
+    # Cloud resources are named <saas>-<env>-<name>-<type>.
     boundary_policy   = "aws-org-workload-boundary-policy"
     boundary_stackset = "aws-org-workload-boundary-stackset"
     ci_role_pattern   = local.ci_role_name_pattern
-    # Jumpstart's monitoring roles (docs/monitoring.md): only CI and
-    # StackSets may change them, so a client turns them off in config.
+    # Jumpstart's monitoring roles, which only CI and StackSets may change.
     jumpstart_role_pattern = "aws-*-jumpstart-*-role"
     monitoring             = local.monitoring
     state_bucket_format    = "aws-mgmt-tfstate-%s-s3"
-    # Log buckets: aws-security-<name>-logs-<account id>-s3, e.g. cloudtrail.
+    # Log buckets, for example cloudtrail: aws-security-<name>-logs-<account
+    # id>-s3.
     log_bucket_format  = "aws-security-%s-logs-%s-s3"
     log_bucket_pattern = "aws-security-*-logs-*-s3"
     scp_names = merge(
@@ -339,15 +337,15 @@ output "aws" {
     )
     active_grants     = local.active_aws_grants
     security_services = local.features.security
-    # Empty OUs from features.org.extra_ous; Suspended gets a deny-all SCP.
+    # Denies everything to accounts in the Suspended OU.
     suspended_scp = contains(local.ou_paths, "Suspended") ? "aws-org-suspended-scp" : null
-    # RCP: S3, KMS, STS, SQS and Secrets Manager reachable only from the org
-    # and AWS services. Tag a resource jumpstart:external-access=true to exempt it.
+    # Data perimeter: S3, KMS, STS, SQS and Secrets Manager only answer the
+    # organization and AWS services. Tag a resource
+    # jumpstart:external-access=true to exempt it.
     data_perimeter_rcp = local.features.security.data_perimeter ? "aws-org-data-perimeter-rcp" : null
-    # Lets AWS Backup copy between accounts; set from the management account.
+    # Lets AWS Backup copy between accounts.
     cross_account_backup = local.features.backup.copy_to_backup_account
-    # features.sandbox: an account per person with its own budget. accounts
-    # lists everyone; inactive ones exist only if they were active before.
+    # An account per person with its own budget (docs/sandbox.md).
     sandbox = {
       ou             = "Sandbox"
       accounts       = local.sandbox_accounts
@@ -355,11 +353,10 @@ output "aws" {
       alert_percents = local.sandbox_in.alert_percents
       admin_email    = try(local.accounts.mgmt.email, "")
       scp            = "aws-sandbox-isolation-scp"
-      # Deletes old resources each night (docs/sandbox.md), or null.
+      # The nightly cleanup, or null.
       cleanup = local.sandbox_cleanup
     }
-    # features.billing: one monthly cost budget over every account, alerting
-    # the management account's root address. Null: no budget.
+    # A monthly budget over every account, or null.
     budget = local.features.billing.budget_usd == null ? null : {
       name      = "aws-org-cost-budget"
       limit_usd = local.features.billing.budget_usd

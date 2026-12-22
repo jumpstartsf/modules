@@ -1,32 +1,20 @@
-# Example service pipeline. It does nothing until services/api/Dockerfile
-# exists, and deploys to an environment only once the service has its stack
-# there (infra/services/api/<env>), so a sample service is safe on main. Copy it to deploy-<service>.yml for each service under
-# services in jumpstart.yaml, and replace each <...>.
+# Builds, tests and deploys one service. Copy it to deploy-<service>.yml for
+# each service under services in jumpstart.yaml, and replace each <...>. It
+# does nothing until services/api/Dockerfile exists, and deploys to an
+# environment once the service has its stack there (infra/services/api/<env>).
 #
-#   pull request   run the service's tests and the Git hooks in the dev
-#                  container, build the image and scan it (only when the PR
-#                  touches the service or the dev container), and report "api
-#                  ready", a required check. So nothing reaches main that
-#                  doesn't build and pass its tests. The scan fails only on
-#                  what the PR adds; on main, on anything with a fix.
-#   push to main   build the image once, test and scan it, deploy it to dev.
-#                  main is the release candidate and stays deployable.
-#   release tag    (vX.Y.Z, made by release.yml after a reviewed PR) deploy to
-#                  prod the image dev ran for the tagged commit. Nothing is
-#                  rebuilt: prod gets the same digest dev tested.
-#   run by hand    on main: rebuild and redeploy dev. On a release tag:
-#                  redeploy that release to prod, which is also how to roll
-#                  back to an earlier release. image-rescan.yml runs it on
-#                  main with fresh: true when the image needs new patches.
+#   pull request  run the tests and Git hooks in the dev container, build the
+#                 image and scan it, and report "api ready", a required check.
+#                 The scan fails only on what the pull request adds.
+#   push to main  build the image once, test and scan it, and deploy it to dev.
+#   release tag   deploy to prod the exact image dev ran for that commit
+#                 (docs/releases.md in Jumpstart's modules).
+#   run by hand   on main, rebuild and redeploy dev. On a release tag, deploy
+#                 that release to prod again, which is also how to roll back.
 #
-# Each deploy job runs in the GitHub environment named after its environment.
-# The service's deploy role trusts only that environment, and the github stack
-# lets dev deploy from main only and prod from release tags only. It also sets
-# each environment's variables: AWS_ACCOUNT_ID (that environment's workload
-# account), AWS_REGION, and for prod SOURCE_ENVIRONMENT and
-# SOURCE_AWS_ACCOUNT_ID (where released images come from), so this file holds
-# no account IDs. On GitHub Free (no environments), pass aws_account_id,
-# aws_region, source_environment and source_account_id instead.
+# Account IDs and the region come from variables the github stack sets. On
+# GitHub Free, pass aws_account_id, aws_region, source_environment and
+# source_account_id instead.
 name: deploy api
 
 on:
@@ -52,10 +40,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Whether the service exists yet (a new repo has no services/api, and
-  # this file ships with the starter), where it has a stack to deploy to and,
-  # on a pull request, whether the PR touches it. Every other job waits on
-  # this one.
+  # Whether the service exists, where it can deploy to, and whether a pull
+  # request touches it. Every other job waits for this one.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -98,7 +84,7 @@ jobs:
           fi
 
   # `dev test` and `dev hooks` in the repo's own dev container, with its
-  # database: what an engineer runs, in the same image.
+  # database.
   check:
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true'
@@ -119,8 +105,8 @@ jobs:
       dockerfile: services/api/Dockerfile
       retention_days: ${{ github.event_name == 'pull_request' && 1 || 14 }}
       fresh: ${{ inputs.fresh || false }}
-      # The tests ran in the dev container. This starts the finished image,
-      # $IMAGE, beside a database and asks it for its health.
+      # Starts the finished image, $IMAGE, beside a database and checks its
+      # health.
       test_command: |
         id="smoke-$GITHUB_RUN_ID"
         trap 'docker rm -f "$id" "$id-db" >/dev/null; docker network rm "$id" >/dev/null' EXIT
@@ -135,9 +121,8 @@ jobs:
         curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "http://$(docker port "$id" 8080)/healthz" ||
           { docker logs "$id"; exit 1; }
 
-  # The required check on pull requests: passes when the service didn't
-  # change, or when its checks passed and its image built, started and scanned
-  # clean.
+  # The required check on pull requests. Passes when the service didn't change,
+  # or when its checks passed and its image built, started and scanned clean.
   ready:
     name: api ready
     needs: [changes, check, build]
@@ -171,9 +156,8 @@ jobs:
       tag: ${{ needs.build.outputs.tag }}
       url: https://api.dev.<domain>
 
-  # Release tags only: find the run on main that built and deployed this
-  # service at the tagged commit (or the newest commit before it that touched
-  # the service). It must have succeeded.
+  # Release tags only: finds the image that dev ran for this commit. That run
+  # must have succeeded.
   release:
     needs: changes
     if: github.ref_type == 'tag' && needs.changes.outputs.prod == 'true'

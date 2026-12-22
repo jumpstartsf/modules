@@ -1,7 +1,7 @@
-# Every day, look for vulnerabilities published since main last built its
-# images. One in a system package starts a fresh build of main, which deploys
-# to dev like any other. One in a library fails this run, because it needs a
-# new version in the service's lock file. Does nothing until a service exists.
+# Every day, looks for new vulnerabilities in the images main last built. When
+# a rebuild fixes one, it starts a build, which deploys to dev like any other.
+# When a library needs a new version in a service's lock file, this run fails
+# and names it. Does nothing until a service exists.
 name: image rescan
 
 on:

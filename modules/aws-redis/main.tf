@@ -1,13 +1,10 @@
-# One Redis, run as Valkey (its open-source continuation, which ordinary Redis
-# clients work with) on ElastiCache. The dev container runs the same engine,
-# so a service reads REDIS_URL in both places and needs no other change.
+# A Redis cache or job queue on ElastiCache, running Valkey, which ordinary
+# Redis clients work with. Services read its address from REDIS_URL, the same
+# as in the dev container.
 #
-# Nodes, not ElastiCache Serverless: that only runs in cluster mode, which the
-# app's Redis library would have to support, unlike the copy on a laptop.
-#
-# TLS and a password, never public, reachable only from services that add a
-# rule to its security group. The password is made here, kept in Secrets
-# Manager and passed in write-only arguments, so it is never in state.
+# It uses TLS and a password, is never public, and is reachable only from the
+# services that use it. The password is kept in Secrets Manager, never in
+# Terraform's state.
 
 locals {
   c     = var.cache
@@ -33,7 +30,7 @@ resource "aws_elasticache_parameter_group" "this" {
   family = "valkey${local.major}"
   tags   = var.tags
 
-  # AWS's default can drop data to make room, which loses queued jobs.
+  # Refuse new data when full instead of dropping queued jobs.
   parameter {
     name  = "maxmemory-policy"
     value = local.c.eviction
@@ -42,7 +39,7 @@ resource "aws_elasticache_parameter_group" "this" {
 
 # ---- Password ------------------------------------------------------------------
 # Stored first and read back, so an apply that stops halfway picks up the same
-# password instead of making a second one.
+# password.
 
 ephemeral "aws_secretsmanager_random_password" "this" {
   password_length     = 64
@@ -78,7 +75,7 @@ resource "aws_elasticache_replication_group" "this" {
   parameter_group_name = aws_elasticache_parameter_group.this.name
   port                 = 6379
 
-  # One shard: every key in one place, as on a laptop.
+  # One shard, so any Redis client works.
   num_cache_clusters         = local.c.copies
   automatic_failover_enabled = local.c.copies > 1
   multi_az_enabled           = local.c.copies > 1

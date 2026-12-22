@@ -14,8 +14,8 @@
 id_rsa*
 id_ed25519*
 
-# Terraform: state and plans hold every secret in clear; .terraform/ holds
-# provider binaries and backend settings. Do commit .terraform.lock.hcl.
+# Terraform's state and plans hold secrets in clear. Do commit
+# .terraform.lock.hcl.
 .terraform/
 *.tfstate
 *.tfstate.*

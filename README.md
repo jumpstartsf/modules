@@ -1,34 +1,59 @@
 # Jumpstart modules
 
-The Terraform modules and client starter behind [Jumpstart](https://github.com/jumpstartsf):
-a secure AWS, GitHub, Google Workspace and Cloudflare foundation for a startup,
-driven by one `jumpstart.yaml`.
+Everything a startup needs to run securely on AWS, GitHub, Google Workspace and
+Cloudflare, as code. You describe your company in one file, `jumpstart.yaml`: people,
+teams, environments, services. These Terraform modules turn it into accounts, sign-in,
+access, networks, databases and deploys. They are the building blocks of
+[Jumpstart](https://github.com/jumpstartsf).
 
-- `modules/`: the modules. `modules/config` reads a client's `jumpstart.yaml`
-  over `modules/config/defaults.yaml` and hands every other module its
-  settings.
-- `starter/`: what a client's code repo gets: `infra/` (the foundation stacks
-  and `jumpstart.yaml`), the CI workflows in `.github/`, the dev container in
-  `.devcontainer/`, a sample service per language, and repo-root files.
-  Jumpstart's setup guide copies it in and fills in the placeholders.
-- `tests/`: mocked `terraform test` harnesses wiring the modules the way the
-  starter does, against `examples/acme`. A module with rules of its own to
-  check has a `tests/` folder beside it.
-- `runners/onprem/`: the bridge and install scripts for CI runners on a
-  client's own machines, through Orchard.
-- `runners/docker/`: the same bridge for Windows, Mac and Linux machines with
-  Docker: the controller's and the jobs' images.
-- `images/dev/`: the public images a client's dev container starts from: a
-  small base, and Node, Python, Go and Rust on top.
-- `tunnels/`: the connector install and rotation scripts for apps on a
-  client's own machines, published through Cloudflare Tunnels.
-- `docs/`: how an engineer's first day works (`docs/dev-setup.md`), how client releases, access requests and CI runners work
-  (`docs/runners.md`), apps on a client's own machines (`docs/tunnels.md`),
-  each engineer's sandbox account, budget and cleanup (`docs/sandbox.md`), how much
-  Jumpstart may reach in a client (`docs/monitoring.md`), and the SIEM add-on
-  (`docs/siem.md`).
+## What you can use it for
 
-Stacks follow the major release:
+- **Set up your cloud properly from day one.** Separate AWS accounts for dev and
+  production, guardrails, audit logs, and one Google sign-in for everything.
+- **Onboard and offboard people in one line.** Add someone to `jumpstart.yaml` and they get
+  the right access in AWS, GitHub, Google and Cloudflare. Suspend them and it's gone.
+- **Give temporary access safely.** Someone needs production for a day? They ask, the right
+  team approves, and it expires by itself.
+- **Ship services.** Containers on ECS with a Postgres database and Redis, static sites on
+  Cloudflare Pages, and releases that put the exact image you tested into production.
+- **Get engineers productive on their first day.** A ready-made dev container, and an AWS
+  sandbox of their own.
+- **Prepare for SOC 2.** Grade your setup, collect evidence every night and run access
+  reviews.
+
+Some modules are newer than others: [modules/README.md](modules/README.md) says which run a
+real organization today.
+
+## How it works
+
+```yaml
+# infra/jumpstart.yaml
+client:
+  name: Acme
+  prefix: acme
+  domain: acme.com
+
+people:
+  - { email: ana@acme.com, given_name: Ana, family_name: Silva, github: ana, teams: [engineers] }
+
+services:
+  api: { port: 8080, database: main }
+databases:
+  main: { mode: rds }
+```
+
+You change this file in a pull request, read the plan, and merging applies it. A
+[complete example](examples/acme/jumpstart.yaml) and [every setting with its
+default](modules/config/defaults.yaml) are in this repo.
+
+## Getting started
+
+[`starter/`](starter) is what goes in your own repo: `jumpstart.yaml`, the Terraform stacks,
+the CI workflows, and a dev container with sample services. Jumpstart's setup guide copies it
+in and fills in the blanks. To do it by hand, copy the folder, replace every `<...>` and
+`JUMPSTART_OWNER`, and follow [`starter/infra/README.md`](starter/infra/README.md).
+
+You can also use a module by itself. Each reads its settings from the `config` module:
 
 ```hcl
 module "config" {
@@ -37,14 +62,48 @@ module "config" {
 }
 ```
 
-Every merge to `main` that passes CI is released automatically
-(`.github/workflows/release.yml`): a `vX.Y.Z` tag, a GitHub release, and
-`v1` moved to it, so stacks on `?ref=v1` get it on their next plan with
-nothing to bump. Title a PR `feat: ...` for a minor release; `feat!: ...`
-or a `BREAKING CHANGE:` line starts `v2`, which stacks move to by PR.
-To hold a stack still, pin a release tag (`?ref=v1.3.0`) instead. CI runs through
+## Guides
+
+| Guide | What it covers |
+| --- | --- |
+| [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
+| [Releases](docs/releases.md) | Shipping to dev and production, and rolling back |
+| [Access requests](docs/access-requests.md) | Asking for, approving and ending temporary access |
+| [Sandbox accounts](docs/sandbox.md) | An AWS account per engineer, with a budget and cleanup |
+| [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
+| [SIEM](docs/siem.md) | Security alerts, and what one person did |
+| [Cloudflare Tunnels](docs/tunnels.md) | Publishing apps from your own machines |
+| [CI runners](docs/runners.md) | Running jobs on GitHub's machines, your own, or AWS |
+| [What Jumpstart can reach](docs/monitoring.md) | Monitoring and support access, and how to turn them off |
+
+## What's in this repo
+
+| Folder | What it holds |
+| --- | --- |
+| [`modules/`](modules/README.md) | The Terraform modules |
+| [`starter/`](starter) | What you copy into your own repo |
+| [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
+| [`images/dev/`](images/dev/README.md) | The dev container images |
+| [`runners/`](runners) | CI runners for your own machines, with [Docker](runners/docker/README.md) or [virtual machines](runners/onprem/README.md) |
+| [`tunnels/`](tunnels/README.md) | Scripts for machines behind a Cloudflare Tunnel |
+| `tests/` | Tests that run without a cloud account |
+
+The CI workflows are in
 [reusable-workflows](https://github.com/jumpstartsf/reusable-workflows).
 
+## Versions
+
+Use `?ref=v1` to get fixes and new features on your next plan. Breaking changes come out as a
+new major version, so they don't reach you until you choose them. To choose when you upgrade, pin a release such as
+`?ref=v1.3.0`. Every version is on the
+[releases page](https://github.com/jumpstartsf/modules/releases).
+
+## Contributing
+
+Comments and docs here are for the people who use the modules: say what a thing is, what
+it's for and how to use it. Run the tests in the folder you changed with
+`terraform init && terraform test`. Title a pull request `feat:` for a new feature or
+`feat!:` for a breaking change; anything else is a patch.
 
 ## License
 

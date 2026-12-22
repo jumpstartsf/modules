@@ -1,13 +1,12 @@
-# The dev images (images/dev): built, tested and scanned on Intel and Arm,
-# and published as ghcr.io/jumpstartsf/dev:1, 1-node, 1-python, 1-go, 1-rust.
+# The dev images (images/dev): built, tested and scanned on Intel and Arm, and
+# published as ghcr.io/jumpstartsf/dev.
 #
-#   pull request   build, test and scan them, and use the starter's dev
-#                  container and each sample service on them. Nothing is
-#                  published.
-#   push to main   the same, then publish.
-#   every day      scan what is published, and rebuild it when a High or
-#                  Critical vulnerability in it has a fix. Mondays always
-#                  rebuild, for the week's other patches.
+#   pull request  build, test and scan them, and try the starter's dev
+#                 container and sample services on them. Nothing is published.
+#   push to main  the same, then publish.
+#   every day     scan what is published, and rebuild it when a High or
+#                 Critical vulnerability in it has a fix. Every Monday, rebuild
+#                 for the week's other updates.
 name: dev images
 
 on:
@@ -110,7 +109,7 @@ jobs:
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
-  # Every target must build, pass and scan clean before anything is pushed.
+  # Everything must build, pass and scan clean before anything is pushed.
   push:
     needs: decide
     if: needs.decide.outputs.publish == 'true' && github.ref == 'refs/heads/main'
@@ -153,8 +152,8 @@ jobs:
           done
           docker logout ghcr.io
 
-  # Only now do the tags clients use move: dev:1-node, and a dated one that
-  # never moves, to pin or go back to.
+  # Moves the tags people use, such as dev:1-node, and adds a dated one that
+  # never moves.
   publish:
     needs: push
     if: ${{ !cancelled() && needs.push.result == 'success' }}

@@ -1,18 +1,17 @@
 # Agent guide: infra/
 
-This client's infrastructure is built by Jumpstart. Read this before changing
-anything under `infra/`. It adds to the `iac-devops` skill; where the two
-differ, this file wins in this repo.
+This infrastructure is built with Jumpstart. Read this before changing anything
+under `infra/`, whether you are a person or a coding agent. Where it differs from
+a general infrastructure skill or guide, this file wins.
 
 ## Where changes go
 
 - `infra/jumpstart.yaml` is the only file you normally edit. People, teams,
   grants, environments, CIDRs, plan tiers and cost switches all live there.
-- The stacks under `foundation/` and `envs/` hold no client values. A
+- The stacks under `foundation/` and `envs/` hold no values of your own. A
   hardcoded name, ID, domain or email in a stack is a bug.
-- Module code lives in the Jumpstart repo. Change a module there; each merge
-  is released and moves `v1`. Stacks here use `?ref=v1` and get it on their
-  next plan. Only a breaking release (`v2`) needs a change here.
+- The modules come from Jumpstart. Stacks here use `?ref=v1` and get fixes on
+  their next plan. Only a new major version (`v2`) needs a change here.
 - Resources for one service go in `infra/services/<service>/<env>/`.
 - An environment's stacks carry its name from `environments` as a path
   segment (`envs/prod`, `services/api/prod`). That is how CI tells prod's
@@ -35,8 +34,8 @@ differ, this file wins in this repo.
 | Publish an app running on our own machine | A tunnel under `tunnels` and a service with `type: tunnel`, `tunnel`, `origin` (its LAN address), and `exposure: internal` (default; `allow` roles and `teams`) or `external` (public, rate limited). New tunnels start `connected: false`; someone runs `tunnels/install-connector.sh` on each machine with the token from the dashboard, never pasted into a PR or chat. See Jumpstart's `docs/tunnels.md` |
 | Let Jumpstart monitor AWS, or stop it | The `monitoring` block, with the values Jumpstart sends; `enabled: false` revokes everything on the next apply. `read_logs: false` keeps Jumpstart out of log lines. See Jumpstart's `docs/monitoring.md` |
 | Let Jumpstart engineers in for an incident, or stop it | `jumpstart.engineer_access`. An engineer is a `people` line with `jumpstart: true` and no teams, added in its own PR; their grants then come in a second PR, which only `jumpstart.engineer_approvers` can approve. `false` suspends every engineer on the next apply |
-| Turn the SIEM on or off, or change who may search | `features.security.siem: true` and the `siem:` block (`person_search`, `searchers`, `jumpstart_staff_search`, `trusted_github_apps`). Usually the SIEM page in Jumpstart's app opens this PR. Needs the paid add-on and `monitoring` with an `event_bus_arn`. The logs and aws-org stacks change. GitHub, Google and Cloudflare are connected from the app afterwards; their credentials never go in this repo. See Jumpstart's `docs/siem.md` |
-| Turn SOC 2 enforcement on, or back to readiness | `compliance.soc2: enforced` or `readiness`. Usually the Compliance tab in Jumpstart's app opens this PR. Enforced needs the startup scale or above and the paid add-on, and the plan then fails on any gap it names. See Jumpstart's `docs/soc2.md` |
+| Turn the SIEM on or off, or change who may search | `features.security.siem: true` and the `siem:` block (`person_search`, `searchers`, `jumpstart_staff_search`, `trusted_github_apps`). Usually the SIEM page in Jumpstart's app opens this PR. Needs the SIEM add-on and `monitoring` with an `event_bus_arn`. The logs and aws-org stacks change. GitHub, Google and Cloudflare are connected from the app afterwards; their credentials never go in this repo. See Jumpstart's `docs/siem.md` |
+| Turn SOC 2 enforcement on, or back to readiness | `compliance.soc2: enforced` or `readiness`. Usually the Compliance tab in Jumpstart's app opens this PR. Enforced is an add-on, needs the startup scale or above, and the plan then fails on any gap it names. See Jumpstart's `docs/soc2.md` |
 | Change who signs off the quarterly access review | `compliance.access_reviewers: [<team>, ...]` (default `admin`). `infra-access-review.yml` opens the review PR each quarter and asks those teams' `team-<team>` GitHub teams to review |
 | Start the SOC 2 evidence record before enforcing | `compliance.evidence_locker: true`. The logs stack adds the locked bucket and its add-only role, the github stack the `AWS_EVIDENCE_ACCOUNT_ID` variable, and the nightly workflow's `evidence` job writes a snapshot each night. Apply logs before github. Enforced turns it on and can't turn it off. See Jumpstart's `docs/soc2.md` |
 | Add Availability or Confidentiality to the SOC 2 report | `compliance.availability: true` and/or `compliance.confidentiality: true`. Availability grades alarms and Health forwarded to monitoring, 2+ tasks per protected service, standby databases, AWS Backup with a copy elsewhere and monthly restore tests (standbys double database cost). Confidentiality grades that no protected service keeps logs forever. See Jumpstart's `docs/soc2.md`, "Availability and Confidentiality" |
@@ -70,9 +69,8 @@ differ, this file wins in this repo.
 ## CI
 
 - The steps of every workflow live in Jumpstart's `reusable-workflows`
-  repo, called `@v1`, so each 1.x release arrives on its own. Here, change only the inputs in
-  `.github/workflows/*.yml`; to change what a workflow does, change it in
-  `reusable-workflows`.
+  repo, called `@v1`, so fixes arrive on their own. Here, change only the inputs
+  in `.github/workflows/*.yml`.
 - A stack that reaches a member account gets a provider for that account
   like the one in `foundation/logs/main.tf`: it signs in as that account's
   CI role when `ci_role` is set. Never pass credentials between providers.
@@ -115,8 +113,7 @@ differ, this file wins in this repo.
    `terraform validate`.
 4. Read the plan from CI line by line. A plan that destroys or replaces an
    account, user, bucket, VPC or DNS zone needs a person's decision first.
-5. If something surprised you, add it to the `iac-devops` lessons log.
 
-Names follow the `iac-devops` naming rules: `<saas>-<env>-<name>-<type>` for
+Names follow one pattern: `<saas>-<env>-<name>-<type>` for
 resources, `<saas>-<env>-<role>` for access groups, `<prefix>-<env>-<name>` for
 AWS accounts.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Make a client's repo from starter/ and one sample service, and use it the
-# way an engineer and CI do: open the dev container, test, commit, run the
-# service, change it, and build the image that would run in AWS.
+# Set up a repo from starter/ and one sample service, and use it as an engineer
+# would: open the dev container, test, commit, run the service, change it, and
+# build the image for AWS.
 #   images/dev/test-starter.sh node|python|go|rust
 # Needs jumpstart-dev:<language> from build.sh.
 set -euo pipefail
