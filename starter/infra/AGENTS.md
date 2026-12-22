@@ -26,6 +26,7 @@ differ, this file wins in this repo.
 | Add a person | A line under `people` with email, given_name, family_name, github and teams |
 | Change someone's access | Their `teams`. What each team gets is under `access` |
 | Offboard someone | Set `status: suspended`. Never delete the line: the plan fails on purpose, because deleting a user deletes their mail and files |
+| Change someone's sandbox budget, or give or take a sandbox account | `sandbox: { budget_usd: 200 }` on their `people` line, or `sandbox: true` or `false`. Everyone's default, and the teams who get one, are under `features.sandbox`. Budgets only email. Each new account counts toward AWS's limit of 10 and can't be deleted, so check the count first. See Jumpstart's `docs/sandbox.md` |
 | Temporary access (any system) | One flow-style line under `grants`: `{ person, system, scope, role, expires: "YYYY-MM-DD", ticket }`. Usually the access portal's agent opens this PR. Never give a team standing admin in a protected environment; the config rejects it |
 | Extend a grant | Change `expires` on its line; never add a second line for the same person, system, scope and role |
 | Google admin role, GitHub owner, Cloudflare admin | A grant with `system: google`, `github` or `cloudflare` (the valid scopes and roles are in Jumpstart's `docs/access-requests.md`), or standing access under `access.<team>` |

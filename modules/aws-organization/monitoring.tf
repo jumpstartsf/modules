@@ -210,7 +210,8 @@ resource "aws_cloudformation_stack_set_instance" "monitoring" {
 
   deployment_targets {
     # Suspended denies everything, the StackSet too; nothing there to watch.
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != "Suspended"]
+    # Sandbox holds people's experiments, whose alarms should page nobody.
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou], k)]
     # When Jumpstart watches itself, the hub account is in this org: OAM
     # can't link an account to its own sink, and the hub reads itself anyway.
     account_filter_type = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
@@ -226,7 +227,7 @@ resource "aws_cloudformation_stack_instances" "monitoring_regions" {
   regions        = local.monitoring_other_regions
 
   deployment_targets {
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != "Suspended"]
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou], k)]
     account_filter_type     = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
     accounts                = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
   }

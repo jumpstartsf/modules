@@ -35,7 +35,7 @@ locals {
 }
 
 resource "aws_organizations_organizational_unit" "top" {
-  for_each  = toset(var.aws.top_ous)
+  for_each  = local.top_ous
   name      = each.key
   parent_id = local.root_id
   tags      = var.tags
@@ -181,7 +181,8 @@ resource "aws_cloudformation_stack_set_instance" "boundary" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Deploying to a top-level OU covers its child OUs too.
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k]]
+    # Deploying to a top-level OU covers its child OUs too. Sandbox has its
+    # own instance (sandbox.tf).
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != var.aws.sandbox.ou]
   }
 }

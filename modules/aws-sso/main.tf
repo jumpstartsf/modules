@@ -166,3 +166,21 @@ resource "aws_ssoadmin_account_assignment" "this" {
     aws_ssoadmin_permission_set_inline_policy.iam_with_boundary,
   ]
 }
+
+# Each person's own sandbox account (features.sandbox), assigned to them
+# directly: a group would let everyone in it into everyone's account.
+resource "aws_ssoadmin_account_assignment" "sandbox" {
+  for_each           = { for k, a in var.aws.sandbox.accounts : k => a if a.active && contains(keys(var.account_ids), k) }
+  instance_arn       = local.instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.this[var.aws.sandbox.permission_set].arn
+  principal_id       = aws_identitystore_user.this[each.value.owner].user_id
+  principal_type     = "USER"
+  target_id          = var.account_ids[each.key]
+  target_type        = "AWS_ACCOUNT"
+
+  depends_on = [
+    aws_ssoadmin_managed_policy_attachment.this,
+    aws_ssoadmin_permissions_boundary_attachment.this,
+    aws_ssoadmin_permission_set_inline_policy.iam_with_boundary,
+  ]
+}
