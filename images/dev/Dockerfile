@@ -11,10 +11,42 @@
 # Official images float within a major or minor version, so the weekly rebuild
 # picks up their patches. Other tools are pinned; Dependabot moves them.
 
-FROM ghcr.io/gitleaks/gitleaks:v8.30.1 AS gitleaks
+# gitleaks, Terraform and golangci-lint are compiled here, from their own
+# source at the versions below. Their published builds carry whatever Go
+# release they were made with, and wait weeks or months for its security
+# fixes; these get them on the next rebuild. Versions: tools/*/go.mod.
+FROM golang:1.27-trixie AS go-builder
+ENV CGO_ENABLED=0
+
+FROM go-builder AS gitleaks
+WORKDIR /src
+COPY tools/gitleaks/ ./
+RUN version=$(go list -m -f '{{.Version}}' github.com/zricethezav/gitleaks/v8); \
+    go build -trimpath -o /out/gitleaks \
+      -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${version#v}" \
+      github.com/zricethezav/gitleaks/v8
+
+FROM go-builder AS terraform
+# The version CI runs (terraform_version in reusable-workflows) and its commit.
+ARG TERRAFORM_VERSION=1.17.2
+ARG TERRAFORM_COMMIT=ae094fc0ee6d4f3d2a990b40ac48a6d2dbaeb53e
+WORKDIR /src
+RUN set -eu; \
+    git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$TERRAFORM_VERSION" \
+      https://github.com/hashicorp/terraform .; \
+    [ "$(git rev-parse HEAD)" = "$TERRAFORM_COMMIT" ]; \
+    go get golang.org/x/net@latest; \
+    go build -trimpath -o /out/terraform \
+      -ldflags "-s -w -X github.com/hashicorp/terraform/version.dev=no" .
+
+FROM go-builder AS golangci-lint
+WORKDIR /src
+COPY tools/golangci-lint/ ./
+RUN version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2); \
+    go build -trimpath -o /out/golangci-lint -ldflags "-s -w -X main.version=${version#v}" \
+      github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+
 FROM ghcr.io/j178/prek:0.6.2 AS prek
-# The version CI runs (terraform_version in reusable-workflows).
-FROM hashicorp/terraform:1.17.2 AS terraform
 FROM amazon/aws-cli:2.44.6 AS aws
 # Not needed at a terminal: tab completion and the help pages' examples.
 RUN rm -r /usr/local/aws-cli/v2/current/bin/aws_completer \
@@ -50,9 +82,9 @@ RUN set -eu; \
 
 COPY --from=aws /usr/local/aws-cli /usr/local/aws-cli
 COPY --from=tools /usr/bin/gh /usr/local/bin/gh
-COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
+COPY --from=gitleaks /out/gitleaks /usr/local/bin/gitleaks
 COPY --from=prek /prek /usr/local/bin/prek
-COPY --from=terraform /bin/terraform /usr/local/bin/terraform
+COPY --from=terraform /out/terraform /usr/local/bin/terraform
 RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
 
 # Anthropic's signed packages, so a client installs claude-code by name.
@@ -84,13 +116,17 @@ FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM base AS python
 COPY --from=uv /uv /uvx /opt/python/bin/
-# Only for this step: the versions uv fetches later go in the user's home.
-RUN UV_PYTHON_INSTALL_DIR=/opt/python/versions UV_PYTHON_BIN_DIR=/opt/python/bin \
-    uv python install --no-cache --default 3.14
+# Only for this step: the versions uv fetches later go in the user's home. uv
+# installs packages, so the pip that comes with Python goes.
+RUN set -eu; \
+    UV_PYTHON_INSTALL_DIR=/opt/python/versions UV_PYTHON_BIN_DIR=/opt/python/bin \
+    uv python install --no-cache --default 3.14; \
+    rm -r /opt/python/versions/*/lib/python3.*/site-packages/pip /opt/python/versions/*/lib/python3.*/site-packages/pip-*.dist-info /opt/python/versions/*/bin/pip*
 
 # ---- go ----------------------------------------------------------------------
 FROM golang:1.27-trixie AS go-toolchain
-FROM golangci/golangci-lint:v2.16.0 AS golangci-lint
+# A test key for Go's own tests. Nobody needs it, and secret scanners report it.
+RUN rm /usr/local/go/src/crypto/x509/platform_root_key.pem
 
 FROM base AS go
 # The race detector needs a C compiler.
@@ -98,7 +134,7 @@ RUN set -eu; \
     apt-get update; apt-get install -y --no-install-recommends gcc libc6-dev; \
     rm -rf /var/lib/apt/lists/*
 COPY --from=go-toolchain /usr/local/go /opt/go
-COPY --from=golangci-lint /usr/bin/golangci-lint /opt/go/bin/golangci-lint
+COPY --from=golangci-lint /out/golangci-lint /opt/go/bin/golangci-lint
 
 # ---- rust --------------------------------------------------------------------
 FROM rust:1-slim-trixie AS rust-toolchain

@@ -9,3 +9,10 @@ updates:
     groups:
       dev-image-tools:
         patterns: ["*"]
+  - package-ecosystem: gomod
+    directories: [/images/dev/tools/gitleaks, /images/dev/tools/golangci-lint]
+    schedule:
+      interval: weekly
+    groups:
+      dev-image-go-tools:
+        patterns: ["*"]

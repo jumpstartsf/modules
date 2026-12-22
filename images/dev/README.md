@@ -40,5 +40,10 @@ request, publishes from `main`, and scans what is published every day. It
 rebuilds when a High or Critical vulnerability gets a fix, and every Monday.
 
 - Keep the base small. A tool belongs there only if every client needs it.
+- gitleaks, Terraform and golangci-lint are compiled in the Dockerfile, so a
+  fix in Go reaches them on the next rebuild instead of on their next release.
+  `tools/*/go.mod` and `TERRAFORM_VERSION` hold their versions; Terraform's is
+  the one CI runs.
+- Python comes without pip, because uv installs packages.
 - A fixable High or Critical that upstream hasn't shipped yet goes in
   `trivyignore.yaml` with a reason and an end date.
