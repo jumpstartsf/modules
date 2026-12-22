@@ -1,0 +1,4 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+caches:
+  main: { eviction: whatever, size: db.t4g.micro, copies: 0 }

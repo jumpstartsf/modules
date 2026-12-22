@@ -8,7 +8,8 @@ driven by one `jumpstart.yaml`.
   over `modules/config/defaults.yaml` and hands every other module its
   settings.
 - `starter/`: what a client's code repo gets: `infra/` (the foundation stacks
-  and `jumpstart.yaml`), the CI workflows in `.github/`, and repo-root files.
+  and `jumpstart.yaml`), the CI workflows in `.github/`, the dev container in
+  `.devcontainer/`, a sample service per language, and repo-root files.
   Jumpstart's setup guide copies it in and fills in the placeholders.
 - `tests/`: mocked `terraform test` harnesses wiring the modules the way the
   starter does, against `examples/acme`. A module with rules of its own to
@@ -21,7 +22,7 @@ driven by one `jumpstart.yaml`.
   small base, and Node, Python, Go and Rust on top.
 - `tunnels/`: the connector install and rotation scripts for apps on a
   client's own machines, published through Cloudflare Tunnels.
-- `docs/`: how client releases, access requests and CI runners work
+- `docs/`: how an engineer's first day works (`docs/dev-setup.md`), how client releases, access requests and CI runners work
   (`docs/runners.md`), apps on a client's own machines (`docs/tunnels.md`),
   each engineer's sandbox account, budget and cleanup (`docs/sandbox.md`), how much
   Jumpstart may reach in a client (`docs/monitoring.md`), and the SIEM add-on

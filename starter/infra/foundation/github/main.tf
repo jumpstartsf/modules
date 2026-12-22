@@ -75,10 +75,20 @@ import {
   id       = each.value
 }
 
+# IAM Identity Center's sign-in page, for `dev login`. Nothing until it is on.
+data "aws_ssoadmin_instances" "this" {}
+
+locals {
+  sso_instance = try(split("/", tolist(data.aws_ssoadmin_instances.this.arns)[0])[1], null)
+}
+
 module "github" {
   source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1"
   github      = module.config.github
   account_ids = data.terraform_remote_state.aws_org.outputs.account_ids
+  repo_variables = local.sso_instance == null ? {} : { (local.code_repo) = {
+    AWS_SSO_START_URL = "https://${local.sso_instance}.portal.${module.config.aws.primary_region}.app.aws"
+  } }
 }
 
 output "repos" {

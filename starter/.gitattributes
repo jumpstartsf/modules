@@ -1,0 +1,3 @@
+# The dev container's scripts run on Linux, even from a clone made on Windows.
+/.devcontainer/** text eol=lf
+/.env.example text eol=lf

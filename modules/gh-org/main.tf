@@ -44,6 +44,7 @@ locals {
     for repo, r in local.gh.repos : merge(
       { for n, v in try(r.variables, {}) : "${repo}/${n}" => { repo = repo, name = n, value = v } if v != null },
       { for n, a in try(r.account_variables, {}) : "${repo}/${n}" => { repo = repo, name = n, value = var.account_ids[a] } if contains(keys(var.account_ids), a) },
+      { for n, v in try(var.repo_variables[repo], {}) : "${repo}/${n}" => { repo = repo, name = n, value = v } },
     )
   ])...)
   environment_policies = merge(concat([{}], [

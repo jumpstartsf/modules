@@ -31,8 +31,9 @@ keywords = ["password", "passwd", "pwd", "passphrase", "secret"]
     regexes = ['''(?i)^(?:change[-_]?me|replace[-_]?me|placeholder|example\w*|password|secret|redacted|dummy|sample|not[-_]?a[-_]?secret|x{8,}|\*{8,}|\.{8,})$''']
 
 # PASSWORD=Summer2026! in .env and shell files, password: Summer2026! in
-# YAML. HCL strings are always quoted, so .tf and .hcl files are left to the
-# rule above (there an unquoted value is a reference, like var.db_password).
+# YAML. In HCL and in program code a string is always quoted, so those files
+# are left to the rule above (there an unquoted value is a reference, like
+# var.db_password or config.password).
 [[rules]]
 id = "password-unquoted"
 description = "An unquoted literal password or secret in an env, shell or YAML file"
@@ -41,8 +42,8 @@ secretGroup = 1
 keywords = ["password", "passwd", "pwd", "passphrase", "secret"]
 
     [[rules.allowlists]]
-    description = "HCL, and placeholders"
-    paths = ['''\.(?:tf|hcl|tfvars)$''']
+    description = "HCL and program code, and placeholders"
+    paths = ['''\.(?:tf|hcl|tfvars|[cm]?[jt]sx?|vue|svelte|py|go|rs|java|kt|cs|rb|php)$''']
     regexes = ['''(?i)^(?:change[-_]?me|replace[-_]?me|placeholder|example\w*|password|secret|redacted|dummy|sample|not[-_]?a[-_]?secret|x{8,}|\*{8,}|\.{8,})$''']
 
 # postgres://app:Summer2026!@db.internal:5432/app

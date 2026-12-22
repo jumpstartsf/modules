@@ -87,6 +87,9 @@ COPY --from=prek /prek /usr/local/bin/prek
 COPY --from=terraform /out/terraform /usr/local/bin/terraform
 RUN ln -s /usr/local/aws-cli/v2/current/bin/aws /usr/local/bin/aws
 
+# `dev login` and `dev doctor`.
+COPY bin/ /usr/local/bin/
+
 # Anthropic's signed packages, so a client installs claude-code by name.
 ADD --chmod=644 https://downloads.claude.ai/keys/claude-code.asc /etc/apt/keyrings/claude-code.asc
 RUN echo "deb [signed-by=/etc/apt/keyrings/claude-code.asc] https://downloads.claude.ai/claude-code/apt/stable stable main" \
@@ -115,6 +118,8 @@ COPY --from=node-toolchain /usr/local/lib/node_modules /opt/node/lib/node_module
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM base AS python
+# The cache is in the home volume and the repo is not, so uv can't link files.
+ENV UV_LINK_MODE=copy
 COPY --from=uv /uv /uvx /opt/python/bin/
 # Only for this step: the versions uv fetches later go in the user's home. uv
 # installs packages, so the pip that comes with Python goes.

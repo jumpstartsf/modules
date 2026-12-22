@@ -38,8 +38,26 @@ Y
   echo "aws_key = \"AKIA$(printf "Z7Q4M2X6K5R3T3WB")\"" > b; git add b
   ! git commit -qm two 2>/dev/null || { echo "a secret was committed"; exit 1; }'
 
+echo "- login and doctor"
+docker run --rm --user dev --network none --security-opt no-new-privileges --workdir /tmp \
+  -v "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test:/test:ro" "$image" bash /test/login.sh
+
 case "$target" in
-  base) ;;
+  base)
+    echo "- VS Code's server starts, with its terminal and file watcher"
+    server="$(mktemp -d)"
+    trap 'docker rm --force vscode-test >/dev/null 2>&1 || true; rm -rf "$server"' EXIT
+    arch="$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')"
+    curl -fsSL "https://update.code.visualstudio.com/latest/server-linux-$arch/stable" | tar -xz -C "$server" --strip-components=1
+    chmod 755 "$server"
+    # Its other native modules are for the desktop app.
+    docker run --rm --user dev -v "$server:/server:ro" "$image" bash -euc '
+      modules="$(find /server -name pty.node -o -name watcher.node)"; [ -n "$modules" ]
+      ! xargs ldd <<< "$modules" | grep "not found"'
+    docker run --detach --name vscode-test --user dev -v "$server:/server:ro" --publish 127.0.0.1::8000 "$image" \
+      /server/bin/code-server --host 0.0.0.0 --port 8000 --without-connection-token --accept-server-license-terms >/dev/null
+    curl -fsS --retry 20 --retry-all-errors --retry-delay 1 --output /dev/null "http://$(docker port vscode-test 8000)/version" ||
+      { docker logs vscode-test; exit 1; } ;;
   node)
     run "Node, npm and pnpm" '
       node --version; npm --version; pnpm --version

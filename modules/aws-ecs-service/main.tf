@@ -11,8 +11,12 @@
 # an image, tasks fail to start and the deployment circuit breaker stops them.
 
 locals {
-  s       = var.service
-  has_db  = var.database != null
+  s      = var.service
+  has_db = var.database != null
+  secrets = concat(
+    local.has_db ? [var.database.secret_arn] : [],
+    var.cache == null ? [] : [var.cache.secret_arn],
+  )
   shifted = local.s.deployment != "rolling" # blue-green or canary
   # Target groups that can carry live traffic: blue-green swaps between them.
   live_tg_suffixes = concat([aws_lb_target_group.this.arn_suffix], local.shifted ? [aws_lb_target_group.alt[0].arn_suffix] : [])
@@ -90,7 +94,7 @@ resource "aws_cloudwatch_log_group" "this" {
 
 # ---- Roles -----------------------------------------------------------------
 
-# Used by ECS itself: pull the image, write logs, read the database secret.
+# Used by ECS itself: pull the image, write logs, read the service's secrets.
 resource "aws_iam_role" "exec" {
   name               = local.s.exec_role
   assume_role_policy = local.ecs_trust
@@ -103,15 +107,15 @@ resource "aws_iam_role_policy_attachment" "exec" {
 }
 
 resource "aws_iam_role_policy" "exec_secret" {
-  count = local.has_db ? 1 : 0
-  name  = "read-database-secret"
+  count = length(local.secrets) > 0 ? 1 : 0
+  name  = "read-database-secret" # and the cache's; renaming it would drop access while it is replaced
   role  = aws_iam_role.exec.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
       Action   = "secretsmanager:GetSecretValue"
-      Resource = var.database.secret_arn
+      Resource = local.secrets
     }]
   })
 }
@@ -157,10 +161,12 @@ resource "aws_ecs_task_definition" "this" {
       { name = "DB_PORT", value = tostring(var.database.port) },
       { name = "DB_NAME", value = var.database.name },
     ] : []
-    secrets = local.has_db ? [
+    secrets = concat(local.has_db ? [
       { name = "DB_USER", valueFrom = "${var.database.secret_arn}:username::" },
       { name = "DB_PASSWORD", valueFrom = "${var.database.secret_arn}:password::" },
-    ] : []
+      ] : [], var.cache == null ? [] : [
+      { name = "REDIS_URL", valueFrom = var.cache.secret_arn },
+    ])
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -219,6 +225,26 @@ resource "aws_vpc_security_group_ingress_rule" "database" {
   ip_protocol                  = "tcp"
   from_port                    = var.database.port
   to_port                      = var.database.port
+  description                  = "From ${local.s.name}"
+}
+
+resource "aws_vpc_security_group_egress_rule" "cache" {
+  count                        = var.cache == null ? 0 : 1
+  security_group_id            = aws_security_group.this.id
+  referenced_security_group_id = var.cache.security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = var.cache.port
+  to_port                      = var.cache.port
+  description                  = "To its cache"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cache" {
+  count                        = var.cache == null ? 0 : 1
+  security_group_id            = var.cache.security_group_id
+  referenced_security_group_id = aws_security_group.this.id
+  ip_protocol                  = "tcp"
+  from_port                    = var.cache.port
+  to_port                      = var.cache.port
   description                  = "From ${local.s.name}"
 }
 

@@ -1,7 +1,9 @@
 # The dev images (images/dev): built, tested and scanned on Intel and Arm,
 # and published as ghcr.io/jumpstartsf/dev:1, 1-node, 1-python, 1-go, 1-rust.
 #
-#   pull request   build, test and scan. Nothing is published.
+#   pull request   build, test and scan them, and use the starter's dev
+#                  container and each sample service on them. Nothing is
+#                  published.
 #   push to main   the same, then publish.
 #   every day      scan what is published, and rebuild it when a High or
 #                  Critical vulnerability in it has a fix. Mondays always
@@ -10,7 +12,12 @@ name: dev images
 
 on:
   pull_request:
-    paths: [images/**, .github/workflows/dev-images.yml]
+    paths:
+      - images/**
+      - starter/.*
+      - starter/.devcontainer/**
+      - starter/samples/**
+      - .github/workflows/dev-images.yml
   push:
     branches: [main]
     paths: [images/**, .github/workflows/dev-images.yml]
@@ -57,6 +64,19 @@ jobs:
             echo "::endgroup::"
           done
           docker image ls jumpstart-dev
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::Failed: ${failed[*]}"
+            exit 1
+          fi
+      - name: Use the starter in each language
+        run: |
+          failed=()
+          for language in $TARGETS; do
+            [ "$language" != base ] || continue
+            echo "::group::$language"
+            images/dev/test-starter.sh "$language" || failed+=("$language")
+            echo "::endgroup::"
+          done
           if [ "${#failed[@]}" -gt 0 ]; then
             echo "::error::Failed: ${failed[*]}"
             exit 1
@@ -122,7 +142,14 @@ jobs:
           docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$TOKEN"
           for target in $TARGETS; do
             docker tag "jumpstart-dev:$target" "$IMAGE:build-$BUILD-$target-$ARCH"
-            docker push --quiet "$IMAGE:build-$BUILD-$target-$ARCH"
+            # The registry sometimes loses a layer mid-push ("unknown blob").
+            # Pushing again sends only what is missing.
+            pushed=""
+            for try in 1 2 3; do
+              if docker push --quiet "$IMAGE:build-$BUILD-$target-$ARCH"; then pushed=1; break; fi
+              echo "Push $try of $target failed"; sleep "$((try * 10))"
+            done
+            [ -n "$pushed" ]
           done
           docker logout ghcr.io
 

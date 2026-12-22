@@ -52,6 +52,16 @@ variable "database" {
   default = null
 }
 
+variable "cache" {
+  description = "From aws-redis when the service uses a cache: port, secret_arn (holds the whole REDIS_URL) and security_group_id. Null otherwise."
+  type = object({
+    port              = number
+    secret_arn        = string
+    security_group_id = string
+  })
+  default = null
+}
+
 variable "tags" {
   description = "Default tags, from module.config.tags."
   type        = map(string)

@@ -1,0 +1,47 @@
+# The dev container and what runs beside it, all on your machine.
+name: <code repo>-dev
+
+services:
+  dev:
+    build: .
+    user: dev
+    init: true
+    command: sleep infinity
+    working_dir: /workspace
+    security_opt: ["no-new-privileges:true"]   # nothing in here can become root
+    ports: ["127.0.0.1:${DEV_PORT:-8080}:8080"]   # this machine only
+    volumes:
+      - ..:/workspace
+      - home:/home/dev   # sign-ins, shell history and package caches, kept across rebuilds
+    depends_on:
+      db: { condition: service_healthy }
+
+  # The same Postgres version as in AWS.
+  db:
+    image: public.ecr.aws/docker/library/postgres:17-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: password   # reachable only from this compose project
+    configs:
+      - { source: test-db, target: /docker-entrypoint-initdb.d/test-db.sql }
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "--username", "app", "--host", "127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # Redis (Valkey, its open-source continuation). Uncomment this and REDIS_URL
+  # in .env.example. In AWS it is `caches` in infra/jumpstart.yaml.
+  # cache:
+  #   image: public.ecr.aws/valkey/valkey:9-alpine
+
+configs:
+  # `dev test` uses a database of its own, so tests never touch your data.
+  test-db: { content: "CREATE DATABASE app_test;" }
+
+volumes:
+  home:
+  db:

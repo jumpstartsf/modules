@@ -1,0 +1,142 @@
+# Dev setup
+
+A new engineer goes from a fresh laptop to a green pull request on their
+first day. They install Docker and an editor. Everything else is in a
+container that the repo describes: tools, Git hooks, env vars, a database, the
+coding agent. CI runs the same commands in the same container.
+
+It runs on the engineer's own machine and costs nothing. Docker Desktop is
+free for companies under 250 people and $10 million in revenue
+([Docker's terms](https://www.docker.com/pricing/faq/)); above either, it
+needs a plan.
+
+## First day
+
+1. Clone the repo. On Windows, clone it
+   [inside WSL](https://learn.microsoft.com/windows/wsl/install): files on the
+   Windows side are slow in a container.
+2. Open it in VS Code and choose **Reopen in Container** (the
+   [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+   extension). Without VS Code:
+
+   ```sh
+   docker compose -f .devcontainer/compose.yaml up --detach --build
+   docker compose -f .devcontainer/compose.yaml exec dev bash
+   bash .devcontainer/setup.sh   # the first time
+   ```
+
+3. `dev login`, then `dev up`.
+
+| Command | What it does |
+| --- | --- |
+| `dev up [service]` | Starts a service from your code, and again on each change. http://localhost:8080 |
+| `dev test [service]` | Linters and tests, in a database of their own |
+| `dev hooks` | Every Git hook on the whole repo |
+| `dev install [service]` | Dependencies, from the lock files |
+| `dev env` | Which env vars are set, by name only |
+| `dev login` | Signs in to GitHub and AWS, each in your browser |
+| `dev doctor` | What is broken, and how to fix it |
+
+## What is in the repo
+
+All of it is the client's own to change.
+
+| File | What it does |
+| --- | --- |
+| `.devcontainer/Dockerfile` | Starts from Jumpstart's image for the main language. Add a second language, system packages or another coding agent below |
+| `.devcontainer/compose.yaml` | The dev container, Postgres beside it, and Redis when uncommented |
+| `.devcontainer/devcontainer.json` | Opens the repo in the container, for VS Code and editors that read the format |
+| `.devcontainer/setup.sh` | Runs once: installs every hook in `.pre-commit-config.yaml` and each service's dependencies |
+| `.devcontainer/profile.sh` | Loads the env vars into every terminal. Add aliases here |
+| `.devcontainer/bin/dev` | The commands above |
+| `.env.example` | Shared env vars, safe to publish. `.env` holds a person's own and wins |
+| `services/<name>/` | A service: code, lock file, tests, migrations and its production Dockerfile |
+
+`starter/samples/` has the same small service in Node, Python, Go and Rust to
+start from.
+
+## The images
+
+`ghcr.io/jumpstartsf/dev`, with a tag per language: `1-node`, `1-python`,
+`1-go`, `1-rust`, and `1` for none. They are public, small (Debian slim), and
+have no `sudo`, `curl` or SSH client. They are rebuilt every Monday, and on
+any day a High or Critical vulnerability in one gets a fix, so rebuilding the
+container brings the patches. [images/dev](../images/dev/README.md) says what
+each holds.
+
+## Signing in
+
+`dev login` needs no setup from the engineer. It reads two variables on the
+repo that the github stack sets, `AWS_SSO_START_URL` and `AWS_REGION`, and
+asks AWS which accounts and roles the person holds. Each becomes a profile.
+The default profile is the person's own [sandbox account](sandbox.md), or the
+dev account if they have none, so no one reaches production by accident.
+
+The sign-ins are short sessions in the container's home folder, a Docker
+volume. Nothing is mounted from the laptop, and no key is stored in the repo.
+
+## Hooks
+
+Setup installs every hook in `.pre-commit-config.yaml`, for every moment Git
+can run one. It ships two: gitleaks, which refuses a commit with a secret in
+it, and `terraform fmt`. The hooks belong to the clone, so commit from the
+container's terminal or the editor attached to it.
+
+## The coding agent
+
+Claude Code is installed, and each engineer signs in with their own account.
+Codex and GitHub Copilot are a line each in `.devcontainer/Dockerfile`, ready
+to uncomment. All of them read `AGENTS.md`.
+
+## Redis
+
+Off until a client turns it on, in either place:
+
+- **On the laptop:** uncomment `cache` in `.devcontainer/compose.yaml` and
+  `REDIS_URL` in `.env.example`.
+- **In AWS:** in `infra/jumpstart.yaml`,
+
+  ```yaml
+  services:
+    api: { database: main, cache: main }
+  caches:
+    main: {}
+  ```
+
+The service reads one variable, `REDIS_URL`, in both. In AWS it carries a
+password and turns on TLS, and comes from Secrets Manager. Both run Valkey,
+the open-source continuation of Redis, which ordinary Redis clients work with.
+
+| | Dev | Protected environments |
+| --- | --- | --- |
+| Nodes (`copies`) | 1 | 2, in separate zones, with automatic failover |
+| Daily snapshots | none | 7 days, and one before it is deleted |
+| Cost, `cache.t4g.micro` in us-east-1 | about $9 a month | about $19 a month |
+
+A full cache refuses new data (`eviction: noeviction`), because dropping it
+would lose queued jobs. A client that only caches can set
+`eviction: allkeys-lru`. An alarm warns at 80% where the scale has alarms.
+
+To change the password, raise the module's `password_version` by one, apply,
+and redeploy the services that use it. The old password works until you raise
+it again.
+
+The AWS half waits for `env-vpc`, like Postgres: it is written and tested
+against a mocked AWS, and no client runs it yet.
+
+## CI
+
+`deploy-api.yml` runs `dev test` and `dev hooks` in the dev container on a
+pull request that touches the service, then builds the production image, starts
+it beside a database and scans it.
+
+It deploys to an environment only once the service has a stack there,
+`infra/services/<name>/<env>/`, so a sample can sit on `main` before then.
+
+- **On a pull request,** the scan fails only on a High or Critical
+  vulnerability the pull request adds. One that `main` already has is a
+  warning.
+- **On `main`,** any High or Critical with a fix stops the deploy.
+- **Every day,** `image-rescan.yml` looks for new ones. It rebuilds `main`
+  when a system package has the fix, and fails with the library's name when a
+  lock file needs changing.

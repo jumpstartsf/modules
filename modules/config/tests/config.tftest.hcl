@@ -181,6 +181,14 @@ run "acme_golden_paths" {
     error_message = "Dev databases stay cheap."
   }
   assert {
+    condition     = output.apps.services["prod/api"].cache == "prod/main" && output.apps.caches["prod/main"].copies == 2 && output.apps.caches["prod/main"].final_snapshot
+    error_message = "A protected cache has two copies and a last snapshot."
+  }
+  assert {
+    condition     = output.apps.caches["dev/main"].copies == 1 && output.apps.caches["dev/main"].snapshot_days == 0 && output.apps.caches["dev/main"].eviction == "noeviction"
+    error_message = "A dev cache is one node, and a full cache refuses new data."
+  }
+  assert {
     condition     = output.apps.platforms["prod"].public_tasks && output.apps.platforms["prod"].certificate_domain == "*.acme.com"
     error_message = "Without the hub there is no NAT, so tasks run in public subnets."
   }
@@ -190,6 +198,22 @@ run "rejects_missing_database" {
   command = plan
   variables {
     config_file = "tests/fixtures/missing-database.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_missing_cache" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/missing-cache.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_bad_cache_settings" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-cache.yaml"
   }
   expect_failures = [output.client]
 }

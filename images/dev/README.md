@@ -5,7 +5,7 @@ Arm, with nothing in them that is private to anyone.
 
 | Tag | What it holds |
 | --- | --- |
-| `ghcr.io/jumpstartsf/dev:1` | Git, the hook runner (prek), gitleaks, Terraform, the GitHub and AWS CLIs |
+| `ghcr.io/jumpstartsf/dev:1` | Git, the hook runner (prek), gitleaks, Terraform, the GitHub and AWS CLIs, `jumpstart-login` and `jumpstart-doctor` |
 | `ghcr.io/jumpstartsf/dev:1-node` | and Node 26, npm, pnpm |
 | `ghcr.io/jumpstartsf/dev:1-python` | and Python 3.14, uv |
 | `ghcr.io/jumpstartsf/dev:1-go` | and Go 1.27, golangci-lint, gcc |
@@ -32,9 +32,17 @@ repo asks for by themselves.
 Engineers work as `dev` (uid 1000). There is no `sudo`: a new system package
 goes in the Dockerfile. The repo is mounted at `/workspace`.
 
+`jumpstart-login` signs in to GitHub and AWS, and `jumpstart-doctor` finds what
+is broken. They are here, not in the client's repo, so a fix reaches everyone
+on their next rebuild. [docs/dev-setup.md](../../docs/dev-setup.md) describes
+the whole setup.
+
 ## Changing one
 
 `images/dev/build.sh node` builds, tests and scans one image on your machine.
+`images/dev/test-starter.sh node` then makes a client's repo from `starter/`
+and uses it as an engineer would: opens it, tests, commits, runs the service,
+changes it, and builds the image for AWS.
 `.github/workflows/dev-images.yml` does it for all of them on every pull
 request, publishes from `main`, and scans what is published every day. It
 rebuilds when a High or Critical vulnerability gets a fix, and every Monday.
