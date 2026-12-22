@@ -1,7 +1,7 @@
 # The tools an engineer needs on this repo. This file is yours: add to it.
 #
-# Your main language: 1-node, 1-python, 1-go or 1-rust (or 1, for none). The
-# tag moves, so a rebuild brings updates and security fixes. What each image
+# Pick your main language: 1-node, 1-python, 1-go or 1-rust (or 1, for none).
+# Rebuild the container to get updates and security fixes. What each image
 # holds: https://github.com/JUMPSTART_OWNER/modules/tree/main/images/dev
 FROM ghcr.io/JUMPSTART_OWNER/dev:1-node
 

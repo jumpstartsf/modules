@@ -1,11 +1,11 @@
 # Dev setup
 
-A new engineer goes from a fresh laptop to a green pull request on their
-first day. They install Docker and an editor. Everything else is in a
-container that the repo describes: tools, Git hooks, env vars, a database, the
-coding agent. CI runs the same commands in the same container.
+Go from a fresh laptop to a green pull request on your first day. Install Docker
+and an editor. Everything else comes in a container that the repo describes:
+tools, Git hooks, env vars, a database and a coding agent. CI runs the same
+commands in the same container, so what passes for you passes there.
 
-It runs on the engineer's own machine and costs nothing. Docker Desktop is
+It runs on your own machine and costs nothing. Docker Desktop is
 free for companies under 250 people and $10 million in revenue
 ([Docker's terms](https://www.docker.com/pricing/faq/)); above either, it
 needs a plan.
@@ -39,7 +39,7 @@ needs a plan.
 
 ## What is in the repo
 
-All of it is the client's own to change.
+All of it is yours to change.
 
 | File | What it does |
 | --- | --- |
@@ -66,11 +66,9 @@ each holds.
 
 ## Signing in
 
-`dev login` needs no setup from the engineer. It reads two variables on the
-repo that the github stack sets, `AWS_SSO_START_URL` and `AWS_REGION`, and
-asks AWS which accounts and roles the person holds. Each becomes a profile.
-The default profile is the person's own [sandbox account](sandbox.md), or the
-dev account if they have none, so no one reaches production by accident.
+Run `dev login`. There is nothing to set up: every AWS account and role you hold
+becomes a profile. The default one is your own [sandbox account](sandbox.md), or
+the dev account if you have none, so you don't reach production by accident.
 
 The sign-ins are short sessions in the container's home folder, a Docker
 volume. Nothing is mounted from the laptop, and no key is stored in the repo.
@@ -90,7 +88,7 @@ to uncomment. All of them read `AGENTS.md`.
 
 ## Redis
 
-Off until a client turns it on, in either place:
+Off until you turn it on, in either place:
 
 - **On the laptop:** uncomment `cache` in `.devcontainer/compose.yaml` and
   `REDIS_URL` in `.env.example`.
@@ -114,15 +112,16 @@ the open-source continuation of Redis, which ordinary Redis clients work with.
 | Cost, `cache.t4g.micro` in us-east-1 | about $9 a month | about $19 a month |
 
 A full cache refuses new data (`eviction: noeviction`), because dropping it
-would lose queued jobs. A client that only caches can set
-`eviction: allkeys-lru`. An alarm warns at 80% where the scale has alarms.
+would lose queued jobs. If you only cache, set `eviction: allkeys-lru`. An alarm
+warns at 80% where the scale has alarms.
 
 To change the password, raise the module's `password_version` by one, apply,
 and redeploy the services that use it. The old password works until you raise
 it again.
 
-The AWS half waits for `env-vpc`, like Postgres: it is written and tested
-against a mocked AWS, and no client runs it yet.
+Like Postgres, Redis in AWS needs a network for each environment, which is still
+[planned](../modules/README.md#running-your-apps). The module is tested, but hasn't
+run in a real account yet.
 
 ## CI
 

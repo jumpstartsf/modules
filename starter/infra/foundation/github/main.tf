@@ -1,17 +1,12 @@
-# GitHub org: settings, teams and members, owners, the repos in github.repos
-# and who can reach them, the default-branch and release-tag rulesets, and
-# each repo's deployment environments with their variables (the AWS account
-# and region each one deploys to; account IDs come from the aws-org stack's
-# state, so apply this after aws-org).
-# CI signs in as the Terraform GitHub App through GITHUB_APP_ID,
-# GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PEM_FILE (the key itself); pull
-# request plans use the read-only app.
+# Your GitHub organization: settings, teams and members, repos and who can
+# reach them, the rules that protect main and release tags, and each repo's
+# deployment environments. Apply it after aws-org. CI signs in as a GitHub App
+# (GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PEM_FILE).
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's public modules repo.
-# ?ref=v1 takes every 1.x release on the next plan. Every client value comes from ../../jumpstart.yaml.
-# The code repo and its two repository variables exist before this stack
-# first runs; the import blocks below take them over.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
+# every 1.x release on the next plan. Your settings come from
+# ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
@@ -38,7 +33,7 @@ provider "github" {
   app_auth {} # from the GITHUB_APP_* environment variables
 }
 
-# Only to read the aws-org stack's account IDs from the state bucket.
+# Only to read account IDs from the aws-org stack's state.
 provider "aws" {
   region = module.config.aws.primary_region
 }
@@ -54,11 +49,7 @@ data "terraform_remote_state" "aws_org" {
   }
 }
 
-# The code repo exists before this stack does, and so do its
-# AWS_MGMT_ACCOUNT_ID and AWS_REGION variables: CI's first runs need them
-# before this stack can set them (the setup guide's config step creates them,
-# or the runbook's step 3 by hand). Take them over; once they're in state,
-# these blocks do nothing.
+# Takes over the repo and the two variables that CI's first runs needed.
 locals {
   code_repo = split("/", module.config.ci.repo)[1]
 }
@@ -99,8 +90,8 @@ output "variables" {
   value = module.github.variables
 }
 
-# The commands that set up each machine under ci.runners.onprem.machines
-# (runners/docker/README.md in Jumpstart's modules).
+# The commands that set up each of your own machines as a runner (Jumpstart's
+# runners/docker/README.md).
 output "runner_machines" {
   value = try(module.config.runners.onprem.machines, {})
 }

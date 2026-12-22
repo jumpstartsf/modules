@@ -1,14 +1,10 @@
-# One ECS Fargate service: its image registry, logs, roles, task definition,
-# load balancer rule, autoscaling and the role its repo deploys with.
+# One service on ECS Fargate: its image registry, logs, roles, load balancer
+# rule, autoscaling, and the role its repo deploys with. The scale can add a
+# minimum number of tasks, request scaling, alarms that roll back a bad deploy,
+# and blue-green or canary deploys.
 #
-# The scale decides the rest (protected envs only): a floor of tasks,
-# scaling on requests as well as CPU, alarms that roll a bad deploy back,
-# and blue-green or canary deploys through a second target group.
-#
-# Terraform owns the shape of the service; the service's repo owns the image.
-# CI pushes an image and registers a new task definition revision, so the
-# service ignores task_definition changes here. Until the first deploy pushes
-# an image, tasks fail to start and the deployment circuit breaker stops them.
+# Terraform manages the service, and the service's repo deploys its image.
+# Tasks start once the first deploy has pushed one.
 
 locals {
   s      = var.service
@@ -18,7 +14,7 @@ locals {
     var.cache == null ? [] : [var.cache.secret_arn],
   )
   shifted = local.s.deployment != "rolling" # blue-green or canary
-  # Target groups that can carry live traffic: blue-green swaps between them.
+  # Target groups that can carry live traffic.
   live_tg_suffixes = concat([aws_lb_target_group.this.arn_suffix], local.shifted ? [aws_lb_target_group.alt[0].arn_suffix] : [])
   ecs_trust = jsonencode({
     Version = "2012-10-17"
@@ -65,10 +61,7 @@ resource "aws_ecr_lifecycle_policy" "this" {
   })
 }
 
-# In the environment release images come from: the deploy roles of the
-# environments that deploy from release tags may read this registry, to copy
-# the image this environment ran for the tagged commit. The principal is the
-# account, narrowed to the role by name, so the role needn't exist yet.
+# Lets release environments copy the images this one ran.
 resource "aws_ecr_repository_policy" "release_pull" {
   count      = length(var.release_pullers) > 0 ? 1 : 0
   repository = aws_ecr_repository.this.name
@@ -120,9 +113,8 @@ resource "aws_iam_role_policy" "exec_secret" {
   })
 }
 
-# Used by the app. Starts with no permissions, sits under /app/ and carries
-# the workload boundary, so developers can grant it what the app needs (in
-# dev, through their own permission set) without ever exceeding the boundary.
+# Used by the app. Starts with no permissions; developers can add what the app
+# needs, within the workload boundary.
 resource "aws_iam_role" "task" {
   name                 = local.s.task_role
   path                 = "/app/"
@@ -196,8 +188,7 @@ resource "aws_vpc_security_group_ingress_rule" "from_alb" {
   description                  = "From the load balancer"
 }
 
-# Tasks pull images and call AWS APIs over HTTPS, and reach their database.
-# HTTPS only; a client that needs a closed egress adds VPC endpoints.
+# Outbound HTTPS only, and the database.
 #trivy:ignore:aws-ec2-no-public-egress-sgr
 resource "aws_vpc_security_group_egress_rule" "https" {
   security_group_id = aws_security_group.this.id
@@ -305,9 +296,9 @@ resource "aws_lb_listener_rule" "this" {
   }
 }
 
-# Blue-green and canary: ECS owns the weights, so Terraform never resets them.
-# A different priority lets a service switch strategy without a gap: the new
-# rule exists before the old one goes.
+# Blue-green and canary: ECS shifts the traffic, so Terraform leaves the
+# weights alone. The different priority lets a service change strategy without
+# a gap.
 resource "aws_lb_listener_rule" "shifted" {
   count        = local.shifted ? 1 : 0
   listener_arn = var.platform.https_listener_arn
@@ -379,8 +370,8 @@ resource "aws_ecs_service" "this" {
     rollback = true
   }
 
-  # Blue-green: start the new revision beside the old, move all traffic,
-  # keep the old for 10 minutes for an instant rollback. Canary: 10% first.
+  # Blue-green: start the new version beside the old, move all traffic, and
+  # keep the old for 10 minutes. Canary: 10% first.
   dynamic "deployment_configuration" {
     for_each = local.shifted ? [1] : []
     content {
@@ -432,8 +423,7 @@ resource "aws_appautoscaling_target" "this" {
   max_capacity       = local.s.scale.max
 }
 
-# Request-count scaling follows one target group, which blue-green swaps on
-# every deploy, so it applies to rolling services only.
+# Scales on requests per task. Rolling deploys only.
 resource "aws_appautoscaling_policy" "requests" {
   count              = local.s.scale_on_requests && !local.shifted ? 1 : 0
   name               = "${local.s.service_name}-requests"
@@ -452,8 +442,8 @@ resource "aws_appautoscaling_policy" "requests" {
 }
 
 # ---- Alarms ----------------------------------------------------------------
-# 5xx responses from the service's tasks (both target groups when it has
-# two), and tasks failing health checks. Both notify the env's alerts topic.
+# Server errors and failed health checks, sent to the environment's alerts
+# topic.
 
 resource "aws_cloudwatch_metric_alarm" "errors" {
   count               = local.s.alarms ? 1 : 0
@@ -530,10 +520,8 @@ resource "aws_appautoscaling_policy" "cpu" {
 }
 
 # ---- Deploy role -----------------------------------------------------------
-# The service's repo pushes images and rolls out new revisions with this,
-# from the GitHub environment named after this env. Nothing else. In an
-# environment that deploys from release tags it also reads the source
-# environment's registry, to copy the image released.
+# Lets the service's repo push images and deploy them, and nothing else. For a
+# release, it can also copy images from the source environment.
 
 resource "aws_iam_role" "deploy" {
   name = local.s.deploy_role
@@ -544,8 +532,8 @@ resource "aws_iam_role" "deploy" {
       Effect    = "Allow"
       Action    = "sts:AssumeRoleWithWebIdentity"
       Principal = { Federated = var.github_oidc_provider_arn }
-      # StringLike: on GitHub Free a release environment trusts its tag
-      # pattern (ref:refs/tags/v*); every other subject is exact.
+      # Like, not Equals: a release environment on GitHub Free trusts a tag
+      # pattern.
       Condition = {
         StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
         StringLike   = { "token.actions.githubusercontent.com:sub" = local.s.deploy_subjects }
@@ -596,8 +584,7 @@ resource "aws_iam_role_policy" "deploy" {
       },
       ], var.release_source_repository_arn == null ? [] : [
       {
-        # A release environment copies its images from the source
-        # environment's registry; that registry's policy lets this role in.
+        # Copies released images from the source environment.
         Sid      = "PullReleaseImages"
         Effect   = "Allow"
         Action   = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer"]

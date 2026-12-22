@@ -20,3 +20,6 @@ terraform.rc
 !.env.example
 *.pem
 *.key
+
+# Python bytecode
+__pycache__/

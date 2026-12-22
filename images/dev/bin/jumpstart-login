@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# Sign in to GitHub and AWS, each in your browser, as yourself. Run it again
-# whenever a sign-in has expired. A client's `dev login` calls it.
+# Sign in to GitHub and AWS, each in your browser. Run it again whenever a
+# sign-in has expired. `dev login` calls it.
 #
-# Nothing to configure: the AWS sign-in address and region are variables on
-# the repo in GitHub (AWS_SSO_START_URL and AWS_REGION, set by Jumpstart's
-# github stack), and AWS says which accounts and roles you hold. Each becomes
-# a profile. The default one is your own sandbox account, or dev if you have
-# none, so nobody lands in production by accident.
+# There is nothing to configure. Every AWS account and role you hold becomes a
+# profile, and the default is your own sandbox account, or dev if you have
+# none.
 #
-# No key is stored: GitHub's sign-in and AWS's short session are kept in your
-# home folder, which is a Docker volume.
+# No key is stored. The sign-ins are short sessions, kept in your home folder.
 set -euo pipefail
 cd "${REPO_ROOT:-.}"
 umask 077

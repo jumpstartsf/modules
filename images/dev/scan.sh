@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Scan an image: fail on a High or Critical vulnerability that has a fix, warn
-# about lesser ones, and say nothing about those with no fix yet. Exceptions,
-# each with a reason and an end date, go in trivyignore.yaml.
+# Scan an image: fail on a High or Critical vulnerability that has a fix, and
+# warn about lesser ones. Exceptions, each with a reason and an end date, go in
+# trivyignore.yaml.
 #   images/dev/scan.sh <image> <trivy image> [remote]
 # "remote" reads the image from its registry instead of from this machine.
 set -euo pipefail

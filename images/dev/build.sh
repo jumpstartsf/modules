@@ -6,7 +6,7 @@ set -euo pipefail
 target="${1:?usage: build.sh base|node|python|go|rust}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 image="jumpstart-dev:$target"
-# Scans run with the scanner container-build uses.
+# The same scanner as container-build uses.
 trivy_image=ghcr.io/aquasecurity/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 docker build --pull --target "$target" --tag "$image" "$here"

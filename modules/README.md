@@ -1,30 +1,63 @@
 # Modules
 
-Each module is released with this repo (`vX.Y.Z`, and `v1` moved to the
-newest 1.x) and has no provider config of its own. State, as of 2026-12-18:
-**Live** means applied from CI to Jumpstart's own org (sundeepbath.com, free
-scale) and in use; **Written** means tested against mocked providers in
-`tests/` and not yet applied to a real account.
+The Terraform modules behind Jumpstart. `config` reads your `jumpstart.yaml` and hands every
+other module its settings, so you never pass names or IDs around by hand. The
+[starter](../starter) wires them together for you.
 
-| Module | State | Does |
+**In use** modules run a real organization today. **Tested** ones are covered by tests that
+simulate the cloud, and haven't run in a real account yet.
+
+## Your settings
+
+| Module | Status | What it's for |
 | --- | --- | --- |
-| `config` | Live | Reads `infra/jumpstart.yaml`, merges `defaults.yaml` and the client's scale preset, validates it, derives every name, group, permission set and assignment, and grades the SOC 2 floor (`compliance`, [docs/soc2.md](../docs/soc2.md)). Every stack reads only this. |
-| `aws-organization` | Live | Organization, OUs, member accounts, baseline and protected-env SCPs, the workload boundary policy via StackSet, each scope's CI plan and apply roles via StackSet, and with `monitoring` on, Jumpstart's read role, OAM link and alert rule via StackSet plus the management account's read role (a release environment's apply role trusts only its `infra-<env>` GitHub environment). By scale: Suspended OU with a deny-all SCP, the data perimeter RCP, cross-account backup, the org's monthly cost budget ($0.01 in free), and in every scale but free, a sandbox account per person with its own budget ([docs/sandbox.md](../docs/sandbox.md); written, not yet applied to a real account). |
-| `aws-sso` | Live | Identity Center users, access groups, memberships, permission sets, boundaries, account assignments, and each person's own sandbox account. |
-| `aws-bootstrap` | Live | State bucket (versioned, SSE-S3, public access blocked, TLS only), GitHub OIDC provider, `aws-mgmt-terraform-plan-role` and `aws-mgmt-terraform-apply-role` (trusts `infra` and every `infra-<env>`). |
-| `gws-identity` | Live | Google users (suspend, never delete), the `jumpstart` custom schema with `github_username`, people and access groups, locked-down group settings, authoritative members, and Google admin roles assigned per person from `access` and grants (`macadmins/googleworkspace`). |
-| `aws-ecs-platform` | Written; no workload uses it yet | One environment's ECS cluster (Spot outside protected envs), shared HTTPS load balancer, and GitHub OIDC provider. By scale: Container Insights, WAF, alerts topic, access logs, the blue-green role. |
-| `aws-ecs-service` | Written; no workload uses it yet | One service in one env: ECR, logs, task/exec/deploy roles, task definition, target group and host rule, `DB_*` and `REDIS_URL` from its database and cache, Fargate service with circuit breaker, CPU autoscaling. By scale: a task floor, request scaling, alarms with rollback, blue-green or canary deploys. In the environment releases copy from: keeps `releases.keep_images` images and lets each release environment's deploy role pull them; in a release environment, its deploy role may pull from that source repository. |
-| `aws-postgres` | Written; no workload uses it yet | RDS or Aurora Serverless v2 Postgres: TLS required, RDS-managed password, deletion protection and its own KMS key when protected. By scale: standby, readers, recovery window, Enhanced Monitoring, Database Insights, the backup tag. |
-| `aws-redis` | Written; no workload uses it yet | One Redis, as Valkey on ElastiCache nodes: TLS and a password that is never in state, `REDIS_URL` in Secrets Manager for the service, a second node with failover and daily snapshots when protected, a memory alarm by scale ([docs/dev-setup.md](../docs/dev-setup.md)). |
-| `aws-backup` | Written; no workload uses it yet | An env's vault (own KMS key, optional lock) and daily/monthly plan for everything tagged `backup=jumpstart`, copies to other vaults, monthly restore tests. Also builds the air-gapped vault and the second-region vault. |
-| `aws-log-archive` | Live (the org trail is off at the free scale) | In the log account: the archive bucket (Object Lock, CloudTrail), the network bucket (flow and load balancer logs), retention and Glacier IR by scale, and with the SOC 2 evidence locker on, its locked bucket, add-only writer role and read-only export role. With `logs.siem` set, it adds the SIEM (`aws-siem`). In the management account: the org CloudTrail. |
-| `aws-siem` | Written | The SIEM add-on (`features.security.siem`, [docs/siem.md](../docs/siem.md)), called by `aws-log-archive` in the log account: four Lambda functions that collect GitHub, Google and Cloudflare audit logs, run the rules over them and CloudTrail, and answer person search; its table; and the role Jumpstart's app searches through. |
-| `aws-security-services` | Written | From the security-audit account as delegated administrator, in every allowed region: GuardDuty on for every account in the org (auto-enable for new ones, the management account added as a member), each protection plan set explicitly and off unless `features.security.guardduty_protections` names it ([docs/soc2.md](../docs/soc2.md)). Security Hub, Config and Inspector are planned. |
-| `aws-monitoring-hub` | Live: Jumpstart's hub | Jumpstart's own monitoring account: the OAM sink and event bus that only listed client orgs can reach, a rule that pages through an SNS topic (own KMS key) on alarms, high GuardDuty findings and Health issues, and the reader role every client's monitor role trusts ([docs/monitoring.md](../docs/monitoring.md)). |
-| `aws-ci-runners` | Written | In the `shared-ci` account: the CodeConnections connection to GitHub, CodeBuild's role, and a CodeBuild Lambda runner project per class with its log group; once `connected`, the org webhook for queued jobs limited to the managed repos ([docs/runners.md](../docs/runners.md)). |
-| `env-vpc` | Planned | Env VPC with public/private/data tiers and gateway endpoints; tgw tier and attachment in hub mode. |
-| `gh-org` | Live | GitHub org settings, members (owners from `github.owners`), `team-*` teams with authoritative members, repos with squash-only settings, authoritative team and grant access per repo, org rulesets for the default branch and release tags (per-repo on Free; only the release app may create tags once `github.release_app_id` is set), required checks per repo (including `<service> ready`), deployment environments per repo with their branch or tag policies, and their variables (`AWS_ACCOUNT_ID`, `AWS_REGION`, and a release env's source; the ci repo's `AWS_MGMT_ACCOUNT_ID` and, through `repo_variables`, `AWS_SSO_START_URL` for `dev login`), with account IDs from aws-org's state through `account_ids` (`integrations/github`). |
-| `cf-account` | Live | Cloudflare zone with TLS, HTTPS, DNSSEC and Bot Fight Mode settings, dashboard members per `cf-shared-*` role, and Zero Trust: Google sign-in by SAML app (groups read from the assertion) or OAuth client, Access groups, Access apps with their policies, the access portal app, `team-*` Access groups for the teams tunnel apps allow, and the zone's rate limits for external tunnel apps plus the Cloudflare Managed Ruleset on paid plans (`cloudflare/cloudflare`). Mail records are planned. |
-| `cf-pages` | Live: the console, api and app sites | Static sites from `sites`: a Cloudflare Pages project `<prefix>-<site>` per site connected to its GitHub repo (production deploys from the site's branch, previews from the rest), for a site with a `host` its custom domain and proxied CNAME, and with Zero Trust signing in with Google, an Access app `cf-shared-site-<site>-app` over its preview URLs (`protect: previews`, the default) or the whole site (`protect: all`) for the `allow`ed `cf-shared-*` roles (`cloudflare/cloudflare`). Needs Cloudflare's GitHub app on the org first. |
-| `cf-tunnel` | Written | Apps on the client's own machines from `type: tunnel` services: a Cloudflare Tunnel per entry in `tunnels` (secret left to Cloudflare, token never read), its routes with a 404 catch-all, a proxied CNAME per app, and for internal apps an Access app and policy for their `cf-shared-*` and `team-*` groups that `cloudflared` checks again at the origin; a health alert for connected tunnels. Rate limits and the managed WAF for external apps are in `cf-account`. Machines run `tunnels/install-connector.sh` ([docs/tunnels.md](../docs/tunnels.md)). |
+| `config` | In use | Reads `jumpstart.yaml`, fills in [defaults](config/defaults.yaml), checks it for mistakes, and works out every name, group and permission. Also grades your setup for [SOC 2](../docs/soc2.md) |
+
+## People and access
+
+| Module | Status | What it's for |
+| --- | --- | --- |
+| `gws-identity` | In use | Google users, groups and admin roles. Works with Google Workspace and Cloud Identity Free |
+| `aws-sso` | In use | Who can sign in to which AWS account, and what they can do there |
+| `gh-org` | In use | Your GitHub organization: members, teams, repos, branch and release rules, and deployment environments |
+| `cf-account` | In use | Your domain's security settings on Cloudflare, dashboard members, and Google sign-in for internal apps |
+
+## AWS foundation
+
+| Module | Status | What it's for |
+| --- | --- | --- |
+| `aws-bootstrap` | In use | The first step: where Terraform keeps its state, and how CI signs in without stored keys |
+| `aws-organization` | In use | Your AWS accounts, the guardrails on them, a cost budget, and [monitoring access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested) |
+| `aws-log-archive` | In use | A locked archive of every audit log, and the [SOC 2 evidence locker](../docs/soc2.md#the-evidence-locker) |
+| `aws-security-services` | Tested | [GuardDuty](../docs/soc2.md#guardduty) threat detection in every account and region |
+| `aws-siem` | Tested | [Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare |
+| `aws-backup` | Tested | Daily and monthly backups, copies in another region or account, and monthly restore tests |
+| `aws-monitoring-hub` | In use | One place to watch [several AWS organizations](../docs/monitoring.md#the-monitoring-hub) |
+
+## Running your apps
+
+| Module | Status | What it's for |
+| --- | --- | --- |
+| `aws-ecs-platform` | Tested | An environment's container cluster and its shared HTTPS load balancer |
+| `aws-ecs-service` | Tested | One service: its image registry, load balancer rule, autoscaling, alarms and deploys, with blue-green or canary if you want them |
+| `aws-postgres` | Tested | A private, encrypted Postgres database on RDS or Aurora Serverless |
+| `aws-redis` | Tested | A private, encrypted [Redis](../docs/dev-setup.md#redis) cache or job queue, as Valkey on ElastiCache |
+| `cf-pages` | In use | Static sites on Cloudflare Pages, with previews and optional Google sign-in |
+| `cf-tunnel` | Tested | [Apps on your own machines](../docs/tunnels.md), published through Cloudflare Tunnels |
+| `aws-ci-runners` | Tested | [CI jobs on AWS CodeBuild](../docs/runners.md#turning-on-codebuild-hybrid) |
+
+A network module for each environment (`env-vpc`) is planned. The modules that run containers and
+databases need it, or a network of your own.
+
+## Using one
+
+```hcl
+module "config" {
+  source      = "git::https://github.com/jumpstartsf/modules.git//modules/config?ref=v1"
+  config_file = "${path.root}/../../jumpstart.yaml"
+}
+```
+
+Each stack in [`starter/infra/foundation`](../starter/infra/foundation) shows how to pass its settings
+to a module. No module configures a provider for you. A module's `variables.tf` and `outputs.tf`
+describe what goes in and comes out.

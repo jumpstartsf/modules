@@ -1,32 +1,31 @@
-# Jumpstart client config. Fill in every <...>.
-# Any key from Jumpstart's modules/config/defaults.yaml can be overridden here.
-# See examples/acme/jumpstart.yaml in the Jumpstart repo for a full example.
+# Your company's setup: people, access, environments and services. Fill in
+# every <...>. Every other setting and its default is in Jumpstart's
+# modules/config/defaults.yaml, and a complete example in its
+# examples/acme/jumpstart.yaml.
 
-# free | startup | growth | enterprise: which paid AWS features run (GuardDuty,
-# the org trail, backups, standby databases, blue-green, WAF, locked log
-# retention...). free keeps the foundation at $0. Change single switches
-# under features:. Jumpstart's docs/scaling.md lists each one and its cost.
+# free | startup | growth | enterprise: which paid AWS features run, such as
+# GuardDuty, the org trail, backups, standby databases and WAF. free keeps the
+# foundation at $0 in AWS costs. Change single switches under features:.
 scale: startup
 # features:
 #   backup: { plan: true }
 #   sandbox: { budget_usd: 100 }   # below: an AWS account each
 
 # Every scale but free gives each engineer, ops and admin person an AWS
-# account of their own to try things in, with a budget of $50 a month that
-# only sends emails (Jumpstart's docs/sandbox.md). One person's budget goes on
-# their people line: sandbox: { budget_usd: 200 }, or sandbox: false for no
-# account. A nightly job deletes what is 14 days old in them, after a warning
-# issue in this repo (delete_after_days). AWS allows 10 accounts until you ask
-# for more: do that first if those people plus 4 come to more than 10.
+# account of their own to try things in (Jumpstart's docs/sandbox.md). Its $50
+# monthly budget only sends emails, and what is 14 days old is deleted after a
+# warning. For one person, add sandbox: { budget_usd: 200 } or sandbox: false
+# to their people line. AWS allows 10 accounts at first: if those people plus 4
+# come to more than 10, ask AWS for more before the first apply.
 
-# SOC 2 (Jumpstart's docs/soc2.md): readiness grades the floor at any scale
-# and changes nothing. enforced (startup and above, a paid add-on turned on
-# from the client app) fails any plan that falls below it.
+# SOC 2 (Jumpstart's docs/soc2.md). readiness grades your setup and changes
+# nothing. enforced, an add-on turned on from Jumpstart's app, fails any plan
+# that falls short.
 compliance:
   soc2: readiness
 
-# SIEM (Jumpstart's docs/siem.md), a paid add-on turned on from the client app:
-# alerts and person search across AWS, GitHub, Google and Cloudflare. Needs
+# SIEM (Jumpstart's docs/siem.md): alerts and person search across AWS, GitHub,
+# Google and Cloudflare. An add-on turned on from Jumpstart's app. Needs
 # monitoring below.
 # features:
 #   security: { siem: true }
@@ -40,27 +39,27 @@ identity:
   provider: google-workspace   # or cloud-identity-free: $0, no Gmail
   customer_id: <Workspace customer ID>
   terraform_admin: terraform@<client domain>
-  service_account: terraform@<GCP project ID>.iam.gserviceaccount.com   # runbook step 2; CI acts as terraform_admin through it
+  service_account: terraform@<GCP project ID>.iam.gserviceaccount.com   # what CI signs in to Google as
 
-# Teams come from the access matrix: engineers, ops, admin, billing, sales.
-# Offboard by setting status: suspended; never delete a line.
+# Everyone in the company. Teams decide what they can reach: engineers, ops,
+# admin, billing, sales. When someone leaves, set status: suspended; never
+# delete a line.
 people:
   - { email: <email>, given_name: <given>, family_name: <family>, github: <github username>, teams: [admin] }
 
-# Time-boxed access, one line each; the access portal's agent adds them by PR.
-# Who approves what and for how long: access_policy in Jumpstart's
-# defaults.yaml, explained in docs/access-requests.md.
+# Temporary access, one line each, approved in a pull request. Who approves
+# what and for how long: Jumpstart's docs/access-requests.md.
 # - { person: <email>, system: aws, scope: prod, role: admin, expires: "YYYY-MM-DD", ticket: <id> }
 grants: []
 
 ci:
   repo: <code repo>         # the repo in the GitHub org that holds infra/
-  # runners:                 # where CI jobs run (docs/runners.md). Default: GitHub-hosted.
+  # runners:                 # where CI jobs run (Jumpstart's docs/runners.md). Default: GitHub's runners
   #   package: hybrid         # github | github-onprem | hybrid
   #   codebuild:
   #     connected: false      # true once the AWS Connector for GitHub is approved
   #   onprem:                 # github-onprem or hybrid with your own machines
-  #     orchard_url: https://<controller Mac>.local:6120   # LAN address; orchard.<domain> is the Access app for people
+  #     orchard_url: https://<controller Mac>.local:6120   # its address on your network
   #     github_app_id: <runner app ID>
   #     github_app_installation_id: <installation ID>
   #     connected: false      # true once each pool shows an idle runner on GitHub
@@ -79,17 +78,17 @@ github:
   billing_email: <billing email>   # a verified billing contact, primary (on Free: the owner's primary GitHub email)
   repos:                    # every repo Terraform manages; the code repo must be one
     <code repo>: {}
-  # plan: free can't protect main on private repos. While prod runs no
-  # workloads you can start on free by adding: unenforced_main_ok: true
+  # GitHub Free can't protect main on private repos. To start on it anyway,
+  # while prod runs nothing, add: unenforced_main_ok: true
 
 cloudflare:
   account_id: <Cloudflare account ID>
   plan: free                # free | pro | business
   super_admins: [<email>]   # keep Super Administrator; Terraform leaves them alone
   team: <Zero Trust team name>   # <team>.cloudflareaccess.com
-  # Google sign-in for Access: a SAML app made by hand in the Google admin
-  # console (no secret; Workspace or Cloud Identity Free). The cloudflare
-  # stack's saml_app output lists what to enter there; paste back:
+  # Google sign-in for internal apps. Make a SAML app in the Google Admin
+  # console with the values from the cloudflare stack's saml_app output, then
+  # paste back:
   google_saml:
     sso_url: <SSO URL from Google>
     entity_id: <Entity ID from Google>
@@ -99,13 +98,11 @@ cloudflare:
   # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
   access_portal: { host: access.<client domain> }
 
-# Golden paths: an ECS service, its Postgres database and, if it wants one, its
-# Redis (Jumpstart's docs/dev-setup.md), in every environment.
-# Every field has a default; see golden_paths in Jumpstart's defaults.yaml.
-# A service with type: tunnel is instead an app on your own machines, published
-# through a Cloudflare Tunnel with no inbound ports (Jumpstart's docs/tunnels.md):
-# internal (behind Access, for the Cloudflare roles in allow and the teams in
-# teams) or external (public, behind the WAF and a rate limit).
+# Your services, with a Postgres database and Redis if they need one (Jumpstart's
+# docs/dev-setup.md), in every environment. Defaults: golden_paths in Jumpstart's
+# defaults.yaml. type: tunnel publishes an app from your own machines instead
+# (Jumpstart's docs/tunnels.md): internal, for the teams you name, or external,
+# for everyone.
 # services:
 #   api: { port: 8080, database: main, env_overrides: { prod: { scale: { min: 2, max: 6 } } } }
 #   grafana: { type: tunnel, tunnel: office, origin: "http://10.0.0.20:3000", teams: [ops] }
@@ -118,32 +115,30 @@ cloudflare:
 #   main: {}
 
 # Static sites on Cloudflare Pages, built from a repo in github.repos on every
-# push (see the runbook for Cloudflare's GitHub app). The project is
-# <prefix>-<name>.pages.dev; host adds a custom domain. Preview URLs sign in
-# with Google through Access once Zero Trust has a Google sign-in; protect: all
-# puts the whole site behind it, protect: none leaves previews public.
-# Defaults: pages_site in Jumpstart's defaults.yaml.
+# push. Install Cloudflare's GitHub app on your org first. Each site is at
+# <prefix>-<name>.pages.dev, and host adds a custom domain. Previews need a
+# Google sign-in; protect: all puts the whole site behind it, and protect: none
+# leaves previews public.
 # sites:
 #   web: { repo: <repo>, host: www.<client domain> }
 #   handbook: { repo: <repo>, host: handbook.<client domain>, protect: all, allow: [apps] }
 
-# Lean setup (about $0 a month with the free choices above). Uncomment to use;
-# "Running it cheap" in Jumpstart's docs/plan.md lists what each gives up.
+# Lean setup: about $0 a month in AWS costs with the free choices above.
+# Uncomment to use.
 # features:
 #   security: { guardduty: false }
 # network: { mode: hub }    # only if you need the shared Transit Gateway (about $180 a month)
 
-# How much Jumpstart may reach (Jumpstart's docs/monitoring.md). managed
-# allows monitoring and engineer access below, each off until turned on.
-# self-managed: modules and workflows only, and the plan refuses any
-# Jumpstart access.
+# How much Jumpstart can reach (Jumpstart's docs/monitoring.md). managed allows
+# monitoring and engineer access, each off until you turn it on. self-managed
+# refuses both.
 # jumpstart:
 #   mode: managed             # or self-managed
-#   engineer_access: false    # true: Jumpstart engineers may hold grants a client admin approves
+#   engineer_access: false    # true: you can grant a Jumpstart engineer temporary access
 
-# Monitoring by Jumpstart: a read-only role, a CloudWatch cross-account link
-# and alert forwarding in every account (Jumpstart's docs/monitoring.md).
-# Jumpstart sends these values; set enabled: false to revoke.
+# Monitoring by Jumpstart: read-only access and alerts from every account
+# (Jumpstart's docs/monitoring.md). Jumpstart sends you these values. Set
+# enabled: false to stop it.
 # monitoring:
 #   enabled: true
 #   jumpstart_account_id: "<from Jumpstart>"
