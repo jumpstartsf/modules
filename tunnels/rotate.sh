@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Cuts off a lost or compromised machine (docs/tunnels.md, Revocation): gives
-# the tunnel a new secret, so the old token can't connect again, and drops
-# every connection, including the ones already up. The tunnel's apps are down
-# until the remaining machines rerun install-connector.sh with the new token.
+# Cuts off a lost or compromised machine: gives the tunnel a new secret and
+# drops every connection (docs/tunnels.md, Revocation). The tunnel's apps are
+# down until you rerun install-connector.sh, with the new token, on the
+# machines you still trust.
 #   CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... ./rotate.sh <tunnel ID>
-# The token needs Account > Cloudflare Tunnel > Edit. The tunnel ID is in the
-# stack's tunnel_token_steps output. This script never prints the new token:
-# copy it from the dashboard, as on the first install.
+# The API token needs Account > Cloudflare Tunnel > Edit. The tunnel ID is in
+# the stack's tunnel_token_steps output. Copy the new token from the dashboard;
+# this script never prints it.
 set -euo pipefail
 
 tunnel=${1:?tunnel ID, from the stack output tunnel_token_steps}
@@ -24,7 +24,7 @@ call() { # method, then curl's data from stdin when there is any
 read -rp "Rotate tunnel $tunnel and disconnect every replica now? [y/N] " yes
 [ "$yes" = y ] || [ "$yes" = Y ] || { echo "Nothing changed."; exit 0; }
 
-# The secret goes to the API on stdin, never in an argument or a log.
+# The secret never goes in an argument or a log.
 printf '{"tunnel_secret":"%s"}' "$(openssl rand -base64 32)" | call PATCH "" --data-binary @-
 echo "New secret set: the old token can no longer connect."
 call DELETE /connections

@@ -1,18 +1,12 @@
-# SOC 2 (docs/soc2.md): the floor a Type 2 auditor expects from the settings
-# in jumpstart.yaml, as a list of checks with the Trust Services Criteria
-# each one backs. readiness reports them; enforced fails the plan on any
-# that fall short. Payment for the add-on is checked where the client turns
-# enforcement on (the client app opens that PR), not here.
+# SOC 2 checks (docs/soc2.md): what a Type 2 auditor expects from the settings
+# in jumpstart.yaml, with the Trust Services Criteria each check backs.
 
 locals {
   compliance = merge(local.d.compliance, try(local.c.compliance, {}))
   soc2_mode  = try(tostring(local.compliance.soc2), "")
 
-  # The evidence locker: on once enforced, or earlier when the client asks,
-  # so the record starts before the observation window. It lives in the log
-  # account, named like the log archive (aws-security-evidence-logs-<account
-  # id>-s3), so the baseline SCP protects it the same way. Only the nightly
-  # job on main can write to it, through a role that can do nothing else.
+  # The evidence locker: a bucket for nightly snapshots that nobody can change
+  # or delete. Only the nightly job on main can add to it.
   evidence_setting = try(local.compliance.evidence_locker, null)
   evidence_on      = local.soc2_mode == "enforced" || (local.soc2_mode == "readiness" && local.evidence_setting == true)
   evidence_days    = try(tonumber(local.compliance.evidence_days), -1)
@@ -27,23 +21,18 @@ locals {
     reader_role      = "aws-security-evidence-reader-role" # the auditor export's
     retention_days   = local.evidence_days
     lock_mode        = local.features.logs.lock_mode
-    # The nightly workflow: scheduled runs are on main, and on GitHub Team
-    # its jobs may run in the infra environment.
+    # Who may use the roles: the nightly workflow, on main.
     subjects = distinct(concat(local.ci_main_subjects, local.ci_repo == null ? [] : ["${local.ci_sub}:ref:refs/heads/main"]))
   } : null
 
-  # The quarterly access review (reusable-workflows' access-review): who
-  # signs it off, and the folder under infra/ its files go in.
+  # The quarterly access review: who signs it off, and where its files go.
   access_reviewers = try(tolist(local.compliance.access_reviewers), [])
   access_review = {
     reviewers = local.access_reviewers
     folder    = "access-reviews"
   }
 
-  # Availability and Confidentiality: opt-in categories for a report that
-  # covers them. Each adds its checks and its people controls; Security, the
-  # one every report includes, is always on. Processing Integrity and Privacy
-  # are about the client's application, which no setting here covers.
+  # Security is always graded. Availability and Confidentiality are optional.
   availability_setting    = try(local.compliance.availability, false)
   confidentiality_setting = try(local.compliance.confidentiality, false)
   availability_on         = local.availability_setting == true
@@ -60,11 +49,8 @@ locals {
   soc2_forwarded   = keys(try(local.monitoring.forward, {}))
   soc2_backup_copy = local.features.backup.copy_to_backup_account || local.features.backup.copy_region != null
 
-  # The client's application, as far as Jumpstart hosts it: the services,
-  # databases and sites in this file, and the repos they deploy from. Their
-  # golden paths build most controls in; these checks show them per workload,
-  # and only when there is a workload to show. A database or host outside
-  # this file isn't covered: it belongs on the vendor list.
+  # The client's application, as far as it runs on these modules: its services,
+  # databases, sites and repos.
   soc2_app_repos     = sort(distinct(compact(concat(values(local.service_repo), [for s in local.sites : s.repo]))))
   soc2_app_unscanned = [for r in local.soc2_app_repos : r if !contains(try(local.github_repos[r].required_checks, []), "secrets / scan")]
   soc2_app_db_names  = sort(distinct([for d in local.databases : d.name]))
@@ -73,9 +59,9 @@ locals {
   soc2_private_repos = sort([for n, r in local.github.repos : n if try(r.visibility, "private") != "public"])
   soc2_zone          = local.cloudflare.zone_security
 
-  # Settings Jumpstart can't turn off at all (SSO only, no IAM users or keys
-  # in protected envs, time-boxed grants, encrypted private databases) are
-  # left out: there is nothing in this file to get wrong.
+  # Settings that can't be turned off (SSO only, no access keys in protected
+  # environments, time-boxed grants, encrypted private databases) aren't
+  # listed.
   soc2_security_checks = [
     {
       id       = "org_trail"
@@ -163,8 +149,8 @@ locals {
     },
   ]
 
-  # The application's hosting. Built in means the golden path always does
-  # it: shown so the client and auditor see it, never a gap.
+  # How the application is hosted. Built in: always true for services and
+  # databases made with these modules.
   soc2_app_checks = concat(
     length(local.databases) == 0 ? [] : [
       {
@@ -214,9 +200,8 @@ locals {
     ],
   )
 
-  # Availability (A1): capacity watched, no single task or database between
-  # the client and an outage, backups kept apart and proven by restoring.
-  # Each passes when there is nothing in a protected environment to check.
+  # Availability (A1). A check passes when there is nothing in a protected
+  # environment for it to check.
   soc2_availability_checks = [
     {
       id       = "capacity_alarms"
@@ -255,9 +240,8 @@ locals {
     },
   ]
 
-  # Confidentiality (C1): encryption, private databases and SSO-only access
-  # are always on, so C1.1 has nothing to get wrong here. What's left is
-  # disposal: nothing in a protected environment kept forever.
+  # Confidentiality (C1). Encryption and private access are always on, so this
+  # checks that nothing is kept forever.
   soc2_confidentiality_checks = [
     {
       id       = "retention_bounded"
@@ -278,9 +262,7 @@ locals {
 
   soc2_gaps = [for c in local.soc2_checks : c.id if !c.pass]
 
-  # What an auditor also asks for that no setting can show: these need a
-  # person, and the client app lists them as "yours to do". ask is what the
-  # auditor will want to see.
+  # What an auditor asks for that needs a person. ask is what they want to see.
   soc2_security_people = [
     {
       id       = "policies"
@@ -332,7 +314,7 @@ locals {
     },
   ]
 
-  # The application's own code: no hosting setting shows these.
+  # The application's own code.
   soc2_app_people = [
     {
       id       = "app_sign_in"
@@ -399,8 +381,7 @@ locals {
 
   soc2 = {
     mode = local.soc2_mode
-    # The categories graded: security, and availability and confidentiality
-    # when the client turns them on.
+    # The categories graded.
     categories = local.soc2_mode == "off" ? [] : local.soc2_categories
     # Enforcing needs the startup scale or above; readiness works at any.
     can_enforce = local.scale != "free"
@@ -408,9 +389,9 @@ locals {
     gaps        = local.soc2_mode == "off" ? [] : local.soc2_gaps
     people      = local.soc2_mode == "off" ? [] : local.soc2_people
     ready       = local.scale != "free" && length(local.soc2_gaps) == 0
-    # Where the nightly job writes its snapshot, or null when the locker is off.
+    # Where the nightly job writes, or null when the locker is off.
     evidence = local.evidence
-    # The quarterly access review's sign-off teams and folder.
+    # The quarterly access review's teams and folder.
     access_review = local.soc2_mode == "off" ? null : local.access_review
   }
 

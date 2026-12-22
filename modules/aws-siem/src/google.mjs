@@ -1,12 +1,11 @@
-// Google: the Admin SDK's admin and login reports. No key is stored: the
-// function proves its AWS role to Google (Workload Identity Federation), which
-// lets it sign as one service account, which may read audit reports through
-// domain-wide delegation and nothing else.
+// Reads Google's admin and sign-in reports. No key is stored: the function
+// signs in to Google with its AWS role, as a service account that can only read
+// audit reports.
 import { createHash, createHmac } from "node:crypto";
 import { startOf, unseen } from "./window.mjs";
 
 export const SCOPE = "https://www.googleapis.com/auth/admin.reports.audit.readonly";
-// Google's own figure for login events is a lag of up to a few hours.
+// Google's sign-in events can arrive a few hours late.
 const OVERLAP_MS = 4 * 3600 * 1000;
 const APPS = ["admin", "login"];
 

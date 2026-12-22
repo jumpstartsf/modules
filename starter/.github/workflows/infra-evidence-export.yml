@@ -1,7 +1,7 @@
-# The SOC 2 evidence for an auditor: every nightly snapshot in the evidence
-# locker from one day to another, with an index by Trust Services Criteria
-# ID, as one artifact (Jumpstart's docs/soc2.md, "Exporting for the
-# auditor"). Run it from main in the Actions tab. Replace JUMPSTART_OWNER.
+# Collects your SOC 2 evidence for an auditor: every nightly snapshot between
+# two days, with an index by criteria, as one download (Jumpstart's
+# docs/soc2.md, "Exporting for the auditor"). Run it from main in the Actions
+# tab. Replace JUMPSTART_OWNER.
 name: Export SOC 2 evidence
 
 on:

@@ -1,7 +1,7 @@
-# Runs a run's jobs again on GitHub's runners when none of your own machines
-# (ci.runners.onprem in infra/jumpstart.yaml) took them within 5 minutes.
-# Jumpstart starts it; without machines of your own it never runs. Copy it to
-# every private repo whose jobs can run on them.
+# Moves jobs to GitHub's runners when none of your own machines takes them
+# within 5 minutes (Jumpstart's docs/runners.md). Copy it to every private repo
+# whose jobs can run on your machines. Without machines of your own, it never
+# runs.
 name: runner fallback
 
 on:

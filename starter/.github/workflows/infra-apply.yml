@@ -1,29 +1,20 @@
-# Applies the infra stacks in dependency order. Replace each <...>.
+# Applies your infra stacks in the right order. Replace each <...>.
 #
-#   merge to main    every stack except prod's, from the `infra` GitHub
-#                    environment (main only). First, every active grant on
-#                    main must trace back to a PR its approvers approved, or
-#                    nothing is applied. A push that changed only grants and
-#                    people applies just the access stacks (identity,
-#                    aws-sso, github, cloudflare), so approved access lands in
-#                    minutes.
-#   release tag      (vX.Y.Z, made by release.yml after a reviewed PR) prod's
-#                    stacks (envs/prod, services/<service>/prod), from the
-#                    `infra-prod` environment (release tags only), once this
-#                    workflow's run on main at that commit applied cleanly to
-#                    dev. Prod's account trusts only infra-prod, so nothing
-#                    from main can apply there.
-#   run by hand      on main: chosen stacks, or let through a plan that
-#                    destroys or replaces something. On a release tag:
-#                    re-apply that release to prod, the same way.
+#   merge to main  every stack except prod's, once every access grant on main
+#                  is approved. A push that only changes grants or people
+#                  applies just the access stacks, in minutes.
+#   release tag    prod's stacks (envs/prod, services/<service>/prod), once the
+#                  same commit applied cleanly to dev.
+#   run by hand    on main, the stacks you choose, or a plan that destroys or
+#                  replaces something. On a release tag, that release to prod
+#                  again.
 #
-# The management account ID and region come from each environment's
-# AWS_ACCOUNT_ID and AWS_REGION variables, which the github stack sets.
-# Add every environment that deploys from release tags to skip_envs, and
-# give it a job like prod's.
+# Account IDs and the region come from variables the github stack sets. Add
+# every environment that deploys from release tags to skip_envs, and give it a
+# job like prod's.
 name: infra apply
-# A hand run of chosen stacks says so in its name. The release check looks
-# past "(partial)" runs, because they don't show the whole commit applied.
+# The release check skips "(partial)" runs, because they don't apply the whole
+# commit.
 run-name: ${{ inputs.stacks != '' && format('infra apply on {0}, only {1} (partial)', github.ref_name, inputs.stacks) || '' }}
 
 on:
@@ -70,17 +61,12 @@ jobs:
       allow_destroy: ${{ inputs.allow_destroy || false }}
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
-    # The write credentials are environment secrets of "infra"
-    # (CLOUDFLARE_API_TOKEN, TF_GITHUB_APP_ID, TF_GITHUB_APP_INSTALLATION_ID,
-    # TF_GITHUB_APP_PRIVATE_KEY, GOOGLE_IDP_CLIENT_SECRET), which only the
-    # apply job, running in that environment, can read. GitHub refuses
-    # secret names starting with GITHUB_, so pass them below as on Free.
+    # The write credentials are secrets of the "infra" environment:
+    # CLOUDFLARE_API_TOKEN, TF_GITHUB_APP_ID, TF_GITHUB_APP_INSTALLATION_ID,
+    # TF_GITHUB_APP_PRIVATE_KEY and GOOGLE_IDP_CLIENT_SECRET.
     #
-    # GitHub Free only: there are no environments, so store them as
-    # repository secrets and pass them here (the account and region then
-    # come from the repository's variables). Any workflow on any branch can read repository secrets,
-    # which is one reason the config refuses Free while an environment is
-    # protected.
+    # GitHub Free only: there are no environments on private repos, so store
+    # them as repository secrets and pass them here:
     # secrets:
       # cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       # github_app_id: ${{ secrets.TF_GITHUB_APP_ID }}
@@ -88,9 +74,7 @@ jobs:
       # github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       # google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
 
-  # Release tags only: this workflow's run on main at the tagged commit (or
-  # the newest commit before it that touched infra/) must have succeeded,
-  # so prod gets only what already applied cleanly to dev.
+  # Release tags only: the same commit must have applied cleanly on main first.
   release:
     if: github.ref_type == 'tag'
     permissions:

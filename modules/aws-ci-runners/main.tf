@@ -1,20 +1,11 @@
-# CodeBuild-hosted GitHub Actions runners in the client's shared-ci account.
+# GitHub Actions runners on AWS CodeBuild. Each job gets a fresh runner that
+# ends with it, and there are no machines to patch.
 #
-# One CodeBuild project per runner class (today only light, on Lambda
-# compute). A job whose label is codebuild-<project>-<run id>-<attempt>
-# queues; GitHub tells CodeBuild through the project's org webhook; CodeBuild
-# starts a fresh build that registers as a one-job runner, runs the job and
-# ends. AWS runs the machines; nothing here needs patching.
+# After the first apply, someone opens the GitHub connection in the AWS console
+# and installs the AWS Connector for GitHub app. Then set
+# ci.runners.codebuild.connected: true and apply again.
 #
-# GitHub access is a CodeConnections connection to the AWS Connector for
-# GitHub app. It starts PENDING: someone opens it in the console once and
-# installs the app on the org. Webhooks are made only once
-# ci.runners.codebuild.connected is true, so the first apply never fails on
-# a connection nobody has approved yet.
-#
-# The runners hold no AWS access of their own: the role can write its logs
-# and use the connection, nothing else. Jobs still sign in to each account
-# with GitHub OIDC as that account's CI role.
+# The runners have no AWS access of their own; jobs sign in with GitHub OIDC.
 
 data "aws_caller_identity" "current" {}
 data "aws_partition" "current" {}
@@ -25,7 +16,7 @@ locals {
   partition = data.aws_partition.current.partition
   region    = data.aws_region.current.region
   lambda    = { for k, p in var.runners.projects : k => endswith(p.environment_type, "_LAMBDA_CONTAINER") }
-  # Only the org's repos Jumpstart manages may start a runner here.
+  # Only managed repos may start a runner.
   repo_pattern = "^(${join("|", [for r in var.runners.repositories : replace(r, ".", "\\.")])})$"
 }
 
@@ -91,8 +82,7 @@ resource "aws_codebuild_project" "runner" {
   name         = each.value.name
   description  = "GitHub Actions runner for Jumpstart's ${each.key} jobs in ${var.runners.github_org}. Label: codebuild-${each.value.name}-<run id>-<attempt>."
   service_role = aws_iam_role.runner.arn
-  # Lambda builds can't take a build timeout (15 minutes at most); the
-  # provider ignores this for them.
+  # Lambda builds have no timeout setting.
   build_timeout = local.lambda[each.key] ? null : 60
 
   source {
@@ -127,8 +117,7 @@ resource "aws_codebuild_project" "runner" {
   depends_on = [aws_iam_role_policy.runner]
 }
 
-# One org webhook per project: it starts a build for each queued job of a
-# managed repo. CodeBuild picks only jobs whose label names this project.
+# Starts a build for each queued job of a managed repo.
 resource "aws_codebuild_webhook" "runner" {
   for_each     = var.runners.connected ? var.runners.projects : {}
   project_name = aws_codebuild_project.runner[each.key].name

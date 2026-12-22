@@ -1,9 +1,8 @@
-# The grant approval check, "access / approval". On every PR to main, and
-# again on each review, it checks that each grant the PR adds or changes has
-# approvals on the PR's latest commit from the people its access_policy rule
-# names, never the grantee. A PR that adds no grant passes at once, so it runs
-# on every PR (no path filter): it is a required check, and a required check
-# that never reports blocks the merge. Replace JUMPSTART_OWNER.
+# The required check "access / approval": each access grant a pull request adds
+# or changes needs approval from the people access_policy names, never the
+# person getting access. Pull requests with no grants pass at once. Keep it
+# running on every pull request, because a required check that never reports
+# blocks the merge. Replace JUMPSTART_OWNER.
 name: access
 
 on:

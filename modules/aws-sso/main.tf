@@ -1,7 +1,6 @@
-# IAM Identity Center: users, access groups and memberships created from the
-# client config (Google's SCIM sync creates users only, never groups), plus
-# permission sets, their boundaries and the group-to-account assignments.
-# Google Workspace is used for sign-in only, via SAML.
+# Who can sign in to AWS and what they can do: Identity Center users, access
+# groups, permission sets and account assignments, from jumpstart.yaml. People
+# sign in with Google.
 
 data "aws_ssoadmin_instances" "this" {}
 
@@ -30,7 +29,7 @@ resource "aws_identitystore_user" "this" {
   for_each          = var.aws.users
   identity_store_id = local.identity_store_id
 
-  # Must match the email Google sends as the SAML NameID.
+  # Must match the person's Google email.
   user_name    = each.key
   display_name = "${each.value.given_name} ${each.value.family_name}"
 
@@ -84,7 +83,7 @@ resource "aws_ssoadmin_permissions_boundary_attachment" "this" {
   permission_set_arn = aws_ssoadmin_permission_set.this[each.key].arn
 
   permissions_boundary {
-    # Deployed to every member account by the aws-organization StackSet.
+    # In every member account, from aws-organization.
     customer_managed_policy_reference {
       name = var.aws.boundary_policy
       path = "/"
@@ -100,12 +99,11 @@ resource "aws_ssoadmin_permission_set_inline_policy" "iam_with_boundary" {
 }
 
 locals {
-  # IAM policy variable, escaped so Terraform leaves it for AWS to resolve.
+  # Escaped, so AWS fills in the account ID.
   boundary_arn = "arn:aws:iam::$${aws:PrincipalAccount}:policy/${var.aws.boundary_policy}"
 
-  # PowerUserAccess has no IAM writes. This lets developers create roles and
-  # policies for their workloads, only under /app/ and only with the boundary,
-  # so nothing they create can outgrow it.
+  # Lets developers create roles and policies for their workloads, only under
+  # /app/ and only with the boundary.
   iam_with_boundary_policy = {
     Version = "2012-10-17"
     Statement = [
@@ -147,9 +145,7 @@ locals {
 
 # ---- assignments -----------------------------------------------------------
 
-# An account aws-org hasn't created yet has no ID in its state; its
-# assignments wait for the next run. In one apply aws-org runs first, so a
-# new account is assigned in the same apply; only a PR's plan leaves it out.
+# A new account is assigned once aws-organization has created it.
 resource "aws_ssoadmin_account_assignment" "this" {
   for_each           = { for k, a in var.aws.assignments : k => a if contains(keys(var.account_ids), a.account) }
   instance_arn       = local.instance_arn
@@ -159,7 +155,7 @@ resource "aws_ssoadmin_account_assignment" "this" {
   target_id          = var.account_ids[each.value.account]
   target_type        = "AWS_ACCOUNT"
 
-  # Provision only once the set's policies and boundary are attached.
+  # Attach the policies and boundary first.
   depends_on = [
     aws_ssoadmin_managed_policy_attachment.this,
     aws_ssoadmin_permissions_boundary_attachment.this,
@@ -167,8 +163,7 @@ resource "aws_ssoadmin_account_assignment" "this" {
   ]
 }
 
-# Each person's own sandbox account (features.sandbox), assigned to them
-# directly: a group would let everyone in it into everyone's account.
+# Each person's own sandbox account, assigned only to them.
 resource "aws_ssoadmin_account_assignment" "sandbox" {
   for_each           = { for k, a in var.aws.sandbox.accounts : k => a if a.active && contains(keys(var.account_ids), k) }
   instance_arn       = local.instance_arn

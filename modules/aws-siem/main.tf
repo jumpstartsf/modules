@@ -1,23 +1,18 @@
-# The SIEM add-on (docs/siem.md), in the account that holds the org's logs.
-# aws-log-archive calls this when features.security.siem is on.
+# Security alerts and person search across AWS, GitHub, Google and Cloudflare
+# (docs/siem.md). Runs in the account that holds the logs; aws-log-archive adds
+# it when features.security.siem is on.
 #
-#   aws-security-siem-collect-fn   every 5 minutes: reads GitHub, Google and
-#                                  Cloudflare, and notices a source that stopped
-#   aws-security-siem-webhook-fn   GitHub's webhooks, over a public URL; keeps
-#                                  only what GitHub signed
-#   aws-security-siem-detect-fn    each new object in the archive: runs the
-#                                  rules, sends alerts, fills person search
-#   aws-security-siem-search-fn    answers Jumpstart's app: which sources are
-#                                  connected, and one person's activity
-#   aws-security-siem-activity-ddb person search's rows (a year), and state
-#   aws-security-jumpstart-siem-search-role
-#                                  what Jumpstart's app signs in as; it may
-#                                  call the search function and nothing else
+#   aws-security-siem-collect-fn    reads GitHub, Google and Cloudflare every 5
+#                                   minutes
+#   aws-security-siem-webhook-fn    receives GitHub's webhooks
+#   aws-security-siem-detect-fn     runs the rules on every new log file
+#   aws-security-siem-search-fn     answers searches from Jumpstart's app
+#   aws-security-siem-activity-ddb  what person search looks through, for a
+#                                   year
 #
-# Raw events go into the archive bucket under siem/, locked like the rest.
-# Credentials for GitHub, Google and Cloudflare are SSM parameters the client's
-# own setup scripts write; Terraform never sees them. All four functions share
-# one zip of plain Node.js (src/), with no packages to keep patched.
+# Jumpstart's app signs in as aws-security-jumpstart-siem-search-role, which
+# can only search. Credentials for GitHub, Google and Cloudflare are stored by
+# the scripts in setup/, never by Terraform.
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
@@ -37,7 +32,7 @@ locals {
     search  = { description = "Answers Jumpstart's app: source status and person search.", timeout = 30, memory = 256 }
   }
 
-  # What each function may do. None can delete or change anything it wrote.
+  # What each function may do. None can change or delete what it wrote.
   statements = {
     table_read    = { Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:Query"], Resource = aws_dynamodb_table.this.arn }
     table_write   = { Effect = "Allow", Action = ["dynamodb:BatchWriteItem"], Resource = aws_dynamodb_table.this.arn }
@@ -57,7 +52,7 @@ locals {
       { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for s in ["github", "google", "cloudflare"] : "${local.parameter_arn}/${s}"] },
     ]
     detect = [local.statements.table_read, local.statements.table_write, local.statements.send, local.statements.archive_read]
-    # Faces the internet, so it can't read the app's key or anything it kept.
+    # Faces the internet, so it can read only the webhook secret.
     webhook = [
       local.statements.archive_write,
       { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = ["${local.parameter_arn}/github-webhook"] },
@@ -70,8 +65,7 @@ locals {
 }
 
 # ---- Code ----------------------------------------------------------------------
-# expected.json is what the rules compare against, from jumpstart.yaml. It goes
-# in the zip because environment variables stop at 4 KB.
+# expected.json holds what jumpstart.yaml says should be true.
 
 data "archive_file" "code" {
   type             = "zip"
@@ -141,7 +135,7 @@ locals {
   }
 }
 
-# On its own, because the others are told its URL.
+# On its own, because the others need its URL.
 resource "aws_lambda_function" "webhook" {
   function_name    = "${local.name}-webhook-fn"
   description      = local.functions.webhook.description
@@ -162,9 +156,7 @@ resource "aws_lambda_function" "webhook" {
   depends_on = [aws_iam_role_policy.this]
 }
 
-# GitHub can't sign in to AWS, so the URL is public and the function checks
-# GitHub's signature instead. The provider adds the two public-access
-# permissions a URL without sign-in needs.
+# A public URL, for GitHub's webhooks. The function checks GitHub's signature.
 resource "aws_lambda_function_url" "webhook" {
   function_name      = aws_lambda_function.webhook.function_name
   authorization_type = "NONE"
@@ -240,8 +232,7 @@ resource "aws_s3_bucket_notification" "archive" {
   depends_on = [aws_lambda_permission.detect]
 }
 
-# A rule that crashes would otherwise fail in silence. Lambda retries twice
-# first. Alarms already reach Jumpstart (monitoring.forward).
+# Alerts when a function fails.
 resource "aws_cloudwatch_metric_alarm" "errors" {
   for_each            = toset(["collect", "detect"])
   alarm_name          = "${local.name}-${each.key}-errors-alarm"
@@ -260,8 +251,8 @@ resource "aws_cloudwatch_metric_alarm" "errors" {
 
 # ---- Table ------------------------------------------------------------------------------
 # pk: a person (email, aws-root, aws:<user>, github:<login>), or #state,
-# #alerts and #searches. sk: the time first, so a query is a time range. The
-# archive holds the full record; this can be rebuilt from it.
+# #alerts and #searches. sk: starts with the time. Can be rebuilt from the
+# archive.
 
 #trivy:ignore:AVD-AWS-0025 AWS's own key: the table repeats what the locked archive holds, and the roles above are its only readers
 resource "aws_dynamodb_table" "this" {
@@ -293,10 +284,8 @@ resource "aws_dynamodb_table" "this" {
 }
 
 # ---- Person search from Jumpstart's app ----------------------------------------------------
-# Jumpstart's staff can use the hub's reader role, so this trusts the app's own
-# role instead. Who may search is checked again inside the function. The name
-# matches aws-*-jumpstart-*-role, so the baseline SCP lets only CI change it.
-# The tag lets it through the data perimeter RCP.
+# Trusts only the app's own role. The function checks again who may search. The
+# tag lets it through the data perimeter.
 
 resource "aws_iam_role" "app" {
   name                 = var.siem.search.role

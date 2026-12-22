@@ -1,24 +1,16 @@
 # ---- Member-account CI roles --------------------------------------------------
-# GitHub Actions signs in to every account directly with OIDC, never through
-# another account and never with a stored key. Each member account gets
-# GitHub's OIDC provider and two roles named by its scope:
-#   aws-<scope>-terraform-plan-role   read-only; trusts the repo's PRs and main
-#   aws-<scope>-terraform-apply-role  admin; trusts only the infra environment,
-#                                     or in a release environment's account
-#                                     (prod), only that environment's own
-#                                     infra environment (infra-prod), which
-#                                     takes release tags only
-# One service-managed StackSet per scope, so the scope is part of the template
-# and accounts added to those OUs later get the roles automatically. The
-# management account's pair comes from bootstrap.
+# Lets GitHub Actions sign in to every member account with OIDC, with no stored
+# keys. Each account gets two roles, named by its scope:
+#   aws-<scope>-terraform-plan-role   read-only, for pull requests and main
+#   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
+#                                     a release environment's own (infra-prod)
+# Accounts added later get them automatically.
 
 locals {
   ci_stacksets = try(var.ci.stacksets, {})
   github_oidc  = "token.actions.githubusercontent.com"
 
-  # Per scope: the plan role trusts PRs and main; the apply role trusts the
-  # scope's own subjects (main's infra environment, or a release
-  # environment's).
+  # What each role trusts, per scope.
   ci_trust = { for key, subjects in merge(
     { for scope, s in local.ci_stacksets : "${scope}/plan" => try(var.ci.plan_subjects, []) },
     { for scope, s in local.ci_stacksets : "${scope}/apply" => try(s.apply_subjects, var.ci.apply_subjects, []) },
@@ -30,7 +22,7 @@ locals {
       Principal = { Federated = { Ref = "GitHubOidc" } }
       Condition = {
         StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
-        # Like, not Equals: release subjects end in a tag pattern (refs/tags/v*).
+        # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
         StringLike = { "${local.github_oidc}:sub" = subjects }
       }
     }]
@@ -55,7 +47,7 @@ locals {
           Description              = "Terraform plan from GitHub Actions: read-only. Managed by Jumpstart; do not edit."
           AssumeRolePolicyDocument = local.ci_trust["${scope}/plan"]
           ManagedPolicyArns        = ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
-          # Reads Terraform refreshes that ReadOnlyAccess leaves out.
+          # Reads that ReadOnlyAccess leaves out.
           Policies = [{
             PolicyName = "read-gaps"
             PolicyDocument = {
@@ -73,7 +65,7 @@ locals {
           Description              = "Terraform apply from GitHub Actions, from its infra environment only. Managed by Jumpstart; do not edit."
           AssumeRolePolicyDocument = local.ci_trust["${scope}/apply"]
           ManagedPolicyArns        = ["arn:aws:iam::aws:policy/AdministratorAccess"]
-          # Sessions renew from a fresh OIDC token, so this only caps one session.
+          # A long apply renews its session.
           MaxSessionDuration = 7200
         }
       }

@@ -1,26 +1,14 @@
 # ---- Jumpstart monitoring (docs/monitoring.md) ---------------------------------
-# With monitoring on, Jumpstart can watch this org without holding a key:
-#   aws-org-jumpstart-monitor-role   every member account: read-only on
-#                                     metrics, alarms, logs, traces, findings
-#                                     and resource state; trusts only
-#                                     Jumpstart's reader role, with this
-#                                     client's external ID
-#   OAM link                          every member account, in each region
-#                                     with a Jumpstart sink: shares metrics,
-#                                     logs and traces into that sink
-#   aws-org-jumpstart-alerts-rule     every member account, in every allowed
-#                                     region: forwards alarm state changes,
-#                                     GuardDuty findings and Health events to
-#                                     Jumpstart's bus, as
-#                                     aws-org-jumpstart-events-role
-#   aws-mgmt-jumpstart-monitor-role   the management account: cost, budgets,
-#                                     org-wide Health and the account list
-# One service-managed StackSet, so accounts added later get it too. It is
-# deployed to the primary region first, where the IAM roles are made (IAM is
-# global), then to every other allowed region, which gets the rule and, where
-# Jumpstart has a sink there, the link. Turning
-# monitoring off removes all of it on the next apply. The baseline SCP stops
-# anyone but CI and StackSets from changing these roles.
+# Lets Jumpstart watch the organization, read-only and without a stored key:
+#   aws-org-jumpstart-monitor-role   every member account: metrics, alarms,
+#                                    logs, traces, findings
+#   OAM link                         every member account: shares metrics, logs
+#                                    and traces
+#   aws-org-jumpstart-alerts-rule    every member account and region: forwards
+#                                    alarms, findings and Health events
+#   aws-mgmt-jumpstart-monitor-role  the management account: cost, budgets and
+#                                    the account list
+# Accounts added later are included. Turning monitoring off removes all of it.
 
 locals {
   monitoring = try(var.aws.monitoring, null)
@@ -38,8 +26,7 @@ locals {
     }]
   }
 
-  # Named actions, not Get*: a wildcard would also read task definitions,
-  # function settings and resource snapshots, where secrets sometimes sit.
+  # Named actions, not Get*, which would also read places secrets can sit.
   monitoring_read_actions = [
     "cloudwatch:DescribeAlarmHistory", "cloudwatch:DescribeAlarms", "cloudwatch:DescribeAlarmsForMetric",
     "cloudwatch:DescribeAnomalyDetectors", "cloudwatch:DescribeInsightRules", "cloudwatch:GetDashboard",
@@ -63,17 +50,16 @@ locals {
     "application-autoscaling:DescribeScalingActivities",
     "tag:GetResources",
   ]
-  # Log lines can hold customer data, so reading them is its own switch.
+  # Log lines can hold customer data, so reading them is a switch of its own.
   monitoring_log_actions = [
     "logs:FilterLogEvents", "logs:GetLogEvents", "logs:GetLogRecord", "logs:GetQueryResults",
     "logs:StartQuery", "logs:StopQuery",
   ]
 
-  # Regions besides the primary, and a CloudFormation-safe name for each.
+  # The other regions, and a CloudFormation-safe name for each.
   monitoring_other_regions = local.monitoring == null ? [] : [for r in try(local.monitoring.regions, [var.aws.primary_region]) : r if r != var.aws.primary_region]
   monitoring_region_ids    = { for r in local.monitoring_other_regions : r => replace(title(replace(r, "-", " ")), " ", "") }
-  # The primary's link keeps its logical ID, so adding regions doesn't
-  # replace it (OAM allows one link per sink).
+  # The primary region's link keeps its name when regions are added.
   monitoring_sinks = local.monitoring == null ? {} : try(local.monitoring.sinks, local.monitoring.sink_arn == null ? {} : { (var.aws.primary_region) = local.monitoring.sink_arn })
 
   monitoring_template = local.monitoring == null ? null : {
@@ -104,13 +90,13 @@ locals {
                 }]
               }
             }]
-            # The data perimeter RCP lets roles with this tag be assumed from
-            # outside the org.
+            # Lets the role be used from outside the organization, past the
+            # data perimeter.
             Tags = [{ Key = "jumpstart:external-access", Value = "true" }]
           }
         }
       },
-      # A for filter, not a conditional: the two branches' types differ.
+      # A filter, because a conditional's two branches would differ in type.
       { for k, v in {
         Link = {
           Type      = "AWS::Oam::Link"
@@ -169,7 +155,7 @@ locals {
             Targets = [{
               Id  = "jumpstart"
               Arn = local.monitoring.event_bus_arn
-              # Other regions use the primary's role, made first.
+              # The role made in the primary region.
               RoleArn = { "Fn::If" = ["IsPrimary", { "Fn::GetAtt" = ["EventsRole", "Arn"] }, { "Fn::Sub" = "arn:$${AWS::Partition}:iam::$${AWS::AccountId}:role/${local.monitoring.events_role}" }] }
             }]
           }
@@ -209,18 +195,15 @@ resource "aws_cloudformation_stack_set_instance" "monitoring" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Suspended denies everything, the StackSet too; nothing there to watch.
-    # Sandbox holds people's experiments, whose alarms should page nobody.
+    # Suspended and Sandbox accounts aren't monitored.
     organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou], k)]
-    # When Jumpstart watches itself, the hub account is in this org: OAM
-    # can't link an account to its own sink, and the hub reads itself anyway.
+    # The hub account can't link to itself.
     account_filter_type = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
     accounts            = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
   }
 }
 
-# The other allowed regions: the alert rule, and a link where Jumpstart has a
-# sink. After the primary, whose instance makes the roles they use.
+# The other regions: alerts, and a link where Jumpstart has a sink.
 resource "aws_cloudformation_stack_instances" "monitoring_regions" {
   count          = length(local.monitoring_other_regions) == 0 ? 0 : 1
   stack_set_name = aws_cloudformation_stack_set.monitoring[0].name
@@ -239,8 +222,7 @@ resource "aws_cloudformation_stack_instances" "monitoring_regions" {
   depends_on = [aws_cloudformation_stack_set_instance.monitoring]
 }
 
-# StackSets don't reach the management account, and it holds what the member
-# accounts can't show: the bill, budgets and Health across the org.
+# The management account's own role: the bill, budgets and Health.
 resource "aws_iam_role" "monitoring_mgmt" {
   count                = local.monitoring == null ? 0 : 1
   name                 = local.monitoring.mgmt_role

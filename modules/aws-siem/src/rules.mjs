@@ -1,6 +1,5 @@
-// The rules. Each looks at one event and what jumpstart.yaml says should be
-// true, and returns an alert or nothing. Terraform's own changes were reviewed
-// in a pull request, so they stay quiet.
+// The alert rules (docs/siem.md lists them). Each looks at one event and what
+// jumpstart.yaml says should be true, and returns an alert or nothing.
 //
 // An alert: { key, rule, severity, status, title, detail, next_step, link, at,
 // who, system, target, place }. key names the thing, not the moment, so the
@@ -90,7 +89,7 @@ function aws(e, x) {
   if (e.action === "sts:AssumeRoot" && e.ok) {
     return [alert("aws-root-signin", e, x, { subject: `${e.place}|${e.id}`, title: `${who} took root access to an AWS account`, detail: `Account ${e.raw.requestParameters?.targetPrincipal ?? e.place}, from ${e.ip}.`, link: link.cloudtrail(e) })];
   }
-  // CI, StackSets and AWS itself. SCPs keep anyone else from making a role with these names.
+  // CI, StackSets and AWS itself.
   const quiet = a.kind === "service" || (a.kind === "role" && (glob(x.aws.ci_roles).test(a.role) || /^stacksets-exec-/.test(a.role) || /^AWSServiceRoleFor/.test(a.role)));
   if (quiet) return [];
   if (tampers(e)) {

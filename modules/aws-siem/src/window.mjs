@@ -1,5 +1,5 @@
-// Reading an audit log that keeps growing. Records can turn up late, so each
-// read starts a little before the last one ended and skips what it has seen.
+// Reads an audit log that keeps growing. Each read starts a little before the
+// last one ended, to catch late records, and skips what it has seen.
 import { createHash } from "node:crypto";
 
 export const FIRST_READ_MS = 7 * 24 * 3600 * 1000;

@@ -1,30 +1,18 @@
-# Static sites on Cloudflare Pages: one project per site in config, connected
-# to its GitHub repo so Cloudflare builds and deploys every push. Pushes to
-# the site's branch go to production, other branches and PRs to preview URLs.
-# A site with a host also gets that custom domain and its DNS record.
+# Static sites on Cloudflare Pages, built and deployed from GitHub on every
+# push. The site's branch goes to production, and every other branch gets a
+# preview URL. Each site can have its own domain, and previews or the whole
+# site can require Google sign-in.
 #
-# A site with access set (config's protect: previews or all) also gets an
-# Access app, cf-shared-site-<name>-app, that signs people in with Google:
-# previews covers every preview URL (*.<project>.pages.dev), all adds
-# <project>.pages.dev and the custom host. The app's policy lets in the
-# listed cf-shared-<role> Access groups.
+# A site with Pages Functions can use D1, KV, R2, variables and secrets, in
+# production only. bypass_paths lists paths that skip sign-in, for callers that
+# prove themselves another way, such as signed webhooks.
 #
-# A site with functions (Pages Functions in the repo's functions/ folder) gets
-# its production bindings here: D1 databases, KV namespaces, R2 buckets,
-# plain variables and secrets. Previews get none, so a preview's API calls
-# fail rather than touch production data. bypass_paths lists paths under the
-# host and <project>.pages.dev that skip Access (machine callers that bring
-# their own proof, such as signed webhooks), each site with its own app,
-# cf-shared-site-<name>-public-app.
-#
-# Cloudflare can only connect a repo after its "Workers & Pages" GitHub app is
-# installed on the org and the Cloudflare account is linked to GitHub, both
-# once by hand (docs/runbook.md); until then creating a project fails.
+# Install Cloudflare's "Workers & Pages" GitHub app on the org first.
 
 locals {
   hosted    = { for k, s in var.sites : k => s if s.host != null }
   protected = { for k, s in var.sites : k => s if s.access != null }
-  # What each protected site's Access app covers.
+  # What sign-in covers on each protected site.
   destinations = { for k, s in local.protected : k => concat(
     ["*.${s.project}.pages.dev"],
     s.access.protect == "all" ? compact(["${s.project}.pages.dev", s.host]) : [],
@@ -44,9 +32,8 @@ resource "cloudflare_pages_project" "this" {
     root_dir        = each.value.root_dir
   }
 
-  # Cloudflare refuses to create a project whose production and preview
-  # fail_open differ, so both are set, and previews get the same
-  # compatibility settings but still no bindings.
+  # Cloudflare needs the same fail_open in production and previews. Previews
+  # get no bindings.
   deployment_configs = contains(keys(var.functions), each.key) ? {
     preview = {
       compatibility_date  = var.functions[each.key].compatibility_date
@@ -87,8 +74,7 @@ resource "cloudflare_pages_domain" "this" {
   name         = each.value.host
 }
 
-# Pages doesn't create the record for a custom domain; it validates the
-# domain once this CNAME points at the project.
+# The custom domain works once this record exists.
 resource "cloudflare_dns_record" "this" {
   for_each = local.hosted
   zone_id  = var.zone_id
@@ -109,10 +95,8 @@ resource "cloudflare_dns_record" "this" {
 
 # ---- Access ------------------------------------------------------------------
 
-# Paths that skip sign-in, under the custom host and <project>.pages.dev. A
-# more specific Access app wins over the site's. The pages.dev address isn't
-# behind the zone's Bot Fight Mode, so machine callers (AWS SNS, a cron
-# Worker) use it: Bot Fight Mode can't be skipped per path on the free plan.
+# Paths that skip sign-in. Machine callers use the pages.dev address, which Bot
+# Fight Mode doesn't cover.
 locals {
   bypass = { for k, paths in var.bypass_paths : k => concat(
     contains(keys(local.hosted), k) ? [for p in paths : "${local.hosted[k].host}${p}"] : [],

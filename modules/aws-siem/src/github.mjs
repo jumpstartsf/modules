@@ -1,6 +1,5 @@
-// GitHub: the client's own read-only app. Webhooks bring most of it as it
-// happens; this reads what webhooks don't say (who owns the org, which apps are
-// installed) and catches anything a missed webhook left out.
+// Reads GitHub with the client's own read-only app: who owns the org, which
+// apps are installed, and anything the webhooks missed.
 import { createSign, randomUUID } from "node:crypto";
 
 const API = "https://api.github.com";
@@ -111,7 +110,7 @@ export async function collect({ secret, state, expected, now, fetch, webhookUrl 
     throw e;
   }
   const { token } = await (await call(fetch, jwt, `/app/installations/${install.id}/access_tokens`, { method: "POST" })).json();
-  // Once an hour: the rulesets, and that the app still sends its webhooks here.
+  // Once an hour: the rulesets, and whether the webhooks are still set up.
   const hourly = !state.hourly_at || now - Date.parse(state.hourly_at) >= 3600 * 1000;
   if (hourly && webhookUrl) {
     const hook = await (await call(fetch, jwt, "/app/hook/config")).json();

@@ -1,15 +1,13 @@
-# What one job runs in. The bridge builds it on this machine and rebuilds it
-# every two weeks (IMAGE_AGE in bridge.py). GitHub stops sending jobs to a
-# runner more than 30 days behind, so the base is its latest release on
-# purpose, not a pinned one.
+# The container a job runs in. The controller builds it on this machine and
+# rebuilds it every two weeks. It uses the latest runner release on purpose:
+# GitHub stops sending jobs to old ones.
 #trivy:ignore:DS-0001
 FROM ghcr.io/actions/actions-runner:latest
 
 LABEL dev.jumpstart.runner=image
 
 USER root
-# The tools Jumpstart's check and plan jobs expect of GitHub's own image that
-# the base lacks. jq, curl, git and unzip are in the base.
+# The tools Jumpstart's check and plan jobs need.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates openssh-client python3 xz-utils zstd \
  && curl -fsSLo /usr/share/keyrings/githubcli.gpg https://cli.github.com/packages/githubcli-archive-keyring.gpg \

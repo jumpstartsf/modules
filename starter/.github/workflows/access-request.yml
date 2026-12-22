@@ -1,23 +1,19 @@
-# Turns an access request issue into a grants PR. The access portal
-# (apps/access-portal in Jumpstart) files the issue as its GitHub App, with the
-# request in a fenced `yaml access-request` block; the agent reads that block
-# with the jumpstart-access-request skill and opens a PR that adds one line
-# under `grants` in infra/jumpstart.yaml. The required `access / approval`
-# check, merge and apply do the rest (docs/access-requests.md).
+# Turns an access request into a pull request. When someone asks for access in
+# the access portal, it opens an issue here; Claude reads it and opens a pull
+# request that adds the grant to infra/jumpstart.yaml. The right people approve
+# it, and merging gives the access (Jumpstart's docs/access-requests.md).
 #
-# The requester in the block is trusted only because the portal's app filed the
-# issue after checking the Cloudflare Access sign-in, so the job runs only for
-# issues that app opened.
+# Runs only for issues the portal opened, and holds no cloud credentials.
 #
-# Set up once per client:
-#   vars.ACCESS_PORTAL_BOT          the portal app's bot login, e.g. acme-access-portal[bot]
-#   vars.ACCESS_AGENT_CLIENT_ID     a second GitHub App the agent acts as (the same one
-#   secrets.ACCESS_AGENT_APP_KEY    infra-access-cleanup.yml uses): Contents, Pull requests
-#                                   and Issues read and write, on this repo only
-#   secrets.ANTHROPIC_API_KEY
-# The PR is opened with that app's token, not GITHUB_TOKEN, because PRs opened
-# with GITHUB_TOKEN don't trigger workflows, so plan and approval would never run.
-# No cloud credentials: the agent only edits jumpstart.yaml.
+# Set up once:
+#   vars.ACCESS_PORTAL_BOT        the portal app's bot login, such as
+#                                 acme-access-portal[bot]
+#   vars.ACCESS_AGENT_CLIENT_ID   the client ID of a second GitHub App, which
+#                                 opens the pull request. It needs Contents,
+#                                 Pull requests and Issues read and write, on
+#                                 this repo only
+#   secrets.ACCESS_AGENT_APP_KEY  that app's private key
+#   secrets.ANTHROPIC_API_KEY     your Claude API key
 name: access request
 
 on:
@@ -50,7 +46,7 @@ jobs:
         with:
           token: ${{ steps.app.outputs.token }}
 
-      # The skill ships with Jumpstart's workflows, so fixes reach every client by tag.
+      # The skill Claude follows.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: JUMPSTART_OWNER/reusable-workflows
@@ -63,7 +59,6 @@ jobs:
           cp -r .reusable-workflows/skills/jumpstart-access-request .claude/skills/
           rm -rf .reusable-workflows
 
-      # The skill runs scripts/grant.py (PyYAML is on ubuntu runners), git and gh api.
       - uses: anthropics/claude-code-action@9f8ede8e419ef9c96137a6e6da7e943d25a08412 # v1.0.292
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}

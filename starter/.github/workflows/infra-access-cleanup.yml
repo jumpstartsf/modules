@@ -1,7 +1,6 @@
-# Every Monday: a PR that deletes grant lines whose expiry day has passed.
-# They give no access already; this keeps jumpstart.yaml short. Opened with
-# the access agent's GitHub App (the one access-request.yml uses), so the
-# PR's checks run. Replace JUMPSTART_OWNER.
+# Every Monday, opens a pull request that deletes expired grants, to keep
+# jumpstart.yaml short. They already give no access. Uses the same GitHub App
+# as access-request.yml. Replace JUMPSTART_OWNER.
 name: access cleanup
 
 on:

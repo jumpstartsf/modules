@@ -1,15 +1,13 @@
-# Every night: check every active grant's approvals, re-apply the access
-# stacks so expired grants are removed even when nobody merges anything, then
-# plan every stack and fail if the live infrastructure has drifted from the
-# code: main's stacks against main, and prod's against the latest release,
-# which is what prod runs. Then write the Google and Cloudflare status report
-# Jumpstart's console reads (nothing when jumpstart.mode is self-managed;
-# Jumpstart's docs/monitoring.md), and with the SOC 2 evidence locker on,
-# the night's snapshot into it (modules' docs/soc2.md).
+# Every night:
+#   - removes access that has expired
+#   - checks that your live infrastructure still matches the code, and fails if
+#     it has drifted (prod is checked against the latest release)
+#   - writes the status report Jumpstart's app shows (Jumpstart's
+#     docs/monitoring.md)
+#   - saves the night's SOC 2 evidence, when that is on (Jumpstart's
+#     docs/soc2.md)
 #
-# The account and region come from the AWS_ACCOUNT_ID and AWS_REGION
-# variables of the infra environment and the repository's
-# AWS_MGMT_ACCOUNT_ID and AWS_REGION, which the github stack sets.
+# Account IDs and the region come from variables the github stack sets.
 name: infra nightly
 
 on:
@@ -78,8 +76,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          # gh api prints the error body on a 404 (no release yet), so keep
-          # its output only when the call succeeds and it looks like a tag.
+          # No release yet: gh prints the error to stdout, so keep only a real
+          # tag.
           if ! tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null) \
             || ! [[ "$tag" =~ ^[A-Za-z0-9._/-]+$ ]]; then
             tag=""
@@ -108,8 +106,7 @@ jobs:
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
 
-  # Read-only. Jumpstart can read the report only through its GitHub App,
-  # while this repo has the app installed.
+  # Read-only. Writes nothing when jumpstart.mode is self-managed.
   report:
     needs: expire-grants
     if: always()
@@ -118,15 +115,15 @@ jobs:
       id-token: write
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/jumpstart-report.yml@v1
     with:
-      environment: infra   # the Google provider trusts this environment; the job reads none of its secrets
+      environment: infra   # the job reads none of its secrets
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
 
-  # SOC 2 evidence locker (compliance.evidence_locker, or soc2 enforced):
-  # tonight's access, merged PRs and grades, written where nobody can change
-  # them. With the locker off it writes nothing.
+  # SOC 2 evidence: tonight's access, merged pull requests and grades, stored
+  # where nobody can change them. Writes nothing when the evidence locker is
+  # off.
   evidence:
     needs: report
     if: always()
