@@ -84,6 +84,8 @@ Limits:
   to it. GitHub, Cloudflare and Google findings have none.
 - A system whose read-only credentials the nightly run doesn't have is left out.
   What it couldn't read is listed at the end of the issue.
+- In a public infra repo no issue is opened, because anyone could read it. The
+  run still turns red for changes made outside Terraform.
 - It runs once a night. To check now, run `infra-nightly` by hand from the
   Actions tab.
 
