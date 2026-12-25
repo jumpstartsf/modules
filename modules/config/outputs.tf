@@ -300,8 +300,13 @@ output "runners" {
 }
 
 output "ci" {
-  description = "CI role names and the GitHub OIDC subjects each one trusts."
+  description = "CI role names, the GitHub OIDC subjects each one trusts, and the nightly drift check's settings (docs/drift.md)."
   value       = local.ci
+
+  precondition {
+    condition     = length(local.bad_drift) == 0
+    error_message = "Fix the drift settings (docs/drift.md): ${join("; ", local.bad_drift)}."
+  }
 }
 
 output "aws" {

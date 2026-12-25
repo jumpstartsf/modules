@@ -1,0 +1,13 @@
+# The nightly drift check: who hears about it and what it leaves out.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [admin] }
+  - { email: b@test.example, given_name: B, family_name: Two, github: b-two, teams: [ops] }
+  - { email: c@test.example, given_name: C, family_name: Three, github: c-three, teams: [engineers] }
+  - { email: d@test.example, given_name: D, family_name: Four, teams: [ops] }
+  - { email: e@test.example, given_name: E, family_name: Five, github: e-five, teams: [ops], status: suspended }
+drift:
+  notify: [ops, admin]
+  ignore:
+    - { resource: "aws_s3_bucket/legacy-*", reason: Moving in Q2 }
+    - { resource: "foundation/cloudflare:module.pages.*", attributes: [deployment_configs], reason: Plans have no secrets }
