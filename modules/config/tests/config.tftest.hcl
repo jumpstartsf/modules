@@ -438,6 +438,41 @@ run "releases_on_github_free" {
   }
 }
 
+run "moving_from_github_free" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/moving-from-free.yaml"
+  }
+
+  assert {
+    condition = jsonencode(output.ci.apply_subjects) == jsonencode([
+      "repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main",
+      "repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*",
+    ])
+    error_message = "During the move, the apply role trusts both the environments and what it trusted on Free."
+  }
+  assert {
+    condition     = jsonencode(output.ci.stacksets["prod"].apply_subjects) == jsonencode(["repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*"]) && jsonencode(output.ci.stacksets["dev"].apply_subjects) == jsonencode(["repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main"])
+    error_message = "During the move, prod still applies from releases only, and the rest from main only."
+  }
+  assert {
+    condition     = jsonencode(output.apps.services["prod/api"].deploy_subjects) == jsonencode(["repo:test/app:environment:prod", "repo:test/app:ref:refs/tags/v*"]) && jsonencode(output.apps.services["dev/api"].deploy_subjects) == jsonencode(["repo:test/app:environment:dev", "repo:test/app:ref:refs/heads/main"])
+    error_message = "During the move, services deploy with and without their environments."
+  }
+  assert {
+    condition     = jsonencode(keys(output.github.repos["app"].environments)) == jsonencode(["dev", "infra", "infra-prod", "prod", "release"])
+    error_message = "The environments exist from the start of the move, so the workflows can switch to them."
+  }
+}
+
+run "rejects_moving_from_free_on_free" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/moving-from-free-bad.yaml"
+  }
+  expect_failures = [output.client]
+}
+
 run "rejects_release_without_source" {
   command = plan
   variables {

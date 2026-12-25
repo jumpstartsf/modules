@@ -40,8 +40,8 @@ run "acme_github" {
     error_message = "Prod deploys from release tags only, never from a branch."
   }
   assert {
-    condition     = alltrue([for e in github_repository_environment.this : !e.can_admins_bypass])
-    error_message = "Admins can't bypass an environment's deploy rules."
+    condition     = alltrue([for e in github_repository_environment.this : e.can_admins_bypass])
+    error_message = "GitHub Team has no admin bypass switch in private repos, so asking for one would show a change on every plan."
   }
   assert {
     condition     = one([for v in github_actions_environment_variable.this : v.value if v.environment == "prod" && v.variable_name == "AWS_ACCOUNT_ID"]) == "222222222222"
@@ -71,4 +71,67 @@ run "soc2_enforced_needs_two_factor" {
     values = { two_factor_requirement_enabled = false }
   }
   expect_failures = [data.github_organization.this]
+}
+
+run "enterprise_github" {
+  command = plan
+  variables {
+    github = merge(run.acme.github, { plan = "enterprise", release_tags_unguarded = false })
+  }
+
+  assert {
+    condition     = alltrue([for e in github_repository_environment.this : !e.can_admins_bypass])
+    error_message = "Where GitHub has the switch, admins can't bypass an environment's deploy rules."
+  }
+}
+
+# A private repo (app) and a public one (sdk), moving from GitHub Free to Team.
+run "moving" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/moving-from-free.yaml"
+  }
+}
+
+run "moving_on_free" {
+  variables {
+    github = merge(run.moving.github, { plan = "free", moving_from_free = false, release_tags_unguarded = false })
+  }
+
+  assert {
+    condition     = length(github_organization_ruleset.default_branch) == 0 && length(github_organization_ruleset.tags) == 0
+    error_message = "GitHub Free has no organization rulesets."
+  }
+  assert {
+    condition     = jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"]) && jsonencode(keys(github_repository_ruleset.public_tags)) == jsonencode(["sdk"])
+    error_message = "On Free, the public repo is protected."
+  }
+}
+
+run "moving_on_team" {
+  variables {
+    github = merge(run.moving.github, { release_tags_unguarded = false })
+  }
+
+  # AWS trusts main and release tags until the move is done, and the plan says so.
+  expect_failures = [check.moved_from_free]
+
+  assert {
+    condition     = length(github_organization_ruleset.default_branch) == 1 && length(github_organization_ruleset.tags) == 1
+    error_message = "On Team, organization rulesets protect every repo, private ones too."
+  }
+  assert {
+    condition     = jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"]) && jsonencode(keys(github_repository_ruleset.public_tags)) == jsonencode(["sdk"])
+    error_message = "The public repo keeps its own rules, so the move destroys nothing and never leaves it open."
+  }
+  assert {
+    condition     = github_repository_environment.this["sdk/release"].can_admins_bypass == false && github_repository_environment.this["app/infra"].can_admins_bypass == true
+    error_message = "On Team, GitHub has the admin bypass switch in public repos only."
+  }
+  assert {
+    condition     = one(github_repository_ruleset.default_branch["app"].rules).deletion == null && length(one(github_repository_ruleset.default_branch["app"].rules).pull_request) == 0
+    error_message = "A private repo's own ruleset only holds its required checks."
+  }
 }

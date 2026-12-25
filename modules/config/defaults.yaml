@@ -486,7 +486,7 @@ ci:
       connected: false
 
 github:
-  plan: team                       # free | team | enterprise
+  plan: team                       # free | team | enterprise (docs/github-plans.md)
   billing_email: "billing@{domain}" # must be a verified billing contact set as primary, or the apply fails (runbook step 3)
   owners: [admin]                  # teams whose members are organization owners
   # The repos to manage: repo -> { visibility, description, topics, teams: {
@@ -496,6 +496,9 @@ github:
   # GitHub Free can't protect main in private repos, so plan: free is refused
   # while an environment is protected. true accepts that.
   unenforced_main_ok: false
+  # On a paid plan, AWS trusts GitHub environments instead of main and release
+  # tags. true trusts both, for the move from Free (docs/github-plans.md).
+  moving_from_free: false
   org_settings:
     two_factor_required: true
     base_permission: none
@@ -518,8 +521,8 @@ github:
     block_deletion: true
     required_checks: []
   # Nobody can move or delete a release tag. Once release_app_id is set, only
-  # that app can create one. bypass_app_ids lists other apps that may move
-  # tags.
+  # that app can create one. bypass_app_ids lists other apps that may create,
+  # move and delete them.
   tag_ruleset:
     patterns: ["v*"]
     restrict_creation: null        # null: true once release_app_id is set
