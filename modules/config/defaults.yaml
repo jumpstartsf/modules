@@ -237,6 +237,20 @@ monitoring:
   # metrics, alarms and metadata only.
   read_logs: true
 
+# The nightly check for changes made outside Terraform and for resources
+# Terraform doesn't manage (docs/drift.md). It opens a GitHub issue in the infra
+# repo.
+drift:
+  # Also look for what Terraform doesn't manage, in AWS, GitHub, Cloudflare and
+  # Google. false: only changes to what it does manage.
+  unmanaged: true
+  # Teams whose members the issue is assigned to.
+  notify: [admin]
+  # What to leave out: { resource, reason }, with the resource as the issue
+  # shows it. * matches anything. attributes: [<name>] leaves out only changes
+  # to those.
+  ignore: []
+
 # Only for the organization that watches others: Jumpstart itself.
 monitoring_hub:
   enabled: false

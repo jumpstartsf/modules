@@ -1,7 +1,8 @@
 # Every night:
 #   - removes access that has expired
-#   - checks that your live infrastructure still matches the code, and fails if
-#     it has drifted (prod is checked against the latest release)
+#   - checks that your live infrastructure still matches the code (prod's against
+#     the latest release) and that Terraform manages all of it, and tells your
+#     admins in a GitHub issue when not (Jumpstart's docs/drift.md)
 #   - writes the status report Jumpstart's app shows (Jumpstart's
 #     docs/monitoring.md)
 #   - saves the night's SOC 2 evidence, when that is on (Jumpstart's
@@ -51,7 +52,7 @@ jobs:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
       skip_envs: prod
-      fail_on_changes: true
+      keep_changes: true   # drift-report reads them
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
       comment_on_pr: false
@@ -98,8 +99,27 @@ jobs:
       aws_region: ${{ vars.AWS_REGION }}
       only_envs: prod
       ref: ${{ needs.latest-release.outputs.tag }}
-      fail_on_changes: true
+      keep_changes: true   # drift-report reads them
       comment_on_pr: false
+    secrets:
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
+      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
+      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+
+  # Read-only, except for the issue. Fails when something was changed outside
+  # Terraform. Settings: drift in infra/jumpstart.yaml.
+  drift-report:
+    needs: [drift, drift-prod]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      id-token: write
+      issues: write   # the issue
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/drift-report.yml@v1
+    # with:
+    #   gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+    #   gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}

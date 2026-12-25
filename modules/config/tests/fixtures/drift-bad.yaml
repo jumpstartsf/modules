@@ -1,0 +1,9 @@
+# An unknown team, an entry with no reason, and one that hides everything.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [admin] }
+drift:
+  notify: [nobody]
+  ignore:
+    - { resource: "aws_s3_bucket/legacy-*" }
+    - { resource: "*/*", reason: Too noisy }

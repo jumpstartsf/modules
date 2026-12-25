@@ -71,8 +71,8 @@ to no environment and applies on every merge to `main`.
   release the next patch version. There are no release branches.
 - **Redeploy the current release:** run the workflow by hand on that tag.
 - **Redeploy dev:** run it by hand on `main`. This builds a new image.
-- **Drift:** every night, dev's infrastructure is checked against `main` and prod's
-  against the latest release.
+- **[Drift](drift.md):** every night, dev's infrastructure is checked against `main`
+  and prod's against the latest release. A GitHub issue tells your admins what differs.
 
 ## What this guarantees
 

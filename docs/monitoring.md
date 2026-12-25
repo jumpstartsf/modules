@@ -52,7 +52,7 @@ choose "Only select repositories", then the repo that holds `infra/`.
 | Metadata | Read | Required by GitHub |
 | Contents | Write | Reading `jumpstart.yaml`, pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
 | Pull requests | Write | Opening pull requests: version bumps, people, engineer access |
-| Actions | Read | Showing apply runs, the nightly report and sandbox reports |
+| Actions | Read | Showing apply runs and the nightly, sandbox and drift reports |
 | Checks | Read | Showing a pull request's plan and approval checks |
 
 It can't change your workflows, where your credentials are used, and branch
@@ -123,6 +123,9 @@ Jumpstart's app shows it.
 
 The [sandbox cleanup](sandbox.md#cleanup) writes a second report: each sandbox's
 owner, spend, resources, and what is deleted when.
+
+The [drift check](drift.md) writes a third: what was changed outside Terraform and
+what it doesn't manage, with names and no values.
 
 ## Engineer access
 

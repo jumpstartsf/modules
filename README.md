@@ -69,6 +69,7 @@ module "config" {
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
 | [Releases](docs/releases.md) | Shipping to dev and production, and rolling back |
 | [Access requests](docs/access-requests.md) | Asking for, approving and ending temporary access |
+| [Drift](docs/drift.md) | A nightly check for changes made by hand and resources Terraform doesn't manage |
 | [Sandbox accounts](docs/sandbox.md) | An AWS account per engineer, with a budget and cleanup |
 | [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
 | [SIEM](docs/siem.md) | Security alerts, and what one person did |

@@ -1726,3 +1726,39 @@ run "rejects_siem_in_monitoring_forward" {
   }
   expect_failures = [output.monitoring, output.monitoring_hub]
 }
+
+run "drift_alerts_go_to_admins_by_default" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/self-managed.yaml"
+  }
+
+  assert {
+    condition     = output.ci.drift.unmanaged && length(output.ci.drift.ignore) == 0
+    error_message = "The nightly check looks for unmanaged resources and leaves nothing out by default."
+  }
+}
+
+run "drift_settings_name_people_and_exceptions" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/drift.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.ci.drift.notify) == "a-one,b-two"
+    error_message = "The issue goes to active members of drift.notify who have a GitHub login."
+  }
+  assert {
+    condition     = output.ci.drift.ignore[0].resource == "aws_s3_bucket/legacy-*" && length(output.ci.drift.ignore[0].attributes) == 0 && output.ci.drift.ignore[1].attributes[0] == "deployment_configs"
+    error_message = "Each exception keeps its resource, reason and attributes."
+  }
+}
+
+run "rejects_bad_drift_settings" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/drift-bad.yaml"
+  }
+  expect_failures = [output.ci]
+}

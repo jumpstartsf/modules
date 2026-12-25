@@ -94,6 +94,8 @@ locals {
         apply_subjects = contains(local.release_envs, s) ? local.ci_release_subjects[s] : local.ci_main_subjects
       }
     }
+    # The nightly drift check's settings.
+    drift = local.drift
   }
   ci_main_subjects = local.ci_repo == null ? [] : (
     local.github.plan == "free"
@@ -705,6 +707,31 @@ locals {
     local.jumpstart.mode != "self-managed" || !local.monitoring_in.enabled ? [] : ["jumpstart.mode is self-managed, so monitoring must stay off"],
     local.jumpstart.mode != "self-managed" || local.jumpstart.engineer_access != true ? [] : ["jumpstart.mode is self-managed, so engineer_access must stay off"],
     [for p in local.people : "${p.email}: a Jumpstart engineer gets access by grant only, so teams must be empty" if p.jumpstart && length(p.teams) > 0],
+  )
+
+  # ---- Drift (docs/drift.md) -------------------------------------------------
+  drift_in = merge(local.d.drift, try(local.c.drift, {}))
+  # What the nightly check reads: who hears about it and what it leaves out.
+  drift = {
+    unmanaged = local.drift_in.unmanaged
+    # GitHub logins the issue is assigned to.
+    notify = sort(distinct([
+      for e, p in local.active_people : p.github
+      if try(p.github, null) != null && length(setintersection(p.teams, try(local.drift_in.notify, []))) > 0
+    ]))
+    ignore = [for i in local.drift_in.ignore : {
+      resource   = try(tostring(i.resource), "")
+      reason     = try(tostring(i.reason), "")
+      attributes = try([for a in i.attributes : tostring(a)], [])
+    }]
+    # Terraform's own Google user, which Terraform doesn't make.
+    google_admin = try(tostring(local.identity.terraform_admin), null)
+  }
+  bad_drift = concat(
+    contains([true, false], local.drift_in.unmanaged) ? [] : ["drift.unmanaged must be true or false"],
+    [for t in local.drift_in.notify : "drift.notify: unknown team ${t}" if !contains(keys(local.access), t)],
+    [for n, i in local.drift.ignore : "drift.ignore, entry ${n + 1}: needs a resource and a reason" if i.resource == "" || i.reason == ""],
+    [for i in local.drift.ignore : "drift.ignore: ${i.resource} would leave out everything" if i.resource != "" && replace(replace(i.resource, "*", ""), "/", "") == ""],
   )
 
   # ---- Monitoring (docs/monitoring.md) ---------------------------------------
