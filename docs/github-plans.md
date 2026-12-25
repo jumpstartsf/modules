@@ -40,11 +40,9 @@ while you change over.
      `github.tag_ruleset.bypass_app_ids`.
 3. **Apply the bootstrap stack again**, so the management account trusts the environments
    too.
-4. **Switch the workflows.** Add the write credentials as secrets of the `infra`
-   environment, and those production needs to `infra-prod`. In the workflows that pass
-   `environment: ""`, pass `infra` instead, or `infra-prod` for the release job. Merge,
-   and check that the next apply is green.
+4. **Switch the workflows.** In those that pass `environment: ""`, pass `infra` instead,
+   or `infra-prod` for the release job. Merge, and check that the next apply is green.
+   The comments in `infra-apply.yml` say where the write credentials go on each plan.
 5. **Finish.** Remove `moving_from_free`, merge, and apply the bootstrap stack once more.
-   Then delete the write credentials from the repository's own secrets.
 
 Until step 5 every plan of the `github` stack reminds you that AWS still trusts both.
