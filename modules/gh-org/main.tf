@@ -347,7 +347,8 @@ resource "github_organization_ruleset" "tags" {
   }
 }
 
-# Each repo's required checks, and a public repo's default-branch rules.
+# The checks each repo's pull requests must pass. A public repo gets its other
+# rules first, so it is never without them.
 resource "github_repository_ruleset" "default_branch" {
   for_each = {
     for n, r in local.gh.repos : n => r
@@ -366,10 +367,6 @@ resource "github_repository_ruleset" "default_branch" {
   }
 
   rules {
-    deletion                = each.value.visibility == "public" ? local.rs.block_deletion : null
-    non_fast_forward        = each.value.visibility == "public" ? local.rs.block_force_push : null
-    required_linear_history = each.value.visibility == "public" ? local.rs.required_linear_history : null
-
     required_status_checks {
       strict_required_status_checks_policy = true
       dynamic "required_check" {
@@ -380,24 +377,14 @@ resource "github_repository_ruleset" "default_branch" {
         }
       }
     }
-
-    dynamic "pull_request" {
-      for_each = each.value.visibility == "public" ? [1] : []
-      content {
-        required_approving_review_count   = local.rs.required_approvals
-        dismiss_stale_reviews_on_push     = local.rs.dismiss_stale_reviews
-        require_code_owner_review         = local.rs.require_code_owner_review
-        require_last_push_approval        = local.rs.require_last_push_approval
-        required_review_thread_resolution = false
-        allowed_merge_methods             = local.merge_methods
-      }
-    }
   }
+
+  depends_on = [github_repository_ruleset.public_default_branch]
 }
 
-# The default-branch rules of public repos with no required checks.
+# Public repos' default branch.
 resource "github_repository_ruleset" "public_default_branch" {
-  for_each    = { for n, r in local.public_repos : n => r if length(r.required_checks) == 0 }
+  for_each    = local.public_repos
   name        = "gh-${each.key}-default-branch-ruleset"
   repository  = github_repository.this[each.key].name
   target      = "branch"

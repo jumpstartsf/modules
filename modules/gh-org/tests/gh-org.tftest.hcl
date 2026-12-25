@@ -130,8 +130,20 @@ run "moving_on_team" {
     condition     = github_repository_environment.this["sdk/release"].can_admins_bypass == false && github_repository_environment.this["app/infra"].can_admins_bypass == true
     error_message = "On Team, GitHub has the admin bypass switch in public repos only."
   }
+}
+
+# Adding required checks to a public repo that had none.
+run "public_repo_gets_checks" {
+  variables {
+    github = merge(run.moving.github, {
+      moving_from_free       = false
+      release_tags_unguarded = false
+      repos                  = merge(run.moving.github.repos, { sdk = merge(run.moving.github.repos["sdk"], { required_checks = ["test"] }) })
+    })
+  }
+
   assert {
-    condition     = one(github_repository_ruleset.default_branch["app"].rules).deletion == null && length(one(github_repository_ruleset.default_branch["app"].rules).pull_request) == 0
-    error_message = "A private repo's own ruleset only holds its required checks."
+    condition     = jsonencode(keys(github_repository_ruleset.default_branch)) == jsonencode(["app", "sdk"]) && jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"])
+    error_message = "The checks go in a ruleset of their own next to the repo's other rules, so nothing is replaced."
   }
 }
