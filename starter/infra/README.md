@@ -17,7 +17,9 @@ changes, for people and for coding agents.
 ## Making a change
 
 1. Edit `jumpstart.yaml` and open a pull request.
-2. Read the plan: one comment per stack says what will be added, changed or removed.
+2. Read the report in the first comment: who gains or loses access, which protections come or go, and
+   what will be added, changed or deleted. ⚠️ marks what an admin should read. Each changed stack's
+   full plan is below it.
 3. Get it approved and merge. Everything but production is applied right away, and a change to only
    people or access in minutes.
 4. To change production, [cut a
