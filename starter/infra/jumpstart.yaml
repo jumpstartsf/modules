@@ -80,6 +80,7 @@ github:
     <code repo>: {}
   # GitHub Free can't protect main on private repos. To start on it anyway,
   # while prod runs nothing, add: unenforced_main_ok: true
+  # Moving to Team later: Jumpstart's docs/github-plans.md
 
 cloudflare:
   account_id: <Cloudflare account ID>

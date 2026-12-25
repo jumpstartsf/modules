@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
   id-token: write        # GitHub OIDC sign-in to AWS and Google; no stored keys
-  pull-requests: write   # one plan comment per stack
+  pull-requests: write   # the report and the plans
 
 # A new push cancels the plan of the old one. That is safe: plans take no state
 # lock.

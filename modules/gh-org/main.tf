@@ -6,9 +6,10 @@ locals {
   gh   = var.github
   rs   = var.github.default_branch_ruleset
   tags = var.github.tag_ruleset
-  # GitHub Free only enforces rules on public repos, one repo at a time.
-  paid       = var.github.plan != "free"
-  free_rules = local.paid ? {} : { for n, r in local.gh.repos : n => r if r.visibility == "public" }
+  # Organization rulesets need a paid plan. Public repos carry the same rules
+  # themselves, which GitHub enforces on every plan.
+  paid         = var.github.plan != "free"
+  public_repos = { for n, r in local.gh.repos : n => r if r.visibility == "public" }
 
   # GitHub makes owners team maintainers, and needs one in every team, so
   # owners or a team's first member are maintainers.
@@ -97,6 +98,14 @@ check "release_tags_guarded" {
   assert {
     condition     = !local.gh.release_tags_unguarded
     error_message = "Anyone with write access can create a release tag, and a release tag deploys to production. Create the release GitHub App and set github.release_app_id (docs/releases.md)."
+  }
+}
+
+# While an org moves from Free to a paid plan, AWS trusts more than it needs.
+check "moved_from_free" {
+  assert {
+    condition     = !try(local.gh.moving_from_free, false)
+    error_message = "AWS still trusts main and release tags directly, as on GitHub Free. Once the workflows run in their GitHub environments, remove github.moving_from_free (docs/github-plans.md)."
   }
 }
 
@@ -232,7 +241,9 @@ resource "github_repository_environment" "this" {
   repository  = github_repository.this[each.value.repo].name
   environment = each.value.env
 
-  can_admins_bypass = false
+  # GitHub Team has no such switch in private repos and always reports true.
+  # A deploy from the wrong branch or tag is still refused, for admins too.
+  can_admins_bypass = local.gh.plan == "team" && local.gh.repos[each.value.repo].visibility != "public"
 
   deployment_branch_policy {
     protected_branches     = false
@@ -336,8 +347,8 @@ resource "github_organization_ruleset" "tags" {
   }
 }
 
-# Each repo's required checks. On Free, also the default-branch rules for
-# public repos.
+# The checks each repo's pull requests must pass. A public repo gets its other
+# rules first, so it is never without them.
 resource "github_repository_ruleset" "default_branch" {
   for_each = {
     for n, r in local.gh.repos : n => r
@@ -356,10 +367,6 @@ resource "github_repository_ruleset" "default_branch" {
   }
 
   rules {
-    deletion                = local.paid ? null : local.rs.block_deletion
-    non_fast_forward        = local.paid ? null : local.rs.block_force_push
-    required_linear_history = local.paid ? null : local.rs.required_linear_history
-
     required_status_checks {
       strict_required_status_checks_policy = true
       dynamic "required_check" {
@@ -370,24 +377,14 @@ resource "github_repository_ruleset" "default_branch" {
         }
       }
     }
-
-    dynamic "pull_request" {
-      for_each = local.paid ? [] : [1]
-      content {
-        required_approving_review_count   = local.rs.required_approvals
-        dismiss_stale_reviews_on_push     = local.rs.dismiss_stale_reviews
-        require_code_owner_review         = local.rs.require_code_owner_review
-        require_last_push_approval        = local.rs.require_last_push_approval
-        required_review_thread_resolution = false
-        allowed_merge_methods             = local.merge_methods
-      }
-    }
   }
+
+  depends_on = [github_repository_ruleset.public_default_branch]
 }
 
-# On Free: the default-branch rules for public repos with no required checks.
-resource "github_repository_ruleset" "free_default_branch" {
-  for_each    = { for n, r in local.free_rules : n => r if length(r.required_checks) == 0 }
+# Public repos' default branch.
+resource "github_repository_ruleset" "public_default_branch" {
+  for_each    = local.public_repos
   name        = "gh-${each.key}-default-branch-ruleset"
   repository  = github_repository.this[each.key].name
   target      = "branch"
@@ -416,8 +413,9 @@ resource "github_repository_ruleset" "free_default_branch" {
   }
 }
 
-resource "github_repository_ruleset" "free_tags" {
-  for_each    = length(local.tags.patterns) > 0 ? local.free_rules : {}
+# Public repos' release tags.
+resource "github_repository_ruleset" "public_tags" {
+  for_each    = length(local.tags.patterns) > 0 ? local.public_repos : {}
   name        = "gh-${each.key}-release-tags-ruleset"
   repository  = github_repository.this[each.key].name
   target      = "tag"
@@ -445,4 +443,14 @@ resource "github_repository_ruleset" "free_tags" {
       bypass_mode = "always"
     }
   }
+}
+
+moved {
+  from = github_repository_ruleset.free_default_branch
+  to   = github_repository_ruleset.public_default_branch
+}
+
+moved {
+  from = github_repository_ruleset.free_tags
+  to   = github_repository_ruleset.public_tags
 }

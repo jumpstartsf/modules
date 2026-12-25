@@ -97,15 +97,18 @@ locals {
     # The nightly drift check's settings.
     drift = local.drift
   }
-  ci_main_subjects = local.ci_repo == null ? [] : (
-    local.github.plan == "free"
-    ? ["${local.ci_sub}:ref:refs/heads/main"]
-    : ["${local.ci_sub}:environment:${local.ci_settings.environment}"]
+  # GitHub Free has no environments in private repos, so there the roles trust
+  # main and the release tags themselves. During a move to a paid plan they
+  # trust both (docs/github-plans.md).
+  trust_environments = local.github.plan != "free"
+  trust_refs         = !local.trust_environments || local.github.moving_from_free
+  ci_main_subjects = local.ci_repo == null ? [] : concat(
+    local.trust_environments ? ["${local.ci_sub}:environment:${local.ci_settings.environment}"] : [],
+    local.trust_refs ? ["${local.ci_sub}:ref:refs/heads/main"] : [],
   )
-  ci_release_subjects = { for e in local.release_envs : e => local.ci_repo == null ? [] : (
-    local.github.plan == "free"
-    ? [for p in local.github.tag_ruleset.patterns : "${local.ci_sub}:ref:refs/tags/${p}"]
-    : ["${local.ci_sub}:environment:${local.ci_settings.environment}-${e}"]
+  ci_release_subjects = { for e in local.release_envs : e => local.ci_repo == null ? [] : concat(
+    local.trust_environments ? ["${local.ci_sub}:environment:${local.ci_settings.environment}-${e}"] : [],
+    local.trust_refs ? [for p in local.github.tag_ruleset.patterns : "${local.ci_sub}:ref:refs/tags/${p}"] : [],
   ) }
 
   # ---- CI runners ------------------------------------------------------------
@@ -589,11 +592,10 @@ locals {
         # tags directly.
         deploy_subjects = try([for sub in [
           try(s.repo, local.ci_settings.repo) == local.ci_settings.repo ? local.ci_sub : "repo:${local.github.org}/${s.repo}"
-          ] : local.github.plan != "free"
-          ? ["${sub}:environment:${env}"]
-          : local.deploys_from[env] == "release"
-          ? [for p in local.github.tag_ruleset.patterns : "${sub}:ref:refs/tags/${p}"]
-          : ["${sub}:ref:refs/heads/main"]
+          ] : [for from in concat(
+            local.trust_environments ? ["environment:${env}"] : [],
+            !local.trust_refs ? [] : local.deploys_from[env] == "release" ? [for p in local.github.tag_ruleset.patterns : "ref:refs/tags/${p}"] : ["ref:refs/heads/main"],
+          ) : "${sub}:${from}"]
         ][0], [])
         deploys_from = local.deploys_from[env]
         # A release copies the image its source environment ran.
@@ -1439,6 +1441,7 @@ locals {
   bad_github = concat(
     local.ci_repo == null || contains(keys(local.github.repos), coalesce(try(local.ci_settings.repo, null), "-"))
     ? [] : ["ci.repo ${try(local.ci_settings.repo, "")} must be listed under github.repos, so its rules and required checks are managed"],
+    local.github.moving_from_free && local.github.plan == "free" ? ["moving_from_free goes with the plan you move to: set plan: team or enterprise too"] : [],
     [for name, r in local.github.repos : "${name}: visibility must be private, public or internal" if !contains(["private", "public", "internal"], try(r.visibility, "private"))],
     flatten([for name, r in local.github.repos : [
       for t, perm in try(r.teams, {}) : "${name}: teams.${t} must be a team under access with github set, and one of none, ${join(", ", local.github_roles)}"
