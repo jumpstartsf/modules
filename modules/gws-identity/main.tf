@@ -23,6 +23,19 @@ resource "googleworkspace_schema" "jumpstart" {
 # An admin sets the first password in the admin console. The person changes it
 # at first sign-in.
 
+# People who had an account before Jumpstart, for the stack to import.
+data "googleworkspace_users" "existing" {
+  count = try(var.google.existing, false) ? 1 : 0
+}
+
+locals {
+  existing_users = { for u in flatten(data.googleworkspace_users.existing[*].users) : lower(u.primary_email) => u if contains(keys(var.google.users), lower(u.primary_email)) }
+  # What other tools keep in a person's profile, next to Jumpstart's own field.
+  other_schemas = { for email, u in local.existing_users : email => [
+    for s in u.custom_schemas : s if s.schema_name != var.google.schema_name
+  ] }
+}
+
 resource "random_password" "initial" {
   for_each = var.google.users
   length   = 24
@@ -43,6 +56,14 @@ resource "googleworkspace_user" "this" {
   }
 
   dynamic "custom_schemas" {
+    for_each = lookup(local.other_schemas, each.key, [])
+    content {
+      schema_name   = custom_schemas.value.schema_name
+      schema_values = custom_schemas.value.schema_values
+    }
+  }
+
+  dynamic "custom_schemas" {
     for_each = each.value.github == null ? [] : [each.value.github]
     content {
       schema_name = googleworkspace_schema.jumpstart.schema_name
@@ -55,8 +76,13 @@ resource "googleworkspace_user" "this" {
   lifecycle {
     # Deleting a user deletes their mail and files.
     prevent_destroy = true
-    # People manage their own password and recovery details.
-    ignore_changes = [password, change_password_at_next_login, recovery_email, recovery_phone]
+    # People manage their own password and recovery details. The rest of a
+    # profile is whatever Google or another tool holds.
+    ignore_changes = [
+      password, change_password_at_next_login, recovery_email, recovery_phone,
+      addresses, aliases, archived, external_ids, ims, include_in_global_address_list, ip_allowlist, keywords,
+      languages, locations, org_unit_path, organizations, phones, posix_accounts, relations, ssh_public_keys, websites,
+    ]
   }
 }
 

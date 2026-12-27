@@ -40,7 +40,16 @@ provider "aws" {
 
 data "aws_caller_identity" "current" {}
 
+# With existing_setup, the first pull request plans this stack before aws-org is
+# applied, so there are no account IDs to read yet.
+data "aws_s3_objects" "aws_org" {
+  count  = module.config.existing_setup ? 1 : 0
+  bucket = format(module.config.aws.state_bucket_format, data.aws_caller_identity.current.account_id)
+  prefix = "aws-org/mgmt/terraform.tfstate"
+}
+
 data "terraform_remote_state" "aws_org" {
+  count   = module.config.existing_setup && !contains(flatten(data.aws_s3_objects.aws_org[*].keys), "aws-org/mgmt/terraform.tfstate") ? 0 : 1
   backend = "s3"
   config = {
     bucket = format(module.config.aws.state_bucket_format, data.aws_caller_identity.current.account_id)
@@ -51,13 +60,34 @@ data "terraform_remote_state" "aws_org" {
 
 # Takes over the repo and the two variables that CI's first runs needed.
 locals {
-  code_repo = split("/", module.config.ci.repo)[1]
+  code_repo   = split("/", module.config.ci.repo)[1]
+  account_ids = merge([for s in data.terraform_remote_state.aws_org : s.outputs.account_ids]...)
 }
 
 import {
-  for_each = toset([local.code_repo])
+  for_each = merge(module.github.existing.repos, { (local.code_repo) = local.code_repo })
   to       = module.github.github_repository.this[each.key]
-  id       = each.key
+  id       = each.value
+}
+
+# With existing_setup: what your organization already has, so the plan shows
+# what would change in it.
+import {
+  for_each = module.github.existing.org_settings
+  to       = module.github.github_organization_settings.this[tonumber(each.key)]
+  id       = each.value
+}
+
+import {
+  for_each = module.github.existing.members
+  to       = module.github.github_membership.this[each.key]
+  id       = each.value
+}
+
+import {
+  for_each = module.github.existing.environments
+  to       = module.github.github_repository_environment.this[each.key]
+  id       = each.value
 }
 
 import {
@@ -76,7 +106,7 @@ locals {
 module "github" {
   source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gh-org?ref=v1"
   github      = module.config.github
-  account_ids = data.terraform_remote_state.aws_org.outputs.account_ids
+  account_ids = local.account_ids
   repo_variables = local.sso_instance == null ? {} : { (local.code_repo) = {
     AWS_SSO_START_URL = "https://${local.sso_instance}.portal.${module.config.aws.primary_region}.app.aws"
   } }

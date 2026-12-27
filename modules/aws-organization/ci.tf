@@ -4,22 +4,35 @@
 #   aws-<scope>-terraform-plan-role   read-only, for pull requests and main
 #   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
 #                                     a release environment's own (infra-prod)
-# Accounts added later get them automatically.
+# Accounts added later get them automatically. An account the client already had
+# gets the same roles from a StackSet of its own (adopted.tf).
 
 locals {
   ci_stacksets = try(var.ci.stacksets, {})
-  github_oidc  = "token.actions.githubusercontent.com"
+  ci_adopted   = try(var.ci.adopted, {})
+  ci_scopes = merge(
+    { for scope, s in local.ci_stacksets : scope => merge(s, { github_oidc = false }) },
+    local.ci_adopted,
+  )
+  github_oidc = "token.actions.githubusercontent.com"
+
+  # An account has one identity provider for GitHub: the template's own, or the
+  # one that was there. Maps, so both have one type.
+  oidc_ref = {
+    ours     = tomap({ Ref = "GitHubOidc" })
+    existing = tomap({ "Fn::Sub" = "arn:aws:iam::$${AWS::AccountId}:oidc-provider/${local.github_oidc}" })
+  }
 
   # What each role trusts, per scope.
   ci_trust = { for key, subjects in merge(
-    { for scope, s in local.ci_stacksets : "${scope}/plan" => try(var.ci.plan_subjects, []) },
-    { for scope, s in local.ci_stacksets : "${scope}/apply" => try(s.apply_subjects, var.ci.apply_subjects, []) },
+    { for scope, s in local.ci_scopes : "${scope}/plan" => try(var.ci.plan_subjects, []) },
+    { for scope, s in local.ci_scopes : "${scope}/apply" => try(s.apply_subjects, var.ci.apply_subjects, []) },
     ) : key => {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
       Action    = "sts:AssumeRoleWithWebIdentity"
-      Principal = { Federated = { Ref = "GitHubOidc" } }
+      Principal = { Federated = local.ci_scopes[split("/", key)[0]].github_oidc ? local.oidc_ref.existing : local.oidc_ref.ours }
       Condition = {
         StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
         # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
@@ -28,10 +41,10 @@ locals {
     }]
   } }
 
-  ci_templates = { for scope, s in local.ci_stacksets : scope => {
+  ci_templates = { for scope, s in local.ci_scopes : scope => {
     AWSTemplateFormatVersion = "2010-09-09"
     Description              = "Jumpstart CI: GitHub OIDC provider and Terraform roles for ${scope} accounts"
-    Resources = {
+    Resources = { for name, r in {
       # Thumbprints are optional: IAM trusts GitHub's certificate authority.
       GitHubOidc = {
         Type = "AWS::IAM::OIDCProvider"
@@ -69,9 +82,9 @@ locals {
           MaxSessionDuration = 7200
         }
       }
-    }
+    } : name => r if name != "GitHubOidc" || !s.github_oidc }
     Outputs = {
-      GitHubOidcArn = { Value = { Ref = "GitHubOidc" } }
+      GitHubOidcArn = { Value = s.github_oidc ? local.oidc_ref.existing : local.oidc_ref.ours }
     }
   } }
 }

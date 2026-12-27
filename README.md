@@ -67,6 +67,7 @@ module "config" {
 | Guide | What it covers |
 | --- | --- |
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
+| [Bringing an existing setup](docs/existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
 | [Releases](docs/releases.md) | Shipping to dev and production, and rolling back |
 | [Access requests](docs/access-requests.md) | Asking for, approving and ending temporary access |
 | [GitHub plans](docs/github-plans.md) | What Free, Team and Enterprise enforce, and moving up from Free |

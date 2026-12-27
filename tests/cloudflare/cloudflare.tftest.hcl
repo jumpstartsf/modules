@@ -173,3 +173,16 @@ run "site_functions_and_public_paths" {
     error_message = "Bypass paths cover the custom host and pages.dev; a site without a host gets pages.dev only."
   }
 }
+
+# With existing_setup, only the settings the config names change.
+run "existing_zone_keeps_its_settings" {
+  command = plan
+  variables {
+    config_file = "fixtures/existing.yaml"
+  }
+
+  assert {
+    condition     = jsonencode(module.cloudflare.existing.settings) == jsonencode(["ssl"]) && module.cloudflare.existing.dnssec && !module.cloudflare.existing.bot_management
+    error_message = "The stack imports the settings the config sets, and leaves the rest alone."
+  }
+}

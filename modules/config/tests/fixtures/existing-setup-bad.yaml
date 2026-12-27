@@ -1,0 +1,8 @@
+# existing_setup takes true or false only.
+existing_setup: "yes"
+client: { name: Oldco, prefix: oldco, domain: oldco.example }
+people:
+  - { email: raj@oldco.example, given_name: Raj, family_name: Rao, github: raj, teams: [admin] }
+github: { org: oldco, plan: team, repos: { infra: {}, monorepo: { description: Ours } } }
+ci: { repo: infra }
+cloudflare: { account_id: abc123, zone_security: { min_tls_version: "1.2" } }

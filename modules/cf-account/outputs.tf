@@ -41,3 +41,14 @@ output "managed_waf" {
   description = "Whether the Cloudflare Managed Ruleset runs on the zone."
   value       = length(cloudflare_ruleset.managed_waf) > 0
 }
+
+output "existing" {
+  description = "What was there before Jumpstart, for the stack to import: the zone settings the config sets, and members by email -> membership ID. Empty without existing_setup."
+  value = {
+    settings       = local.existing ? keys(local.zone_settings) : []
+    dnssec         = local.existing && local.zs.dnssec == true
+    bot_management = local.existing && local.zs.bot_fight_mode != null
+    members = { for m in flatten(data.cloudflare_account_members.existing[*].result) : lower(m.email) => m.id
+    if contains(keys(local.cf.members), lower(m.email)) }
+  }
+}

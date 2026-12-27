@@ -1,0 +1,12 @@
+# Production and staging already run in accounts of the client's own.
+existing_setup: true
+client: { name: Oldco, prefix: oldco, domain: oldco.example }
+people:
+  - { email: raj@oldco.example, given_name: Raj, family_name: Rao, github: raj, teams: [admin] }
+github: { org: oldco, plan: team, repos: { infra: {} } }
+ci: { repo: infra }
+releases: { source_env: staging }
+environments:
+  prod: { cidr: 10.10.0.0/16, azs: 3, protected: true, account_id: "111122223333", guardrails: true }
+  staging: { cidr: 10.15.0.0/16, azs: 2, protected: false, account_id: "444455556666", github_oidc: true }
+  dev: { cidr: 10.20.0.0/16, azs: 2, protected: false }

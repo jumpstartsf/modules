@@ -42,7 +42,7 @@ a general infrastructure skill or guide, this file wins.
 | Add Availability or Confidentiality to the SOC 2 report | `compliance.availability: true` and/or `compliance.confidentiality: true`. Availability grades alarms and Health forwarded to monitoring, 2+ tasks per protected service, standby databases, AWS Backup with a copy elsewhere and monthly restore tests (standbys double database cost). Confidentiality grades that no protected service keeps logs forever. See Jumpstart's `docs/soc2.md`, "Availability and Confidentiality" |
 | Give the auditor the SOC 2 evidence | Run `infra-evidence-export.yml` (Export SOC 2 evidence) from main with the first and last day. It reads the locker through its read-only role and leaves an artifact with the snapshots, `index.csv` by criteria ID and `pull_requests.csv`. See Jumpstart's `docs/soc2.md`, "Exporting for the auditor" |
 | Keep Jumpstart out entirely | `jumpstart.mode: self-managed`. The plan then refuses monitoring and engineer access, and the nightly report writes nothing |
-| New environment | An entry under `environments` with a CIDR that overlaps nothing; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that |
+| New environment | An entry under `environments` with a CIDR that overlaps nothing; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that. To use an AWS account the company already had: `account_id`, then `guardrails: true` in a later PR (Jumpstart's docs/existing-setup.md) |
 
 ## Never
 
