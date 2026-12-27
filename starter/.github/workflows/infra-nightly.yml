@@ -39,6 +39,12 @@ jobs:
       stacks: ${{ needs.access.outputs.access_stacks }}
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+    secrets:   # as in infra-apply.yml
+      cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      tf_github_app_id: ${{ secrets.TF_GITHUB_APP_ID }}
+      tf_github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
+      tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
+      google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
 
   drift:
     needs: expire-grants

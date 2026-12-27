@@ -112,12 +112,10 @@ to no environment and applies on every merge to `main`.
 
 ## Setting it up
 
-For infrastructure, once:
-
-1. Apply the github stack. It creates the `infra` and `infra-prod` environments, so
-   don't make them by hand.
-2. Add the write secrets prod's stacks need to `infra-prod`, usually just
-   `CLOUDFLARE_API_TOKEN`.
+For infrastructure, there is nothing to do by hand. The github stack creates the `infra`
+and `infra-prod` environments. The apply on `main` then copies the one
+[write key](https://github.com/jumpstartsf/reusable-workflows/blob/main/docs/guide.md#write-keys)
+that prod's stacks need, the Cloudflare token, to `infra-prod`.
 
 For each repo that deploys services:
 
@@ -138,6 +136,5 @@ trusting `infra` along the way:
 
 1. In one pull request, bump the modules and copy the new `infra-apply.yml`,
    `infra-nightly.yml` and `release.yml` from the starter.
-2. Before merging, have an admin apply `foundation/bootstrap` by hand.
-3. Merge, then add `infra-prod`'s secrets.
-4. Cut a release to apply prod's stacks.
+2. Merge it, and wait for a green apply.
+3. Cut a release to apply prod's stacks.
