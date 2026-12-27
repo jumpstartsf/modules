@@ -24,7 +24,9 @@ Changing both sides at once would lock CI out, so `moving_from_free` lets AWS tr
 while you change over.
 
 1. **Upgrade the organization** in its GitHub settings, under Billing and licensing.
-2. **Turn the rules on.** In `infra/jumpstart.yaml`, remove `unenforced_main_ok` and set:
+2. **Turn the rules on.** In `infra-apply.yml`, check that the job for `main` passes
+   `skip_stacks: ""`, so CI also applies the bootstrap stack, which holds its own roles. In
+   `infra/jumpstart.yaml`, remove `unenforced_main_ok` and set:
 
    ```yaml
    github:
@@ -32,17 +34,21 @@ while you change over.
      moving_from_free: true
    ```
 
-   Merge it. This protects `main` and the release tags in every repo, and creates the
-   environments. Check two things first:
+   Merge it. This protects `main` and the release tags in every repo, creates the
+   environments, and lets AWS trust them. Check two things first:
    - Pull requests now wait for every check in `ci.required_checks` and in each repo's
      `required_checks`, so each of those has to run on every pull request.
    - If an app other than `release_app_id` makes release tags, add its ID to
      `github.tag_ruleset.bypass_app_ids`.
-3. **Apply the bootstrap stack again**, so the management account trusts the environments
-   too.
-4. **Switch the workflows.** In those that pass `environment: ""`, pass `infra` instead,
-   or `infra-prod` for the release job. Merge, and check that the next apply is green.
-   The comments in `infra-apply.yml` say where the write credentials go on each plan.
-5. **Finish.** Remove `moving_from_free`, merge, and apply the bootstrap stack once more.
+3. **Switch over.** When that apply is green, open one pull request that removes
+   `moving_from_free` and passes `infra` in every workflow job that passes
+   `environment: ""` (`infra-prod` in the release job). Check that `infra-apply.yml` and
+   `infra-nightly.yml` name the write keys the way the
+   [starter's](../starter/.github/workflows/infra-apply.yml) do, then merge it. If a job
+   for `main` still passes `""`, its apply stops before AWS stops trusting it.
+4. **Delete the old keys.** That apply copies the
+   [write keys](https://github.com/jumpstartsf/reusable-workflows/blob/main/docs/guide.md#write-keys)
+   into the `infra` environment, and its summary links to the page where you delete the
+   repo's own copies.
 
-Until step 5 every plan of the `github` stack reminds you that AWS still trusts both.
+Until step 3 every plan of the `github` stack reminds you that AWS still trusts both.

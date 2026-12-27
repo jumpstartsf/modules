@@ -1,7 +1,8 @@
 # The first stack: the bucket that holds Terraform's state, and the roles CI
 # signs in with. Every other stack depends on it.
 #
-# The setup guide applies it the first time. After that, by hand:
+# The setup guide applies it the first time, and infra-apply.yml after that. If
+# CI can't sign in any more, an admin applies it by hand:
 #   terraform init -backend-config=backend.hcl && terraform apply
 #
 # JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes

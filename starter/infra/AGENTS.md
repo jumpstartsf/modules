@@ -84,9 +84,11 @@ a general infrastructure skill or guide, this file wins.
 - A plan that destroys or replaces something stops the apply after merge.
   Don't work around it: tell a person, who re-runs `infra-apply` by hand
   with `allow_destroy` once they have read the plan.
-- Write credentials are secrets of the `infra` and `infra-prod`
-  environments, never repository secrets (GitHub Free, which has no
-  environments, is the one exception). Pull requests get read-only ones.
+- Write keys, for GitHub, Cloudflare and Google sign-in, are secrets of the
+  `infra` and `infra-prod` environments, never repository secrets (GitHub Free,
+  which has no environments, is the one exception). The workflows pass each one
+  by name, because one that isn't arrives empty. Only a person adds or replaces
+  one. Pull requests get read-only keys.
 - Never put an account ID, region or AWS key in a workflow. Account IDs and
   the region are GitHub variables that the `github` stack sets; there are
   no AWS keys, because CI signs in with OIDC.

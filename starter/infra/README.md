@@ -62,7 +62,8 @@ never in the repo. If a secret was already pushed, rotate it; deleting the commi
 
 ## Good to know
 
-- An admin applies `foundation/bootstrap` by hand. CI never does.
+- CI also applies `foundation/bootstrap`, which holds its own sign-in. It stops before a change that
+  would lock it out.
 - Commit every stack's `.terraform.lock.hcl`.
 - A stack that works in a member account needs a provider for it, as in `foundation/logs/main.tf`.
 - To check out only this folder: `git clone --filter=blob:none --sparse <repo>`, then
