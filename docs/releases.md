@@ -106,7 +106,8 @@ to no environment and applies on every merge to `main`.
   required reviewers to `prod` and `infra-prod`.
 - **GitHub Free can't enforce this on private repos.** It has no environments or
   branch rules there, so anyone with write access can push a release tag and deploy
-  it. Use GitHub Team or above for anything in production. On Free, also pass
+  it. Use GitHub Team or above for anything in production
+  ([how to move](github-plans.md#moving-from-free-to-team)). On Free, also pass
   `aws_account_id` and `aws_region` to the deploy jobs.
 
 ## Setting it up

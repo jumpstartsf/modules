@@ -85,7 +85,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      pull-requests: write   # one plan comment per stack
+      pull-requests: write   # the report and the plans
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/terraform-plan.yml@v1
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}

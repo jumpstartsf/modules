@@ -1,0 +1,14 @@
+# An org that just moved from GitHub Free: its workflows don't use the GitHub
+# environments yet.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github:
+  org: test
+  plan: team
+  moving_from_free: true
+  repos:
+    app: {}
+    sdk: { visibility: public, auto_release: true }
+ci: { repo: app }
+services:
+  api: {}
