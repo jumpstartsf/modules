@@ -1,0 +1,10 @@
+# Too short an ID, and guardrails without an account.
+existing_setup: true
+client: { name: Oldco, prefix: oldco, domain: oldco.example }
+people:
+  - { email: raj@oldco.example, given_name: Raj, family_name: Rao, github: raj, teams: [admin] }
+github: { org: oldco, plan: team, repos: { infra: {} } }
+ci: { repo: infra }
+environments:
+  prod: { cidr: 10.10.0.0/16, azs: 3, protected: true, account_id: "12345" }
+  dev: { cidr: 10.20.0.0/16, azs: 2, protected: false, guardrails: true }

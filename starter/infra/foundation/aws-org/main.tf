@@ -37,6 +37,13 @@ import {
   id = data.aws_organizations_organization.existing.id
 }
 
+# With existing_setup: environments that run in an account you already had.
+import {
+  for_each = module.organization.adopted_accounts
+  to       = module.organization.aws_organizations_account.adopted[each.key]
+  id       = each.value
+}
+
 module "organization" {
   source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/aws-organization?ref=v1"
   aws    = module.config.aws

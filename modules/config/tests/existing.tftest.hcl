@@ -49,3 +49,31 @@ run "existing_setup_takes_true_or_false" {
   }
   expect_failures = [output.existing_setup]
 }
+
+run "existing_account_becomes_an_environment" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/existing-account.yaml"
+  }
+
+  assert {
+    condition     = output.aws.accounts["prod-workloads"].ou == "Adopted/Prod" && output.aws.accounts["staging-workloads"].ou == "Root" && output.aws.accounts["dev-workloads"].ou == "Workloads/Dev"
+    error_message = "With guardrails it moves under Adopted, without them it stays, and a new account goes under Workloads."
+  }
+  assert {
+    condition     = output.aws.accounts["prod-workloads"].account_id == "111122223333" && output.aws.accounts["dev-workloads"].account_id == null
+    error_message = "The account's ID comes from the config."
+  }
+  assert {
+    condition     = sort(keys(output.ci.adopted)) == tolist(["prod", "staging"]) && !contains(keys(output.ci.stacksets), "prod") && contains(keys(output.ci.stacksets), "dev") && output.ci.adopted["staging"].github_oidc
+    error_message = "CI's roles reach those accounts one by one, not by unit."
+  }
+}
+
+run "existing_account_settings_are_checked" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/existing-account-bad.yaml"
+  }
+  expect_failures = [output.environments]
+}

@@ -7,7 +7,8 @@ locals {
   # An organization that was there first keeps what it has on, and its accounts
   # stay out of Jumpstart's units and guardrails (docs/existing-setup.md).
   existing           = try(var.aws.existing, false)
-  protected_ou_paths = { for e in var.aws.protected_envs : e => "Workloads/${var.aws.scope_display[e]}" }
+  protected_ou_paths = { for e in var.aws.protected_envs : e => local.env_ous[e] if local.env_ous[e] != "Root" }
+  env_ous            = { for e in var.aws.protected_envs : e => try(var.aws.accounts["${e}-workloads"].ou, "Workloads/${var.aws.scope_display[e]}") }
 }
 
 resource "aws_organizations_organization" "this" {
@@ -71,7 +72,7 @@ locals {
 }
 
 resource "aws_organizations_account" "this" {
-  for_each = { for k, a in var.aws.accounts : k => a if a.create }
+  for_each = { for k, a in var.aws.accounts : k => a if a.create && try(a.account_id, null) == null }
 
   name                       = each.value.name
   email                      = each.value.email
@@ -193,7 +194,8 @@ resource "aws_cloudformation_stack_set_instance" "boundary" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Includes child OUs. Sandbox has its own instance (sandbox.tf).
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != var.aws.sandbox.ou]
+    # Includes child OUs. Sandbox and Adopted have their own (sandbox.tf,
+    # adopted.tf).
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains([var.aws.sandbox.ou, local.adopted_ou], k)]
   }
 }

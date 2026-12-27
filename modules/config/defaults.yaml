@@ -82,7 +82,10 @@ access_policy:
   - { system: google,     scope: "*",       role: "*",         approvers: [admin],      max_days: 7 }
 
 # Each environment deploys from main or from release tags (deploys_from). By
-# default, protected ones use release tags and the rest main.
+# default, protected ones use release tags and the rest main. With
+# existing_setup, account_id: "<12 digits>" runs one in an account the client
+# already had, and guardrails: true later moves it under Jumpstart's policies
+# (docs/existing-setup.md).
 environments:
   prod: { cidr: 10.10.0.0/16, azs: 3, protected: true }
   dev:  { cidr: 10.20.0.0/16, azs: 2, protected: false }

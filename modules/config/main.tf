@@ -93,7 +93,7 @@ locals {
       apply_role = "aws-${a.scope}-terraform-apply-role"
     } }
     stacksets = local.ci_repo == null ? {} : {
-      for s in distinct([for a in local.accounts : a.scope if a.ou != "Root"]) : s => {
+      for s in distinct([for a in local.accounts : a.scope if a.ou != "Root" && a.account_id == null]) : s => {
         name       = "aws-${s}-terraform-ci-stackset"
         plan_role  = "aws-${s}-terraform-plan-role"
         apply_role = "aws-${s}-terraform-apply-role"
@@ -102,6 +102,13 @@ locals {
         apply_subjects = contains(local.release_envs, s) ? local.ci_release_subjects[s] : local.ci_main_subjects
       }
     }
+    # The same roles in accounts the client already had, one StackSet each.
+    adopted = local.ci_repo == null ? {} : { for k, a in local.accounts : a.scope => {
+      plan_role      = "aws-${a.scope}-terraform-plan-role"
+      apply_role     = "aws-${a.scope}-terraform-apply-role"
+      apply_subjects = contains(local.release_envs, a.scope) ? local.ci_release_subjects[a.scope] : local.ci_main_subjects
+      github_oidc    = a.github_oidc
+    } if a.account_id != null }
     # The nightly drift check's settings.
     drift = local.drift
   }
@@ -273,6 +280,16 @@ locals {
   release_source = (local.releases_in.source_env != null ? local.releases_in.source_env
   : length(local.main_envs) == 1 ? local.main_envs[0] : null)
 
+  adopted_ou  = "Adopted"
+  adopted_ids = [for e in local.environments : tostring(e.account_id) if try(e.account_id, null) != null]
+  bad_adopted = concat(
+    length(local.adopted_ids) > 0 && !local.existing_setup ? ["account_id needs existing_setup: true"] : [],
+    [for id in local.adopted_ids : "account_id ${id} must be 12 digits, in quotes" if !can(regex("^[0-9]{12}$", id))],
+    length(local.adopted_ids) == length(distinct(local.adopted_ids)) ? [] : ["each environment needs an account of its own"],
+    flatten([for k, e in local.environments : [for key in ["guardrails", "github_oidc"] : "${k}: ${key} only goes with account_id" if can(e[key])] if try(e.account_id, null) == null]),
+    flatten([for k, e in local.environments : [for key in ["guardrails", "github_oidc"] : "${k}: ${key} must be true or false" if !contains([true, false], try(e[key], false))]]),
+  )
+
   # Accounts tied to a network mode, feature or runner package exist only with
   # it.
   accounts_base = merge(
@@ -282,15 +299,26 @@ locals {
       scope  = a.scope
       ou     = a.ou
       create = try(a.create, true)
+      # Only an environment runs in an account the client already had.
+      account_id  = null
+      guardrails  = true
+      github_oidc = false
       } if try(a.network_mode, local.network.mode) == local.network.mode
       && (try(a.feature, null) == null || try(local.features.org[a.feature], false) == true)
     && (try(a.runners, null) == null || (a.runners == "codebuild" && local.runners_codebuild)) },
-    { for e in local.env_names : "${e}-workloads" => {
+    { for e, env in local.environments : "${e}-workloads" => {
       key    = "${e}-workloads"
       name   = "${local.prefix}-${e}-workloads"
       scope  = e
-      ou     = "Workloads/${local.scope_display[e]}"
       create = true
+      # An account the client already had stays in its unit until guardrails is
+      # true, then moves under Adopted. Workloads would give it StackSets it has
+      # its own copy of.
+      ou = (try(env.account_id, null) == null ? "Workloads/${local.scope_display[e]}"
+      : try(env.guardrails, false) == true ? "${local.adopted_ou}/${local.scope_display[e]}" : "Root")
+      account_id  = try(tostring(env.account_id), null)
+      guardrails  = try(env.account_id, null) == null || try(env.guardrails, false) == true
+      github_oidc = try(env.github_oidc, false) == true
     } },
   )
   accounts = { for k, a in local.accounts_base : k => merge(a, {

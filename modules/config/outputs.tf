@@ -238,6 +238,11 @@ output "people" {
 
 output "environments" {
   value = local.environments
+
+  precondition {
+    condition     = length(local.bad_adopted) == 0
+    error_message = "Fix the environments that run in accounts you already had (docs/existing-setup.md): ${join("; ", local.bad_adopted)}."
+  }
 }
 
 output "network" {
@@ -331,6 +336,7 @@ output "aws" {
     accounts        = local.accounts
     top_ous         = local.top_ous
     child_ous       = local.child_ous
+    adopted_ou      = local.adopted_ou
     permission_sets = merge(local.permission_sets, local.sandbox_permission_sets)
     groups          = local.groups
     assignments     = local.assignments
