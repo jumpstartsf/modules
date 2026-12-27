@@ -52,6 +52,13 @@ changes are under `existing` in
 - **Your workloads stay where they are.** Jumpstart's environments are new
   accounts. Using one of your current accounts as an environment isn't supported,
   and its guardrails don't cover them. Move workloads over when it suits you.
+- **The audit log covers every account.** From the startup scale up, one
+  CloudTrail trail records the whole organization, your current accounts
+  included. If you already have a trail, AWS charges for the second copy; turn
+  Jumpstart's off with `features: { logs: { org_trail: false } }`.
+- **Your current accounts keep their own access.** Teams get roles in
+  Jumpstart's accounts only. Existing IAM users, access keys and app secrets
+  aren't found, rotated or removed.
 - **People are matched by email** in Google and AWS, and by username in GitHub.
   Someone whose address differs would get a second account, which the comment
   shows as one they gain.
