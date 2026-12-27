@@ -52,6 +52,36 @@ import {
   id = one(data.cloudflare_zones.existing.result).id
 }
 
+# With existing_setup: the settings and members jumpstart.yaml changes, so the
+# plan shows what each one is now.
+locals {
+  zone_id = one(data.cloudflare_zones.existing.result).id
+}
+
+import {
+  for_each = toset(module.cloudflare.existing.settings)
+  to       = module.cloudflare.cloudflare_zone_setting.this[each.key]
+  id       = "${local.zone_id}/${each.key}"
+}
+
+import {
+  for_each = { for i in [0] : tostring(i) => local.zone_id if module.cloudflare.existing.dnssec }
+  to       = module.cloudflare.cloudflare_zone_dnssec.this[tonumber(each.key)]
+  id       = each.value
+}
+
+import {
+  for_each = { for i in [0] : tostring(i) => local.zone_id if module.cloudflare.existing.bot_management }
+  to       = module.cloudflare.cloudflare_bot_management.this[tonumber(each.key)]
+  id       = each.value
+}
+
+import {
+  for_each = module.cloudflare.existing.members
+  to       = module.cloudflare.cloudflare_account_member.this[each.key]
+  id       = "${module.config.cloudflare.account_id}/${each.value}"
+}
+
 # Static sites, built from their repo on every push. Install Cloudflare's
 # GitHub app on the org first.
 module "pages" {

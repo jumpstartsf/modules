@@ -1,0 +1,141 @@
+# With existing_setup, an organization keeps what it has on, and its accounts
+# stay out of Jumpstart's guardrails. Run from modules/aws-organization:
+# terraform test
+
+mock_provider "aws" {}
+mock_provider "time" {}
+
+override_data {
+  target = data.aws_organizations_organization.current
+  values = {
+    accounts                      = []
+    aws_service_access_principals = ["controltower.amazonaws.com", "sso.amazonaws.com"]
+    enabled_policy_types          = ["TAG_POLICY"]
+  }
+}
+override_resource {
+  target          = aws_organizations_organization.this
+  override_during = plan
+  values          = { roots = [{ id = "r-abcd", arn = "", name = "Root", policy_types = [] }] }
+}
+override_resource {
+  target          = aws_organizations_organizational_unit.jumpstart
+  override_during = plan
+  values          = { id = "ou-abcd-12345678" }
+}
+
+run "config" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/existing-setup.yaml"
+  }
+}
+
+run "keeps_what_is_on" {
+  command = plan
+  variables {
+    aws = run.config.aws
+    ci  = run.config.ci
+  }
+
+  assert {
+    condition     = contains(aws_organizations_organization.this.aws_service_access_principals, "controltower.amazonaws.com") && contains(aws_organizations_organization.this.aws_service_access_principals, "guardduty.amazonaws.com")
+    error_message = "Services with trusted access keep it, next to the ones Jumpstart needs."
+  }
+  assert {
+    condition     = length(setsubtract(["TAG_POLICY", "SERVICE_CONTROL_POLICY"], aws_organizations_organization.this.enabled_policy_types)) == 0
+    error_message = "Policy types stay on. Turning one off detaches every policy of that type."
+  }
+  assert {
+    condition     = aws_organizations_policy_attachment.baseline.target_id == "ou-abcd-12345678" && alltrue([for ou in aws_organizations_organizational_unit.top : ou.parent_id == "ou-abcd-12345678"])
+    error_message = "Jumpstart's units and guardrails sit in a unit of their own, away from the accounts that were there."
+  }
+}
+
+run "new_client" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../../examples/acme/jumpstart.yaml"
+  }
+}
+
+run "new_client_starts_at_the_root" {
+  command = plan
+  variables {
+    aws = run.new_client.aws
+    ci  = run.new_client.ci
+  }
+
+  assert {
+    condition     = length(aws_organizations_organizational_unit.jumpstart) == 0 && aws_organizations_policy_attachment.baseline.target_id == "r-abcd" && !contains(aws_organizations_organization.this.aws_service_access_principals, "controltower.amazonaws.com")
+    error_message = "A new client's guardrails cover the whole organization, and only what Jumpstart uses is on."
+  }
+}
+
+# Production and staging run in accounts the client already had. Production has
+# guardrails on.
+run "accounts" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/existing-account.yaml"
+  }
+}
+
+run "takes_over_accounts_as_they_are" {
+  command = plan
+  variables {
+    aws = run.accounts.aws
+    ci  = run.accounts.ci
+  }
+  override_data {
+    target = data.aws_organizations_organization.current
+    values = {
+      master_account_id             = "999999999999"
+      aws_service_access_principals = []
+      enabled_policy_types          = []
+      accounts = [
+        { id = "999999999999", arn = "", name = "Main", email = "aws@oldco.example", status = "ACTIVE", joined_method = "", joined_timestamp = "" },
+        { id = "111122223333", arn = "", name = "Production", email = "prod@oldco.example", status = "ACTIVE", joined_method = "", joined_timestamp = "" },
+        { id = "444455556666", arn = "", name = "Staging", email = "staging@oldco.example", status = "ACTIVE", joined_method = "", joined_timestamp = "" },
+      ]
+    }
+  }
+  # Jumpstart says so while staging has no guardrails.
+  expect_failures = [check.adopted_guardrails]
+
+  assert {
+    condition     = output.adopted_accounts == { "prod-workloads" = "111122223333", "staging-workloads" = "444455556666" } && !contains(keys(aws_organizations_account.this), "prod-workloads") && contains(keys(aws_organizations_account.this), "dev-workloads")
+    error_message = "The accounts are imported, not made again."
+  }
+  assert {
+    condition     = aws_organizations_account.adopted["prod-workloads"].name == "Production" && aws_organizations_account.adopted["prod-workloads"].email == "prod@oldco.example"
+    error_message = "An account keeps its name and email. Changing either replaces it."
+  }
+  assert {
+    condition     = contains(keys(aws_organizations_organizational_unit.child), "Adopted/Prod") && !contains(keys(aws_organizations_organizational_unit.child), "Adopted/Staging") && keys(aws_organizations_policy_attachment.protected) == ["prod"]
+    error_message = "Only the account with guardrails gets a unit, and production's own guardrails with it."
+  }
+  assert {
+    condition     = alltrue([for s in aws_cloudformation_stack_set.adopted : !s.auto_deployment[0].enabled]) && alltrue([for i in aws_cloudformation_stack_set_instance.adopted : i.deployment_targets[0].account_filter_type == "INTERSECTION" && i.deployment_targets[0].organizational_unit_ids == toset(["r-abcd"])])
+    error_message = "Each StackSet reaches one account, never the others or new ones."
+  }
+  assert {
+    condition     = contains(keys(jsondecode(aws_cloudformation_stack_set.adopted["prod-workloads"].template_body).Resources), "GitHubOidc") && !contains(keys(jsondecode(aws_cloudformation_stack_set.adopted["staging-workloads"].template_body).Resources), "GitHubOidc") && strcontains(aws_cloudformation_stack_set.adopted["staging-workloads"].template_body, ":oidc-provider/token.actions.githubusercontent.com")
+    error_message = "With github_oidc: true, the roles trust the identity provider that was there."
+  }
+}
+
+run "an_account_must_be_in_the_organization" {
+  command = plan
+  variables {
+    aws = run.accounts.aws
+    ci  = run.accounts.ci
+  }
+  expect_failures = [aws_organizations_account.adopted, check.adopted_guardrails]
+}

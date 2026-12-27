@@ -5,6 +5,7 @@
 
 locals {
   cf         = var.cloudflare
+  existing   = try(var.cloudflare.existing, false)
   account_id = var.cloudflare.account_id
   zs         = var.cloudflare.zone_security
   # On once Google sign-in is configured.
@@ -36,14 +37,20 @@ resource "cloudflare_zone" "this" {
   }
 }
 
-resource "cloudflare_zone_setting" "this" {
-  for_each = {
+locals {
+  on_off = { "true" = "on", "false" = "off" }
+  # null leaves a setting as it is (docs/existing-setup.md).
+  zone_settings = { for k, v in {
     ssl                      = local.zs.ssl
     min_tls_version          = local.zs.min_tls_version
-    tls_1_3                  = local.zs.tls_1_3 ? "on" : "off"
-    always_use_https         = local.zs.always_use_https ? "on" : "off"
-    automatic_https_rewrites = local.zs.automatic_https_rewrites ? "on" : "off"
-  }
+    tls_1_3                  = try(local.on_off[tostring(local.zs.tls_1_3)], null)
+    always_use_https         = try(local.on_off[tostring(local.zs.always_use_https)], null)
+    automatic_https_rewrites = try(local.on_off[tostring(local.zs.automatic_https_rewrites)], null)
+  } : k => v if v != null }
+}
+
+resource "cloudflare_zone_setting" "this" {
+  for_each   = local.zone_settings
   zone_id    = cloudflare_zone.this.id
   setting_id = each.key
   value      = each.value
@@ -51,7 +58,7 @@ resource "cloudflare_zone_setting" "this" {
 
 # Browsers remember HSTS for max_age. Turn it on after a week of clean HTTPS.
 resource "cloudflare_zone_setting" "hsts" {
-  count      = local.zs.hsts ? 1 : 0
+  count      = local.zs.hsts == true ? 1 : 0
   zone_id    = cloudflare_zone.this.id
   setting_id = "security_header"
   value = {
@@ -67,13 +74,14 @@ resource "cloudflare_zone_setting" "hsts" {
 
 # Add the DS record from the output at your registrar to finish DNSSEC.
 resource "cloudflare_zone_dnssec" "this" {
-  count   = local.zs.dnssec ? 1 : 0
+  count   = local.zs.dnssec == true ? 1 : 0
   zone_id = cloudflare_zone.this.id
   status  = "active"
 }
 
 # Bot Fight Mode needs enable_js.
 resource "cloudflare_bot_management" "this" {
+  count      = local.zs.bot_fight_mode == null ? 0 : 1
   zone_id    = cloudflare_zone.this.id
   fight_mode = local.zs.bot_fight_mode
   enable_js  = local.zs.bot_fight_mode
@@ -84,6 +92,12 @@ resource "cloudflare_bot_management" "this" {
 # The accounts in cloudflare.super_admins are left alone.
 
 data "cloudflare_account_roles" "all" {
+  account_id = local.account_id
+}
+
+# People who were on the dashboard before Jumpstart, for the stack to import.
+data "cloudflare_account_members" "existing" {
+  count      = local.existing ? 1 : 0
   account_id = local.account_id
 }
 

@@ -4,16 +4,21 @@
 
 locals {
   ci_role_arn_pattern = "arn:aws:iam::*:role/${var.aws.ci_role_pattern}"
-  protected_ou_paths  = { for e in var.aws.protected_envs : e => "Workloads/${var.aws.scope_display[e]}" }
+  # An organization that was there first keeps what it has on, and its accounts
+  # stay out of Jumpstart's units and guardrails (docs/existing-setup.md).
+  existing           = try(var.aws.existing, false)
+  protected_ou_paths = { for e in var.aws.protected_envs : e => local.env_ous[e] if local.env_ous[e] != "Root" }
+  env_ous            = { for e in var.aws.protected_envs : e => try(var.aws.accounts["${e}-workloads"].ou, "Workloads/${var.aws.scope_display[e]}") }
 }
 
 resource "aws_organizations_organization" "this" {
   feature_set = "ALL"
-  enabled_policy_types = concat(
+  enabled_policy_types = setunion(
+    local.existing ? data.aws_organizations_organization.current.enabled_policy_types : [],
     ["SERVICE_CONTROL_POLICY"],
     var.aws.data_perimeter_rcp != null ? ["RESOURCE_CONTROL_POLICY"] : [],
   )
-  aws_service_access_principals = sort(concat(var.aws.cross_account_backup ? ["backup.amazonaws.com"] : [], [
+  aws_service_access_principals = setunion(local.existing ? data.aws_organizations_organization.current.aws_service_access_principals : [], var.aws.cross_account_backup ? ["backup.amazonaws.com"] : [], [
     "access-analyzer.amazonaws.com",
     "cloudtrail.amazonaws.com",
     "config.amazonaws.com",
@@ -23,15 +28,25 @@ resource "aws_organizations_organization" "this" {
     "ram.amazonaws.com",
     "securityhub.amazonaws.com",
     "sso.amazonaws.com",
-  ]))
+  ])
 
   lifecycle {
     prevent_destroy = true
   }
 }
 
+# In an existing organization, everything Jumpstart makes sits in one unit of its
+# own.
+resource "aws_organizations_organizational_unit" "jumpstart" {
+  count     = local.existing ? 1 : 0
+  name      = "Jumpstart"
+  parent_id = aws_organizations_organization.this.roots[0].id
+  tags      = var.tags
+}
+
 locals {
-  root_id = aws_organizations_organization.this.roots[0].id
+  # Where the units and the guardrails for every account start.
+  root_id = local.existing ? aws_organizations_organizational_unit.jumpstart[0].id : aws_organizations_organization.this.roots[0].id
 }
 
 resource "aws_organizations_organizational_unit" "top" {
@@ -57,7 +72,7 @@ locals {
 }
 
 resource "aws_organizations_account" "this" {
-  for_each = { for k, a in var.aws.accounts : k => a if a.create }
+  for_each = { for k, a in var.aws.accounts : k => a if a.create && try(a.account_id, null) == null }
 
   name                       = each.value.name
   email                      = each.value.email
@@ -179,7 +194,8 @@ resource "aws_cloudformation_stack_set_instance" "boundary" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Includes child OUs. Sandbox has its own instance (sandbox.tf).
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if k != var.aws.sandbox.ou]
+    # Includes child OUs. Sandbox and Adopted have their own (sandbox.tf,
+    # adopted.tf).
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains([var.aws.sandbox.ou, local.adopted_ou], k)]
   }
 }

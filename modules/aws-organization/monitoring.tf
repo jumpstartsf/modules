@@ -195,8 +195,9 @@ resource "aws_cloudformation_stack_set_instance" "monitoring" {
   stack_set_instance_region = var.aws.primary_region
 
   deployment_targets {
-    # Suspended and Sandbox accounts aren't monitored.
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou], k)]
+    # Suspended and Sandbox accounts aren't monitored. Adopted has its own
+    # StackSet (adopted.tf).
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou, local.adopted_ou], k)]
     # The hub account can't link to itself.
     account_filter_type = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
     accounts            = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
@@ -210,7 +211,7 @@ resource "aws_cloudformation_stack_instances" "monitoring_regions" {
   regions        = local.monitoring_other_regions
 
   deployment_targets {
-    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou], k)]
+    organizational_unit_ids = [for k in var.aws.top_ous : local.ou_ids[k] if !contains(["Suspended", var.aws.sandbox.ou, local.adopted_ou], k)]
     account_filter_type     = length(local.monitoring_skip) == 0 ? null : "DIFFERENCE"
     accounts                = length(local.monitoring_skip) == 0 ? null : local.monitoring_skip
   }

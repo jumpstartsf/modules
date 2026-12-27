@@ -10,6 +10,7 @@ output "account_ids" {
   description = "Account key (as in config) to account ID, including the management account and people's sandbox accounts (sandbox-<name>)."
   value = merge(
     { for k, a in aws_organizations_account.this : k => a.id },
+    { for k, a in aws_organizations_account.adopted : k => a.id },
     { for k, a in aws_organizations_account.sandbox : k => a.id },
     { for k, a in var.aws.accounts : k => aws_organizations_organization.this.master_account_id if !a.create },
   )
@@ -29,11 +30,17 @@ output "ci_role_arns" {
   description = "Account key to the plan and apply role ARNs GitHub Actions signs in to there."
   value = { for k, id in merge(
     { for k, a in aws_organizations_account.this : k => a.id },
+    { for k, a in aws_organizations_account.adopted : k => a.id },
     { for k, a in var.aws.accounts : k => aws_organizations_organization.this.master_account_id if !a.create },
     ) : k => {
     plan  = "arn:aws:iam::${id}:role/${var.ci.accounts[k].plan_role}"
     apply = "arn:aws:iam::${id}:role/${var.ci.accounts[k].apply_role}"
   } if var.ci != null }
+}
+
+output "adopted_accounts" {
+  description = "Account key to the ID of each environment's account that was there before Jumpstart, for the stack to import. An ID that isn't in the organization is left out, and fails the account's own check."
+  value       = { for k, a in local.adopted : k => a.account_id if contains(keys(local.live_accounts), a.account_id) }
 }
 
 output "ou_ids" {

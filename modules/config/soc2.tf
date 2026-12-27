@@ -95,7 +95,7 @@ locals {
       id       = "github_2fa"
       title    = "GitHub requires two-factor authentication"
       criteria = ["CC6.1"]
-      pass     = local.github.org_settings.two_factor_required
+      pass     = local.github.org_settings.two_factor_required == true
       fix      = "Set github.org_settings.two_factor_required: true. Once enforced, the github stack also fails until the org's own setting is on."
     },
     {
@@ -123,14 +123,14 @@ locals {
       id       = "dependabot"
       title    = "Dependabot alerts and security updates on"
       criteria = ["CC7.1"]
-      pass     = local.github.org_settings.dependabot_alerts && local.github.org_settings.dependabot_security_updates
+      pass     = local.github.org_settings.dependabot_alerts == true && local.github.org_settings.dependabot_security_updates == true
       fix      = "Set github.org_settings.dependabot_alerts and dependabot_security_updates to true."
     },
     {
       id       = "tls"
       title    = "Cloudflare: Full (strict) TLS, 1.2 or above, Always Use HTTPS"
       criteria = ["CC6.7"]
-      pass     = local.soc2_zone.ssl == "strict" && local.soc2_zone.always_use_https && contains(["1.2", "1.3"], tostring(local.soc2_zone.min_tls_version))
+      pass     = local.soc2_zone.ssl == "strict" && local.soc2_zone.always_use_https == true && try(contains(["1.2", "1.3"], tostring(local.soc2_zone.min_tls_version)), false)
       fix      = "Set cloudflare.zone_security ssl: strict, min_tls_version: \"1.2\" and always_use_https: true."
     },
     {

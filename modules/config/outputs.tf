@@ -144,6 +144,16 @@ output "client" {
   }
 }
 
+output "existing_setup" {
+  description = "Whether the client had a setup before Jumpstart, whose settings are kept (docs/existing-setup.md)."
+  value       = local.existing_setup
+
+  precondition {
+    condition     = contains([true, false], local.existing_in)
+    error_message = "existing_setup must be true or false."
+  }
+}
+
 output "jumpstart" {
   description = "How much Jumpstart may reach (docs/monitoring.md): mode, whether its engineers may hold grants, who approves them, and the engineers listed in people."
   value = {
@@ -228,6 +238,11 @@ output "people" {
 
 output "environments" {
   value = local.environments
+
+  precondition {
+    condition     = length(local.bad_adopted) == 0
+    error_message = "Fix the environments that run in accounts you already had (docs/existing-setup.md): ${join("; ", local.bad_adopted)}."
+  }
 }
 
 output "network" {
@@ -312,6 +327,7 @@ output "ci" {
 output "aws" {
   description = "Everything the AWS stacks build, already named."
   value = {
+    existing        = local.existing_setup
     primary_region  = local.client.regions.primary
     state_region    = coalesce(try(local.client.regions.state, null), local.client.regions.primary)
     allowed_regions = local.client.regions.allowed
@@ -320,6 +336,7 @@ output "aws" {
     accounts        = local.accounts
     top_ous         = local.top_ous
     child_ous       = local.child_ous
+    adopted_ou      = local.adopted_ou
     permission_sets = merge(local.permission_sets, local.sandbox_permission_sets)
     groups          = local.groups
     assignments     = local.assignments
