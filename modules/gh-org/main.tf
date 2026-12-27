@@ -2,8 +2,37 @@
 # teams, repos and who can reach them, and the rules that protect main and
 # release tags. Changes made by hand in GitHub are put back on the next apply.
 
+# Repos that may have been there before Jumpstart. One that doesn't exist yet
+# reads as null.
+data "github_repository" "existing" {
+  for_each  = try(var.github.existing, false) ? var.github.repos : {}
+  full_name = "${var.github.org}/${each.key}"
+}
+
+data "github_repository_environments" "existing" {
+  for_each   = { for n, r in local.live : n => r if local.paid && length(var.github.repos[n].environments) > 0 }
+  repository = each.key
+}
+
 locals {
-  gh   = var.github
+  # An org that was there first keeps its settings, repos and access until
+  # jumpstart.yaml says otherwise (docs/existing-setup.md).
+  existing = try(var.github.existing, false)
+  live     = { for n, r in data.github_repository.existing : n => r if try(r.repo_id, null) != null }
+  gh = merge(var.github, {
+    repos = { for n, r in var.github.repos : n => merge(r, {
+      visibility  = coalesce(r.visibility, try(local.live[n].visibility, null), "private")
+      description = r.description != null ? r.description : try(local.live[n].description, "")
+      topics      = r.topics != null ? r.topics : try(local.live[n].topics, [])
+      wiki        = try(local.live[n].has_wiki, false)
+      projects    = try(local.live[n].has_projects, false)
+      issues      = try(local.live[n].has_issues, true)
+    }) }
+  })
+  # A setting of the org: the config's, else as it is now.
+  org_now = data.github_organization.this
+  org     = local.gh.org_settings
+
   rs   = var.github.default_branch_ruleset
   tags = var.github.tag_ruleset
   # GitHub Free only enforces rules on public repos, one repo at a time.
@@ -52,22 +81,41 @@ locals {
 
 # ---- Organization ------------------------------------------------------------
 
+locals {
+  create_private = coalesce(local.org.members_can_create_private_repos, local.org_now.members_can_create_private_repositories, false)
+  create_public  = coalesce(local.org.members_can_create_public_repos, local.org_now.members_can_create_public_repositories, false)
+}
+
+# An existing org's settings are left alone until github.org_settings is in
+# jumpstart.yaml.
 resource "github_organization_settings" "this" {
+  count = try(local.gh.manage_org_settings, true) ? 1 : 0
+
   billing_email                           = local.gh.billing_email
-  default_repository_permission           = local.gh.org_settings.base_permission
-  members_can_create_repositories         = local.gh.org_settings.members_can_create_private_repos || local.gh.org_settings.members_can_create_public_repos
-  members_can_create_public_repositories  = local.gh.org_settings.members_can_create_public_repos
-  members_can_create_private_repositories = local.gh.org_settings.members_can_create_private_repos
-  members_can_create_pages                = false
-  members_can_create_public_pages         = false
-  members_can_create_private_pages        = false
-  members_can_fork_private_repositories   = false
+  default_repository_permission           = coalesce(local.org.base_permission, local.org_now.default_repository_permission, "none")
+  members_can_create_repositories         = local.create_private || local.create_public
+  members_can_create_public_repositories  = local.create_public
+  members_can_create_private_repositories = local.create_private
+  members_can_create_pages                = local.existing ? local.org_now.members_can_create_pages : false
+  members_can_create_public_pages         = local.existing ? local.org_now.members_can_create_public_pages : false
+  members_can_create_private_pages        = local.existing ? local.org_now.members_can_create_private_pages : false
+  members_can_fork_private_repositories   = local.existing ? local.org_now.members_can_fork_private_repositories : false
   has_organization_projects               = true
   has_repository_projects                 = false
 
-  dependabot_alerts_enabled_for_new_repositories           = local.gh.org_settings.dependabot_alerts
-  dependabot_security_updates_enabled_for_new_repositories = local.gh.org_settings.dependabot_security_updates
-  dependency_graph_enabled_for_new_repositories            = true
+  dependabot_alerts_enabled_for_new_repositories           = coalesce(local.org.dependabot_alerts, local.org_now.dependabot_alerts_enabled_for_new_repositories, false)
+  dependabot_security_updates_enabled_for_new_repositories = coalesce(local.org.dependabot_security_updates, local.org_now.dependabot_security_updates_enabled_for_new_repositories, false)
+  dependency_graph_enabled_for_new_repositories            = local.existing ? local.org_now.dependency_graph_enabled_for_new_repositories : true
+
+  lifecycle {
+    # The org's own profile, and what this module doesn't decide.
+    ignore_changes = [
+      company, email, twitter_username, location, name, description, blog,
+      has_organization_projects, has_repository_projects, members_can_create_internal_repositories, web_commit_signoff_required,
+      advanced_security_enabled_for_new_repositories, secret_scanning_enabled_for_new_repositories,
+      secret_scanning_push_protection_enabled_for_new_repositories,
+    ]
+  }
 }
 
 # Someone has to turn on two-factor authentication by hand, in the org's
@@ -148,9 +196,9 @@ resource "github_repository" "this" {
   visibility  = each.value.visibility
   topics      = each.value.topics
 
-  has_issues   = true
-  has_wiki     = false
-  has_projects = false
+  has_issues   = each.value.issues
+  has_wiki     = each.value.wiki
+  has_projects = each.value.projects
   auto_init    = true
 
   allow_squash_merge          = true
@@ -169,6 +217,8 @@ resource "github_repository" "this" {
       allow_squash_merge, allow_merge_commit, allow_rebase_merge, allow_auto_merge,
       allow_update_branch, squash_merge_commit_title, squash_merge_commit_message,
       merge_commit_title, merge_commit_message, delete_branch_on_merge,
+      # What a repo that was there first may have.
+      archived, has_discussions, homepage_url, is_template, pages,
     ]
   }
 }
@@ -193,15 +243,15 @@ locals {
 
 check "merge_settings" {
   assert {
-    condition     = length(local.merge_settings_drift) == 0
+    condition     = local.existing || length(local.merge_settings_drift) == 0
     error_message = "Merge settings in ${join(", ", local.merge_settings_drift)} were changed by hand and no longer match the config. Terraform doesn't change them after it creates a repo: set them back under the repo's Settings > General > Pull Requests."
   }
 }
 
 # Who can reach each repo: teams, and people with an active grant. Access added
-# by hand is removed.
+# by hand is removed, except in an existing setup.
 resource "github_repository_collaborators" "this" {
-  for_each   = local.gh.repos
+  for_each   = local.existing ? {} : local.gh.repos
   repository = github_repository.this[each.key].name
 
   dynamic "team" {
@@ -219,6 +269,25 @@ resource "github_repository_collaborators" "this" {
       permission = user.value
     }
   }
+
+  depends_on = [github_membership.this]
+}
+
+# In an existing setup, only added to who has access already.
+resource "github_team_repository" "this" {
+  for_each = merge(concat([{}], [for n, r in local.gh.repos : { for t, p in r.teams : "${n}/${t}" => { repo = n, team = t, permission = p } } if local.existing])...)
+
+  repository = github_repository.this[each.value.repo].name
+  team_id    = github_team.this[each.value.team].id
+  permission = each.value.permission
+}
+
+resource "github_repository_collaborator" "this" {
+  for_each = merge(concat([{}], [for n, r in local.gh.repos : { for u, p in r.users : "${n}/${u}" => { repo = n, user = u, permission = p } } if local.existing])...)
+
+  repository = github_repository.this[each.value.repo].name
+  username   = each.value.user
+  permission = each.value.permission
 
   depends_on = [github_membership.this]
 }
@@ -267,7 +336,8 @@ resource "github_actions_variable" "this" {
 # ---- Rulesets ----------------------------------------------------------------
 
 # Every repo's default branch: changes only through an approved pull request,
-# no force-push or deletion, squash merges only.
+# no force-push or deletion, squash merges only. In an existing setup, only the
+# repos in github.repos.
 resource "github_organization_ruleset" "default_branch" {
   count       = local.paid ? 1 : 0
   name        = "gh-org-default-branch-ruleset"
@@ -280,7 +350,7 @@ resource "github_organization_ruleset" "default_branch" {
       exclude = []
     }
     repository_name {
-      include = ["~ALL"]
+      include = local.existing ? sort(keys(local.gh.repos)) : ["~ALL"]
       exclude = []
     }
   }
@@ -314,7 +384,7 @@ resource "github_organization_ruleset" "tags" {
       exclude = []
     }
     repository_name {
-      include = ["~ALL"]
+      include = local.existing ? sort(keys(local.gh.repos)) : ["~ALL"]
       exclude = []
     }
   }

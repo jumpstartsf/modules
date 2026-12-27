@@ -4,16 +4,20 @@
 
 locals {
   ci_role_arn_pattern = "arn:aws:iam::*:role/${var.aws.ci_role_pattern}"
-  protected_ou_paths  = { for e in var.aws.protected_envs : e => "Workloads/${var.aws.scope_display[e]}" }
+  # An organization that was there first keeps what it has on, and its accounts
+  # stay out of Jumpstart's units and guardrails (docs/existing-setup.md).
+  existing           = try(var.aws.existing, false)
+  protected_ou_paths = { for e in var.aws.protected_envs : e => "Workloads/${var.aws.scope_display[e]}" }
 }
 
 resource "aws_organizations_organization" "this" {
   feature_set = "ALL"
-  enabled_policy_types = concat(
+  enabled_policy_types = setunion(
+    local.existing ? data.aws_organizations_organization.current.enabled_policy_types : [],
     ["SERVICE_CONTROL_POLICY"],
     var.aws.data_perimeter_rcp != null ? ["RESOURCE_CONTROL_POLICY"] : [],
   )
-  aws_service_access_principals = sort(concat(var.aws.cross_account_backup ? ["backup.amazonaws.com"] : [], [
+  aws_service_access_principals = setunion(local.existing ? data.aws_organizations_organization.current.aws_service_access_principals : [], var.aws.cross_account_backup ? ["backup.amazonaws.com"] : [], [
     "access-analyzer.amazonaws.com",
     "cloudtrail.amazonaws.com",
     "config.amazonaws.com",
@@ -23,15 +27,25 @@ resource "aws_organizations_organization" "this" {
     "ram.amazonaws.com",
     "securityhub.amazonaws.com",
     "sso.amazonaws.com",
-  ]))
+  ])
 
   lifecycle {
     prevent_destroy = true
   }
 }
 
+# In an existing organization, everything Jumpstart makes sits in one unit of its
+# own.
+resource "aws_organizations_organizational_unit" "jumpstart" {
+  count     = local.existing ? 1 : 0
+  name      = "Jumpstart"
+  parent_id = aws_organizations_organization.this.roots[0].id
+  tags      = var.tags
+}
+
 locals {
-  root_id = aws_organizations_organization.this.roots[0].id
+  # Where the units and the guardrails for every account start.
+  root_id = local.existing ? aws_organizations_organizational_unit.jumpstart[0].id : aws_organizations_organization.this.roots[0].id
 }
 
 resource "aws_organizations_organizational_unit" "top" {

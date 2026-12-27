@@ -3,6 +3,11 @@
 # modules/config/defaults.yaml, and a complete example in its
 # examples/acme/jumpstart.yaml.
 
+# Already using AWS, Google, GitHub or Cloudflare? This keeps the settings you
+# have, and the first pull request shows what would change (Jumpstart's
+# docs/existing-setup.md). Leave it on once it's on.
+# existing_setup: true
+
 # free | startup | growth | enterprise: which paid AWS features run, such as
 # GuardDuty, the org trail, backups, standby databases and WAF. free keeps the
 # foundation at $0 in AWS costs. Change single switches under features:.

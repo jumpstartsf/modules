@@ -1,6 +1,12 @@
 # Every setting and its default. Override any of them in your
 # infra/jumpstart.yaml.
 
+# true when you already use AWS, Google, GitHub or Cloudflare
+# (docs/existing-setup.md). Jumpstart then adds its own accounts, groups and
+# rules next to what you have, and keeps every setting you have until you set it
+# here. Leave it on: turning it off later moves accounts and changes settings.
+existing_setup: false
+
 client:
   regions:
     primary: us-west-2
@@ -412,6 +418,28 @@ scales:
     service: { min_tasks: 3, scale_on_requests: true, deployment: blue-green, container_insights: enhanced, waf: true }
     org: { extra_ous: [Suspended, Sandbox, PolicyStaging], backup_account: true }
     network: { mode: hub }
+
+# What existing_setup: true changes from the defaults. null leaves the setting as
+# it is in your account. Anything you set in jumpstart.yaml wins.
+existing:
+  features:
+    security: { guardduty: false } # it would enroll your current accounts too
+    sandbox: { enabled: false }
+  drift: { unmanaged: false }      # otherwise it lists everything you had before
+  org_settings:                    # GitHub's
+    base_permission: null
+    members_can_create_public_repos: null
+    members_can_create_private_repos: null
+    dependabot_alerts: null
+    dependabot_security_updates: null
+  zone_security:
+    ssl: null
+    min_tls_version: null
+    tls_1_3: null
+    always_use_https: null
+    automatic_https_rewrites: null
+    dnssec: null
+    bot_fight_mode: null
 
 # CI/CD on GitHub Actions. It signs in to AWS with GitHub OIDC, so there are no
 # cloud keys to store.

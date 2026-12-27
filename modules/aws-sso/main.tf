@@ -43,6 +43,19 @@ resource "aws_identitystore_user" "this" {
     primary = true
     type    = "work"
   }
+
+  lifecycle {
+    # What someone's profile already holds.
+    ignore_changes = [
+      addresses, locale, nickname, phone_numbers, preferred_language, profile_url, timezone, title, user_type,
+    ]
+  }
+}
+
+# People who had an AWS sign-in before Jumpstart, for the stack to import.
+data "aws_identitystore_users" "existing" {
+  count             = try(var.aws.existing, false) ? 1 : 0
+  identity_store_id = local.identity_store_id
 }
 
 resource "aws_identitystore_group" "this" {

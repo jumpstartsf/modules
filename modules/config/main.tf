@@ -5,6 +5,11 @@ locals {
   d = yamldecode(file(coalesce(var.defaults_file, "${path.module}/defaults.yaml")))
   c = yamldecode(file(var.config_file))
 
+  # Keeps what the client already has (docs/existing-setup.md).
+  existing_in    = try(local.c.existing_setup, local.d.existing_setup)
+  existing_setup = local.existing_in == true
+  existing       = { for k, v in local.d.existing : k => v if local.existing_setup }
+
   # ---- merge ---------------------------------------------------------------
 
   client = merge(local.d.client, local.c.client, {
@@ -22,12 +27,13 @@ locals {
   tags         = merge(local.d.tags, try(local.c.tags, {}), { org = local.prefix })
 
   # ---- scale and features ----------------------------------------------------
-  # The defaults, then the scale's preset, then the client's own switches.
+  # The defaults, then the scale's preset, then what an existing setup leaves
+  # off, then the client's own switches.
 
   scale  = try(local.c.scale, local.d.scale)
   preset = try(local.d.scales[local.scale], {})
   features = { for group, defaults in local.d.features : group => {
-    for k, v in merge(defaults, try(local.preset[group], {}), try(local.c.features[group], {})) : k => v
+    for k, v in merge(defaults, try(local.preset[group], {}), try(local.existing.features[group], {}), try(local.c.features[group], {})) : k => v
     if contains(keys(defaults), k)
   } }
 
@@ -47,7 +53,9 @@ locals {
   }
 
   github = merge(local.d.github, try(local.c.github, {}), {
-    org_settings           = merge(local.d.github.org_settings, try(local.c.github.org_settings, {}))
+    org_settings = merge(local.d.github.org_settings, try(local.existing.org_settings, {}), try(local.c.github.org_settings, {}))
+    # An existing org keeps its settings until org_settings is in the config.
+    manage_org_settings    = !local.existing_setup || try(local.c.github.org_settings, null) != null
     merge                  = merge(local.d.github.merge, try(local.c.github.merge, {}))
     default_branch_ruleset = merge(local.d.github.default_branch_ruleset, try(local.c.github.default_branch_ruleset, {}))
     tag_ruleset            = merge(local.d.github.tag_ruleset, try(local.c.github.tag_ruleset, {}))
@@ -201,7 +209,7 @@ locals {
   }
 
   cloudflare = merge(local.d.cloudflare, try(local.c.cloudflare, {}), {
-    zone_security = merge(local.d.cloudflare.zone_security, try(local.c.cloudflare.zone_security, {}))
+    zone_security = merge(local.d.cloudflare.zone_security, try(local.existing.zone_security, {}), try(local.c.cloudflare.zone_security, {}))
     roles         = { for k, v in merge(local.d.cloudflare.roles, try(local.c.cloudflare.roles, {})) : k => v if v != null }
     access_apps   = merge(local.d.cloudflare.access_apps, try(local.c.cloudflare.access_apps, {}))
     access_portal = merge(local.d.cloudflare.access_portal, try(local.c.cloudflare.access_portal, {}))
@@ -710,7 +718,7 @@ locals {
   )
 
   # ---- Drift (docs/drift.md) -------------------------------------------------
-  drift_in = merge(local.d.drift, try(local.c.drift, {}))
+  drift_in = merge(local.d.drift, try(local.existing.drift, {}), try(local.c.drift, {}))
   # What the nightly check reads: who hears about it and what it leaves out.
   drift = {
     unmanaged = local.drift_in.unmanaged
@@ -905,6 +913,7 @@ locals {
   ))
 
   google = {
+    existing     = local.existing_setup
     domain       = local.client.domain
     schema_name  = "jumpstart"
     github_field = local.identity.github_username_attribute
@@ -1009,9 +1018,10 @@ locals {
   } : k => jsonencode(labels) if length(labels) > 0 } }
 
   github_repos = { for name, r in local.github.repos : name => {
-    visibility  = try(r.visibility, "private")
-    description = try(r.description, "")
-    topics      = try(tolist(r.topics), [])
+    # null, only with existing_setup: as it is on GitHub.
+    visibility  = try(r.visibility, local.existing_setup ? null : "private")
+    description = try(r.description, local.existing_setup ? null : "")
+    topics      = try(tolist(r.topics), local.existing_setup ? null : [])
     # Each service's deploy workflow reports "<service> ready" on every pull
     # request.
     required_checks = distinct(concat(
@@ -1042,6 +1052,7 @@ locals {
   } }
 
   github_out = merge(local.github, {
+    existing      = local.existing_setup
     billing_email = replace(local.github.billing_email, "{domain}", local.client.domain)
     # Once the release app is set, only it creates release tags.
     tag_ruleset = merge(local.github.tag_ruleset, {
@@ -1087,6 +1098,7 @@ locals {
   ))
 
   cloudflare_out = merge(local.cloudflare, {
+    existing = local.existing_setup
     # How people sign in: saml, oauth, or null when not set up yet.
     sign_in = local.cf_sign_in
     # What to enter in the Google SAML app. Null until cloudflare.team is set.

@@ -12,3 +12,8 @@ output "admin_assignments" {
   description = "<role>/<email> -> role assignment ID, for the Google admin roles Terraform manages."
   value       = { for k, a in googleworkspace_role_assignment.admin : k => a.id }
 }
+
+output "existing_users" {
+  description = "People who had an account before Jumpstart, for the stack to import: email -> import ID. Empty without existing_setup."
+  value       = { for email, u in local.existing_users : email => u.primary_email }
+}

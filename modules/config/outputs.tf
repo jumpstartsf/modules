@@ -144,6 +144,16 @@ output "client" {
   }
 }
 
+output "existing_setup" {
+  description = "Whether the client had a setup before Jumpstart, whose settings are kept (docs/existing-setup.md)."
+  value       = local.existing_setup
+
+  precondition {
+    condition     = contains([true, false], local.existing_in)
+    error_message = "existing_setup must be true or false."
+  }
+}
+
 output "jumpstart" {
   description = "How much Jumpstart may reach (docs/monitoring.md): mode, whether its engineers may hold grants, who approves them, and the engineers listed in people."
   value = {
@@ -312,6 +322,7 @@ output "ci" {
 output "aws" {
   description = "Everything the AWS stacks build, already named."
   value = {
+    existing        = local.existing_setup
     primary_region  = local.client.regions.primary
     state_region    = coalesce(try(local.client.regions.state, null), local.client.regions.primary)
     allowed_regions = local.client.regions.allowed

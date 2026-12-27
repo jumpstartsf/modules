@@ -52,6 +52,13 @@ provider "googleworkspace" {
   ]
 }
 
+# With existing_setup: people who already have a Google account.
+import {
+  for_each = module.identity.existing_users
+  to       = module.identity.googleworkspace_user.this[each.key]
+  id       = each.value
+}
+
 module "identity" {
   source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1"
   google = module.config.google

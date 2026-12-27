@@ -96,6 +96,12 @@ resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://${local.github}"
   client_id_list = ["sts.amazonaws.com"]
   tags           = var.tags
+
+  lifecycle {
+    # An account has one provider for GitHub. One that was there first keeps
+    # its audiences and tags.
+    ignore_changes = [client_id_list, tags, tags_all]
+  }
 }
 
 locals {
