@@ -9,6 +9,10 @@ until you ask for something else.
 existing_setup: true
 ```
 
+**Not supported: AWS Control Tower.** It manages accounts, units and guardrails
+too, and the two would undo each other's work. Don't start with an organization
+that uses it ([check here](https://console.aws.amazon.com/controltower/home)).
+
 Leave it on for good. Turning it off later moves accounts and resets settings to
 Jumpstart's defaults.
 
@@ -89,10 +93,9 @@ the account has no guardrails. To undo it, move the account back in
 [AWS Organizations](https://console.aws.amazon.com/organizations/v2/home/accounts),
 then take `guardrails` out.
 
-Two things the comment can't see. Reading data in another region, such as a file
+The comment can't see everything. Reading data in another region, such as a file
 in S3, isn't in the history AWS keeps, so check any region it says the account
-pays for. And if AWS Control Tower runs the account, leave guardrails off:
-moving it out of its OU breaks Control Tower's own.
+pays for.
 
 ## Good to know
 
