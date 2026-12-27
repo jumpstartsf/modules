@@ -73,5 +73,5 @@ cat <<END
 
 2. In AWS CloudShell, in account $account, run
 
-bash <(curl -fsSL https://raw.githubusercontent.com/jumpstartsf/modules/v1/modules/aws-siem/setup/connect.sh) google --account $account --region $region --audience //iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/providers/$provider --service-account $sa --admin $admin
+bash <(curl -fsSL https://raw.githubusercontent.com/jumpstartsf/modules/v1/setup/siem/connect.sh) google --account $account --region $region --audience //iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/providers/$provider --service-account $sa --admin $admin
 END

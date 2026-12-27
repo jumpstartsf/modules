@@ -1,5 +1,5 @@
-# Checks every change: format, validate, module tests, runner and SIEM tests, a
-# Trivy scan and a secret scan.
+# Checks every change: format, validate, module tests, runner and script tests,
+# a Trivy scan and a secret scan.
 name: ci
 
 on:
@@ -20,7 +20,7 @@ jobs:
       check_command: |
         (cd runners/onprem && python3 -m unittest test_bridge.py)
         node="$(command -v node || ls -d /home/runner/externals/node2[2-9]/bin/node | tail -1)"
-        "$node" --test modules/aws-siem/test/*.test.mjs
+        "$node" --test setup/siem/*.test.mjs
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:

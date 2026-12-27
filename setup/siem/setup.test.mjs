@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const setup = new URL("../setup/", import.meta.url).pathname;
+const setup = new URL("./", import.meta.url).pathname;
 const LOG = "333333333333";
 // Made up, and must never show in the output.
 const PEM = "made-up key\n", HOOK = "made-up hook value";
@@ -90,7 +90,7 @@ test("google: trusts only the collector's role, and the command it prints works"
   assert.match(r.calls, /attribute\.aws_role\/aws-security-siem-collect-role --role=roles\/iam\.serviceAccountTokenCreator/);
   assert.match(r.out, /Client ID: +1234567890/);
   // The printed command's arguments, given to the script it names.
-  const args = /setup\/connect\.sh\) (.+)$/m.exec(r.out)[1].split(" ");
+  const args = /setup\/siem\/connect\.sh\) (.+)$/m.exec(r.out)[1].split(" ");
   const next = run("connect.sh", args, { aws });
   assert.equal(next.status, 0, next.out);
   assert.deepEqual(next.stored["/jumpstart/siem/google"].Value, {

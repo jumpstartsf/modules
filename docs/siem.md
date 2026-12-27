@@ -14,7 +14,8 @@ Use it to:
 - see what an account did after a laptop is stolen or someone leaves
 - show an auditor that someone is watching
 
-It's an optional add-on, off by default. Turn it on from the SIEM page in
+It's an optional add-on, off by default, and comes with Jumpstart's paid plans: the
+modules in this repo don't include it. Turn it on from the SIEM page in
 Jumpstart's app, which opens a pull request:
 
 ```yaml
@@ -104,7 +105,7 @@ a separate, read-only credential that only your own account holds:
 | Google | No key: a service account that only the SIEM's AWS role can use | Admin and sign-in audit reports |
 | Cloudflare | An API token | Account settings, which holds the audit log |
 
-The setup scripts in [`modules/aws-siem/setup`](../modules/aws-siem/setup) store
+The setup scripts in [`setup/siem`](../setup/siem) store
 them encrypted in Parameter Store, in the log account, under `/jumpstart/siem/`.
 They never pass through Terraform. Deleting one disconnects that system.
 

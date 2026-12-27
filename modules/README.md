@@ -5,7 +5,8 @@ other module its settings, so you never pass names or IDs around by hand. The
 [starter](../starter) wires them together for you.
 
 **In use** modules run a real organization today. **Tested** ones are covered by tests that
-simulate the cloud, and haven't run in a real account yet.
+simulate the cloud, and haven't run in a real account yet. **Paid plans** modules come only
+with Jumpstart's paid plans.
 
 ## Your settings
 
@@ -30,7 +31,7 @@ simulate the cloud, and haven't run in a real account yet.
 | `aws-organization` | In use | Your AWS accounts, the guardrails on them, a cost budget, and [monitoring access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested) |
 | `aws-log-archive` | In use | A locked archive of every audit log, and the [SOC 2 evidence locker](../docs/soc2.md#the-evidence-locker) |
 | `aws-security-services` | Tested | [GuardDuty](../docs/soc2.md#guardduty) threat detection in every account and region |
-| `aws-siem` | Tested | [Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare |
+| `aws-siem` | Paid plans | [Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare |
 | `aws-backup` | Tested | Daily and monthly backups, copies in another region or account, and monthly restore tests |
 | `aws-monitoring-hub` | In use | One place to watch [several AWS organizations](../docs/monitoring.md#the-monitoring-hub) |
 

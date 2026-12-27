@@ -74,7 +74,7 @@ module "config" {
 | [Drift](docs/drift.md) | A nightly check for changes made by hand and resources Terraform doesn't manage |
 | [Sandbox accounts](docs/sandbox.md) | An AWS account per engineer, with a budget and cleanup |
 | [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
-| [SIEM](docs/siem.md) | Security alerts, and what one person did |
+| [SIEM](docs/siem.md) | Security alerts, and what one person did. Comes with the paid plans |
 | [Cloudflare Tunnels](docs/tunnels.md) | Publishing apps from your own machines |
 | [CI runners](docs/runners.md) | Running jobs on GitHub's machines, your own, or AWS |
 | [What Jumpstart can reach](docs/monitoring.md) | Monitoring and support access, and how to turn them off |
@@ -89,6 +89,7 @@ module "config" {
 | [`images/dev/`](images/dev/README.md) | The dev container images |
 | [`runners/`](runners) | CI runners for your own machines, with [Docker](runners/docker/README.md) or [virtual machines](runners/onprem/README.md) |
 | [`tunnels/`](tunnels/README.md) | Scripts for machines behind a Cloudflare Tunnel |
+| [`setup/`](setup) | Scripts you run once, to connect other systems |
 | `tests/` | Tests that run without a cloud account |
 
 The CI workflows are in

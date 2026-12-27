@@ -171,10 +171,6 @@ run "acme_applies" {
     error_message = "Every scale but free has the org trail."
   }
   assert {
-    condition     = output.siem == null
-    error_message = "The SIEM is an add-on: off unless its switch is on."
-  }
-  assert {
     condition     = output.evidence.bucket == null && output.evidence.role_arn == null && output.evidence.reader == null
     error_message = "SOC 2 readiness leaves the evidence locker off."
   }
@@ -416,33 +412,6 @@ run "soc2_enforced_applies" {
   assert {
     condition     = output.evidence.bucket != null && output.evidence.role_arn != null && output.evidence.reader != null
     error_message = "Enforced, the log archive adds the evidence locker and its writer role."
-  }
-}
-
-# The SIEM add-on (docs/siem.md) in the log account.
-run "siem_applies" {
-  command   = apply
-  state_key = "siem"
-  variables {
-    config_file = "../../modules/config/tests/fixtures/siem.yaml"
-  }
-  override_data {
-    target = module.log_archive.module.siem[0].data.aws_caller_identity.current
-    values = { account_id = "111111111111" }
-  }
-
-  assert {
-    condition = output.siem.functions == {
-      collect = "aws-security-siem-collect-fn"
-      detect  = "aws-security-siem-detect-fn"
-      search  = "aws-security-siem-search-fn"
-      webhook = "aws-security-siem-webhook-fn"
-    }
-    error_message = "The log archive adds the SIEM's four functions."
-  }
-  assert {
-    condition     = output.siem.search_role_arn != null && output.siem.webhook_url != null
-    error_message = "With the role Jumpstart's app searches through, and the webhook URL for GitHub."
   }
 }
 

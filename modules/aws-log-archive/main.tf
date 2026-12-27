@@ -7,7 +7,7 @@
 #                    (docs/soc2.md)
 #
 # Logs move to cheaper storage (Glacier Instant Retrieval) after
-# archive_after_days. With logs.siem set, it also adds the SIEM (docs/siem.md).
+# archive_after_days.
 
 data "aws_caller_identity" "logs" {}
 data "aws_caller_identity" "mgmt" {
@@ -351,15 +351,4 @@ resource "aws_cloudtrail" "org" {
   }
 
   depends_on = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
-}
-
-# ---- SIEM add-on (docs/siem.md) -------------------------------------------------
-
-module "siem" {
-  count          = try(var.logs.siem, null) == null ? 0 : 1
-  source         = "../aws-siem"
-  siem           = var.logs.siem
-  archive_bucket = { id = aws_s3_bucket.this["archive"].id, arn = aws_s3_bucket.this["archive"].arn }
-  tags           = var.tags
-  depends_on     = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
 }

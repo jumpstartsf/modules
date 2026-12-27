@@ -283,8 +283,9 @@ monitoring_hub:
     ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
 
 # ---- SIEM ----------------------------------------------------------------------
-# Security alerts and person search across your systems (docs/siem.md). Used
-# when features.security.siem is on. Needs monitoring.
+# Security alerts and person search across your systems (docs/siem.md), with
+# Jumpstart's paid plans. Used when features.security.siem is on. Needs
+# monitoring.
 siem:
   # Look up everything one person did. Tell your people their work accounts are
   # logged first (docs/siem.md, "Telling your people").
@@ -338,7 +339,7 @@ features:                          # the startup values
     config: false                  # resource history, paid per change recorded
     inspector: false               # vulnerability scans of images in ECR
     data_perimeter: false          # RCP: org data reachable only from the org and AWS services
-    siem: false                    # optional add-on: alerts and person search across AWS,
+    siem: false                    # add-on of the paid plans: alerts and person search across AWS,
                                    # GitHub, Google and Cloudflare (docs/siem.md); a few dollars a month
   logs:
     org_trail: true                # one org CloudTrail into the archive. false (free): each account's
