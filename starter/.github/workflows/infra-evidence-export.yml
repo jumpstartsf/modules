@@ -28,3 +28,5 @@ jobs:
     with:
       from: ${{ inputs.from }}
       to: ${{ inputs.to }}
+    secrets:
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only

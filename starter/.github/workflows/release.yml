@@ -98,3 +98,4 @@ jobs:
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only

@@ -46,6 +46,8 @@ jobs:
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@v1
     with:
       mode: main
+    secrets:
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   apply:
     needs: access
@@ -70,6 +72,7 @@ jobs:
       tf_github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
       tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   # Release tags only: the same commit must have applied cleanly on main first.
   release:
@@ -93,3 +96,4 @@ jobs:
     # The write key prod's stacks need. The apply on main copies it to infra-prod.
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only

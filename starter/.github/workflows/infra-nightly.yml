@@ -27,6 +27,8 @@ jobs:
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-approval.yml@v1
     with:
       mode: main
+    secrets:
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   expire-grants:
     needs: access
@@ -45,6 +47,7 @@ jobs:
       tf_github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
       tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   drift:
     needs: expire-grants
@@ -67,6 +70,7 @@ jobs:
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   # Prod runs the latest release, not main, so check it against that tag.
   latest-release:
@@ -112,6 +116,7 @@ jobs:
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   # Read-only, except for the issue. Fails when something was changed outside
   # Terraform. Settings: drift in infra/jumpstart.yaml.
@@ -131,6 +136,7 @@ jobs:
       github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
       github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
       github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   # Read-only. Writes nothing when jumpstart.mode is self-managed.
   report:
@@ -146,6 +152,7 @@ jobs:
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
 
   # SOC 2 evidence: tonight's access, merged pull requests and grades, stored
   # where nobody can change them. Writes nothing when the evidence locker is
@@ -163,5 +170,6 @@ jobs:
     # with Pull requests and Checks read.
     # with:
     #   app_client_id: <client ID>
-    # secrets:
-    #   app_private_key: ${{ secrets.<its private key> }}
+    secrets:
+      # app_private_key: ${{ secrets.<its private key> }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only

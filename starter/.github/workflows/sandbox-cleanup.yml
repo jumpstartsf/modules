@@ -26,3 +26,5 @@ jobs:
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/sandbox-cleanup.yml@v1
     with:
       environment: infra
+    secrets:
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only

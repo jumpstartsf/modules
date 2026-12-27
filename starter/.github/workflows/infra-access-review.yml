@@ -22,3 +22,4 @@ jobs:
       app_client_id: ${{ vars.ACCESS_AGENT_CLIENT_ID }}
     secrets:
       app_private_key: ${{ secrets.ACCESS_AGENT_APP_KEY }}
+      modules_ssh_key: ${{ secrets.JUMPSTART_MODULES_SSH_KEY }}   # paid plans only
