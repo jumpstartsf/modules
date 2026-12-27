@@ -35,10 +35,10 @@ locals {
 
   rs   = var.github.default_branch_ruleset
   tags = var.github.tag_ruleset
-  # Organization rulesets need a paid plan. Public repos carry the same rules
-  # themselves, which GitHub enforces on every plan.
-  paid         = var.github.plan != "free"
-  public_repos = { for n, r in local.gh.repos : n => r if r.visibility == "public" }
+  # GitHub enforces rules in public repos on every plan, and in private ones only
+  # on a paid plan.
+  paid        = var.github.plan != "free"
+  ruled_repos = { for n, r in local.gh.repos : n => r if local.paid || r.visibility == "public" }
 
   # GitHub makes owners team maintainers, and needs one in every team, so
   # owners or a team's first member are maintainers.
@@ -345,116 +345,14 @@ resource "github_actions_variable" "this" {
 }
 
 # ---- Rulesets ----------------------------------------------------------------
+# Each repo carries its own rules. Rules on the organization would do the same,
+# but GitHub shows those only to an app that may change them. Pull request plans
+# and the nightly drift check are read-only, so they would fail on them.
 
-# Every repo's default branch: changes only through an approved pull request,
-# no force-push or deletion, squash merges only. In an existing setup, only the
-# repos in github.repos.
-resource "github_organization_ruleset" "default_branch" {
-  count       = local.paid ? 1 : 0
-  name        = "gh-org-default-branch-ruleset"
-  target      = "branch"
-  enforcement = "active"
-
-  conditions {
-    ref_name {
-      include = ["~DEFAULT_BRANCH"]
-      exclude = []
-    }
-    repository_name {
-      include = local.existing ? sort(keys(local.gh.repos)) : ["~ALL"]
-      exclude = []
-    }
-  }
-
-  rules {
-    deletion                = local.rs.block_deletion
-    non_fast_forward        = local.rs.block_force_push
-    required_linear_history = local.rs.required_linear_history
-
-    pull_request {
-      required_approving_review_count   = local.rs.required_approvals
-      dismiss_stale_reviews_on_push     = local.rs.dismiss_stale_reviews
-      require_code_owner_review         = local.rs.require_code_owner_review
-      require_last_push_approval        = local.rs.require_last_push_approval
-      required_review_thread_resolution = false
-      allowed_merge_methods             = local.merge_methods
-    }
-  }
-}
-
-# Release tags can't be moved or deleted.
-resource "github_organization_ruleset" "tags" {
-  count       = local.paid && length(local.tags.patterns) > 0 ? 1 : 0
-  name        = "gh-org-release-tags-ruleset"
-  target      = "tag"
-  enforcement = "active"
-
-  conditions {
-    ref_name {
-      include = [for p in local.tags.patterns : "refs/tags/${p}"]
-      exclude = []
-    }
-    repository_name {
-      include = local.existing ? sort(keys(local.gh.repos)) : ["~ALL"]
-      exclude = []
-    }
-  }
-
-  rules {
-    creation         = try(local.tags.restrict_creation, false)
-    update           = true
-    deletion         = true
-    non_fast_forward = true
-  }
-
-  dynamic "bypass_actors" {
-    for_each = toset(local.tags.bypass_app_ids)
-    content {
-      actor_id    = bypass_actors.value
-      actor_type  = "Integration"
-      bypass_mode = "always"
-    }
-  }
-}
-
-# The checks each repo's pull requests must pass. A public repo gets its other
-# rules first, so it is never without them.
-resource "github_repository_ruleset" "default_branch" {
-  for_each = {
-    for n, r in local.gh.repos : n => r
-    if length(r.required_checks) > 0 && (local.paid || r.visibility == "public")
-  }
-  name        = "gh-${each.key}-required-checks-ruleset"
-  repository  = github_repository.this[each.key].name
-  target      = "branch"
-  enforcement = "active"
-
-  conditions {
-    ref_name {
-      include = ["~DEFAULT_BRANCH"]
-      exclude = []
-    }
-  }
-
-  rules {
-    required_status_checks {
-      strict_required_status_checks_policy = true
-      dynamic "required_check" {
-        for_each = toset(each.value.required_checks)
-        content {
-          context        = required_check.value
-          integration_id = local.actions_app_id
-        }
-      }
-    }
-  }
-
-  depends_on = [github_repository_ruleset.public_default_branch]
-}
-
-# Public repos' default branch.
-resource "github_repository_ruleset" "public_default_branch" {
-  for_each    = local.public_repos
+# The default branch: changes only through a pull request, no force-push or
+# deletion, squash merges only.
+resource "github_repository_ruleset" "pull_requests" {
+  for_each    = local.ruled_repos
   name        = "gh-${each.key}-default-branch-ruleset"
   repository  = github_repository.this[each.key].name
   target      = "branch"
@@ -483,9 +381,42 @@ resource "github_repository_ruleset" "public_default_branch" {
   }
 }
 
-# Public repos' release tags.
-resource "github_repository_ruleset" "public_tags" {
-  for_each    = length(local.tags.patterns) > 0 ? local.public_repos : {}
+# The checks a pull request must pass, in a ruleset of their own, so the first
+# one replaces nothing. A repo gets its other rules before these.
+resource "github_repository_ruleset" "default_branch" {
+  for_each    = { for n, r in local.ruled_repos : n => r if length(r.required_checks) > 0 }
+  name        = "gh-${each.key}-required-checks-ruleset"
+  repository  = github_repository.this[each.key].name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = ["~DEFAULT_BRANCH"]
+      exclude = []
+    }
+  }
+
+  rules {
+    required_status_checks {
+      strict_required_status_checks_policy = true
+      dynamic "required_check" {
+        for_each = toset(each.value.required_checks)
+        content {
+          context        = required_check.value
+          integration_id = local.actions_app_id
+        }
+      }
+    }
+  }
+
+  depends_on = [github_repository_ruleset.pull_requests]
+}
+
+# Release tags can't be moved or deleted, and only the apps that may release
+# can create one.
+resource "github_repository_ruleset" "tags" {
+  for_each    = length(local.tags.patterns) > 0 ? local.ruled_repos : {}
   name        = "gh-${each.key}-release-tags-ruleset"
   repository  = github_repository.this[each.key].name
   target      = "tag"
@@ -523,4 +454,14 @@ moved {
 moved {
   from = github_repository_ruleset.free_tags
   to   = github_repository_ruleset.public_tags
+}
+
+moved {
+  from = github_repository_ruleset.public_default_branch
+  to   = github_repository_ruleset.pull_requests
+}
+
+moved {
+  from = github_repository_ruleset.public_tags
+  to   = github_repository_ruleset.tags
 }

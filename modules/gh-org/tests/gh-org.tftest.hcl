@@ -48,9 +48,10 @@ run "acme_github" {
     error_message = "The prod environment deploys to the prod account."
   }
   assert {
-    condition = alltrue([for r in github_organization_ruleset.default_branch[0].rules :
+    condition = alltrue([for name, repo in github_repository.this : alltrue([
+      for r in github_repository_ruleset.pull_requests[name].rules :
       r.deletion && r.non_fast_forward && r.pull_request[0].required_approving_review_count >= 1
-    ]) && github_organization_ruleset.default_branch[0].enforcement == "active"
+    ]) && github_repository_ruleset.pull_requests[name].enforcement == "active"])
     error_message = "Every default branch takes approved PRs only, with no force-push or deletion."
   }
   assert {
@@ -101,12 +102,8 @@ run "moving_on_free" {
   }
 
   assert {
-    condition     = length(github_organization_ruleset.default_branch) == 0 && length(github_organization_ruleset.tags) == 0
-    error_message = "GitHub Free has no organization rulesets."
-  }
-  assert {
-    condition     = jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"]) && jsonencode(keys(github_repository_ruleset.public_tags)) == jsonencode(["sdk"])
-    error_message = "On Free, the public repo is protected."
+    condition     = jsonencode(keys(github_repository_ruleset.pull_requests)) == jsonencode(["sdk"]) && jsonencode(keys(github_repository_ruleset.tags)) == jsonencode(["sdk"])
+    error_message = "On Free, GitHub enforces rules in the public repo only."
   }
 }
 
@@ -119,12 +116,8 @@ run "moving_on_team" {
   expect_failures = [check.moved_from_free]
 
   assert {
-    condition     = length(github_organization_ruleset.default_branch) == 1 && length(github_organization_ruleset.tags) == 1
-    error_message = "On Team, organization rulesets protect every repo, private ones too."
-  }
-  assert {
-    condition     = jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"]) && jsonencode(keys(github_repository_ruleset.public_tags)) == jsonencode(["sdk"])
-    error_message = "The public repo keeps its own rules, so the move destroys nothing and never leaves it open."
+    condition     = jsonencode(keys(github_repository_ruleset.pull_requests)) == jsonencode(["app", "sdk"]) && jsonencode(keys(github_repository_ruleset.tags)) == jsonencode(["app", "sdk"])
+    error_message = "On Team, every repo is protected, private ones too. The public one keeps the rules it had, so the move destroys nothing."
   }
   assert {
     condition     = github_repository_environment.this["sdk/release"].can_admins_bypass == false && github_repository_environment.this["app/infra"].can_admins_bypass == true
@@ -143,7 +136,7 @@ run "public_repo_gets_checks" {
   }
 
   assert {
-    condition     = jsonencode(keys(github_repository_ruleset.default_branch)) == jsonencode(["app", "sdk"]) && jsonencode(keys(github_repository_ruleset.public_default_branch)) == jsonencode(["sdk"])
+    condition     = jsonencode(keys(github_repository_ruleset.default_branch)) == jsonencode(["app", "sdk"]) && jsonencode(keys(github_repository_ruleset.pull_requests)) == jsonencode(["app", "sdk"])
     error_message = "The checks go in a ruleset of their own next to the repo's other rules, so nothing is replaced."
   }
 }

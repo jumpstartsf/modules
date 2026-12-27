@@ -52,7 +52,7 @@ run "keeps_what_was_there" {
     error_message = "Teams are added next to the access a repo already gives, never in its place."
   }
   assert {
-    condition     = jsonencode(github_organization_ruleset.default_branch[0].conditions[0].repository_name[0].include) == jsonencode(["infra", "monorepo"])
+    condition     = jsonencode(keys(github_repository_ruleset.pull_requests)) == jsonencode(["infra", "monorepo"])
     error_message = "Branch rules cover only the repos in the config."
   }
   assert {
