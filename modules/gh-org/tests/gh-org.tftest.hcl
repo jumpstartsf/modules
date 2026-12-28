@@ -140,3 +140,28 @@ run "public_repo_gets_checks" {
     error_message = "The checks go in a ruleset of their own next to the repo's other rules, so nothing is replaced."
   }
 }
+
+# A release app that is installed only on the repo it releases.
+run "auto_release" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/auto-release.yaml"
+  }
+}
+
+run "release_app_tags_only_where_it_releases" {
+  variables {
+    github = merge(run.auto_release.github, { plan = "team", release_tags_unguarded = false })
+  }
+
+  assert {
+    condition     = jsonencode({ for n, r in github_repository_ruleset.tags : n => [for a in r.bypass_actors : tostring(a.actor_id)] }) == jsonencode({ app = [], docs = [], workflows = ["12345"] })
+    error_message = "The release app gets past the tag rules only in the repo it releases: GitHub refuses an app that isn't installed on the repo."
+  }
+  assert {
+    condition     = alltrue([for r in github_repository_ruleset.tags : r.rules[0].creation && r.rules[0].update && r.rules[0].deletion])
+    error_message = "Every repo's release tags are protected, also where no app may make one."
+  }
+}

@@ -39,7 +39,8 @@ while you change over.
    - Pull requests now wait for every check in `ci.required_checks` and in each repo's
      `required_checks`, so each of those has to run on every pull request.
    - If an app other than `release_app_id` makes release tags, add its ID to
-     `github.tag_ruleset.bypass_app_ids`.
+     `github.tag_ruleset.bypass_app_ids`, and install it on every repo in
+     `github.repos`. GitHub refuses the rule for an app that isn't on the repo.
 3. **Switch over.** When that apply is green, open one pull request that removes
    `moving_from_free` and passes `infra` in every workflow job that passes
    `environment: ""` (`infra-prod` in the release job). Check that `infra-apply.yml` and

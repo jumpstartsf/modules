@@ -552,8 +552,9 @@ github:
     block_deletion: true
     required_checks: []
   # Nobody can move or delete a release tag. Once release_app_id is set, only
-  # that app can create one. bypass_app_ids lists other apps that may create,
-  # move and delete them.
+  # that app can create one, in the repos that make releases. bypass_app_ids
+  # lists other apps that may create, move and delete them in every repo, and
+  # GitHub refuses one that isn't installed on all of them.
   tag_ruleset:
     patterns: ["v*"]
     restrict_creation: null        # null: true once release_app_id is set

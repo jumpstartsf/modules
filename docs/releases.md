@@ -123,6 +123,10 @@ For each repo that deploys services:
    that repo only, and generate a private key.
 2. Set `github.release_app_id` (the numeric app ID) in `jumpstart.yaml`, so only this
    app can create release tags. Until then, the plan warns `release_tags_guarded`.
+   Install the app first: GitHub refuses the rule for an app that isn't on the repo.
+   The app may tag only in repos that deploy a service from release tags or set
+   `auto_release`. If your infrastructure repo has neither, install the app on every
+   repo and add its ID to `github.tag_ruleset.bypass_app_ids` too.
 3. Add the variable `RELEASE_APP_CLIENT_ID` to the repo, and the secret
    `RELEASE_APP_PRIVATE_KEY` to its `release` environment. Never make the key a
    repository secret, which pull requests can read.

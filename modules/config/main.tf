@@ -1000,6 +1000,11 @@ locals {
   ] }
   # The repo each service's code, deploy workflow and GitHub environments live in.
   service_repo = { for name, s in local.services_in : name => try(s.repo, local.ci_settings.repo) }
+  # The repos that make releases, where the release app is installed: a service
+  # there deploys from release tags, or every merge is a release.
+  releasing_repos = [for name, r in local.github.repos : name if try(r.auto_release, false) || anytrue([
+    for n, s in local.services_in : local.service_repo[n] == name && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)])
+  ])]
 
   # Each GitHub environment's variables: the account and region it works in.
   region_variables = { AWS_REGION = local.client.regions.primary }
@@ -1019,9 +1024,7 @@ locals {
         { (local.ci_settings.environment) = merge(local.infra_environment, { branches = ["main"], tags = [] }) },
         { for e, ge in local.ci.release_environments : ge => merge(local.infra_environment, { branches = [], tags = local.github.tag_ruleset.patterns }) },
       ) : {},
-      anytrue([
-        for n, s in local.services_in : local.service_repo[n] == name && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)])
-      ]) || try(r.auto_release, false) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
+      contains(local.releasing_repos, name) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
       { for env in distinct(flatten([for n, s in local.services_in : try(s.envs, local.env_names) if local.service_repo[n] == name])) : env => (
         local.deploys_from[env] == "release"
         ? {
@@ -1061,6 +1064,12 @@ locals {
       [for n in sort(keys(local.services_in)) : "${n} ready" if local.service_repo[n] == name],
     ))
     environments = local.github_environments[name]
+    # The apps that may create, move and delete its release tags. GitHub accepts
+    # only apps that are installed on the repo.
+    tag_app_ids = distinct(concat(
+      [for id in local.github.tag_ruleset.bypass_app_ids : tonumber(id)],
+      local.github.release_app_id != null && contains(local.releasing_repos, name) ? [tonumber(local.github.release_app_id)] : [],
+    ))
     # Repository variables, for jobs outside any environment.
     variables = merge(
       name == try(local.ci_settings.repo, null) ? local.region_variables : {},
@@ -1089,10 +1098,6 @@ locals {
       restrict_creation = (local.github.tag_ruleset.restrict_creation == null
         ? local.github.release_app_id != null
       : local.github.tag_ruleset.restrict_creation)
-      bypass_app_ids = distinct(concat(
-        [for id in local.github.tag_ruleset.bypass_app_ids : tonumber(id)],
-        local.github.release_app_id == null ? [] : [tonumber(local.github.release_app_id)],
-      ))
     })
     # Without a release app, anyone with write access can release.
     release_tags_unguarded = length(local.release_envs) > 0 && local.github.release_app_id == null
