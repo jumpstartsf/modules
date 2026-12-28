@@ -144,6 +144,9 @@ resource "cloudflare_zero_trust_access_application" "site" {
   session_duration          = each.value.access.session
   allowed_idps              = [var.access_idp_id]
   auto_redirect_to_identity = true
+  # Other websites' requests don't carry the sign-in, and scripts can't read it.
+  same_site_cookie_attribute = "lax"
+  http_only_cookie_attribute = true
   policies = [{
     id         = cloudflare_zero_trust_access_policy.site[each.key].id
     precedence = 1
