@@ -1,0 +1,7 @@
+# A site with an unknown deploys_from.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test, plan: team, repos: { infra: {}, web: {} } }
+ci: { repo: infra }
+sites:
+  web: { repo: web, protect: none, deploys_from: tag }

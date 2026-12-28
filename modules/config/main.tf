@@ -1182,6 +1182,7 @@ locals {
     project       = "${local.prefix}-${name}"
     owner         = try(local.github.org, null)
     repo          = try(s.repo, local.ci_settings.repo)
+    deploys_from  = try(s.deploys_from, local.gp_site.deploys_from)
     branch        = try(s.branch, local.gp_site.branch)
     build_command = try(s.build_command, local.gp_site.build_command)
     output_dir    = try(s.output_dir, local.gp_site.output_dir)
@@ -1555,6 +1556,7 @@ locals {
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
       s.repo != null && contains(keys(local.github.repos), coalesce(s.repo, "-")) ? [] : ["${name}: repo ${coalesce(s.repo, "(none)")} must be listed under github.repos"],
       s.host == null || endswith(coalesce(s.host, "-"), ".${local.client.domain}") || s.host == local.client.domain ? [] : ["${name}: host ${coalesce(s.host, "")} must be in ${local.client.domain}"],
+      contains(["main", "release"], s.deploys_from) ? [] : ["${name}: deploys_from must be main or release"],
       contains(["none", "previews", "all"], s.protect) ? [] : ["${name}: protect must be none, previews or all"],
       s.protect != "all" || local.cf_access_on ? [] : ["${name}: protect: all needs Zero Trust with a Google sign-in (cloudflare.google_saml or google_idp_client_id)"],
       [for r in s.allow : "${name}: allow names ${r}, which isn't in cloudflare.roles" if !contains(keys(local.cloudflare.roles), r)],

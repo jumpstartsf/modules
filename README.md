@@ -76,6 +76,7 @@ module "config" {
 | [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
 | [SIEM](docs/siem.md) | Security alerts, and what one person did |
 | [Cloudflare Tunnels](docs/tunnels.md) | Publishing apps from your own machines |
+| [Cloudflare sites](starter/infra/CLOUDFLARE.md) | How static sites go live, and what to watch for |
 | [CI runners](docs/runners.md) | Running jobs on GitHub's machines, your own, or AWS |
 | [What Jumpstart can reach](docs/monitoring.md) | Monitoring and support access, and how to turn them off |
 

@@ -4,11 +4,12 @@ variable "account_id" {
 }
 
 variable "sites" {
-  description = "The apps.sites output of the config module: name -> project, owner, repo, branch, build settings, previews, host and access (null when the site is public)."
+  description = "The apps.sites output of the config module: name -> project, owner, repo, what deploys it (main or release), branch, build settings, previews, host and access (null when the site is public)."
   type = map(object({
     project       = string
     owner         = string
     repo          = string
+    deploys_from  = optional(string, "main")
     branch        = string
     build_command = string
     output_dir    = string

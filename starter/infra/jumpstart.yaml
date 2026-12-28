@@ -121,7 +121,8 @@ cloudflare:
 #   main: {}
 
 # Static sites on Cloudflare Pages, built from a repo in github.repos on every
-# push. Install Cloudflare's GitHub app on your org first. Each site is at
+# push: a merge to main goes live (CLOUDFLARE.md, next to this file). Install
+# Cloudflare's GitHub app on your org first. Each site is at
 # <prefix>-<name>.pages.dev, and host adds a custom domain. Previews need a
 # Google sign-in; protect: all puts the whole site behind it, and protect: none
 # leaves previews public.
