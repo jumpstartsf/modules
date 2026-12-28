@@ -18,6 +18,12 @@ a general infrastructure skill or guide, this file wins.
   stacks, which apply only from release tags, from the rest, so the folder
   name must match the environment's name exactly.
 
+## Before adding something
+
+Tell the person what it costs a month and what has to exist first, and add the missing pieces in
+order. Jumpstart's `docs/golden-paths.md` has both for services, databases, caches and sites, and
+its `modules/README.md` for every module.
+
 ## Common requests
 
 | Request | Change in `jumpstart.yaml` |

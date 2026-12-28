@@ -17,14 +17,14 @@ access, networks, databases and deploys. They are the building blocks of
 - **Ship services.** Containers on ECS with a Postgres database and Redis, static sites on
   Cloudflare Pages, and releases that put the exact image you tested into production.
 - **Let your customers sign in.** Google or a code by email, with companies, roles and
-  invitations, inside your own Node app and database.
+  invitations, inside your own Node or Workers app and its database.
 - **Get engineers productive on their first day.** A ready-made dev container, and an AWS
   sandbox of their own.
 - **Prepare for SOC 2.** Grade your setup, collect evidence every night and run access
   reviews.
 
-Some modules are newer than others: [modules/README.md](modules/README.md) says which run a
-real organization today.
+[modules/README.md](modules/README.md) lists every module with its monthly cost, what it needs
+first, and whether it runs a real organization today.
 
 ## How it works
 
@@ -71,6 +71,7 @@ module "config" {
 
 | Guide | What it covers |
 | --- | --- |
+| [Golden paths](docs/golden-paths.md) | Services, databases and sites you can turn on, with what each costs and needs first |
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
 | [Bringing an existing setup](docs/existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
 | [Releases](docs/releases.md) | Shipping to dev and production, rolling back, and hotfixes |
@@ -80,7 +81,7 @@ module "config" {
 | [Sandbox accounts](docs/sandbox.md) | An AWS account per engineer, with a budget and cleanup |
 | [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
 | [SIEM](docs/siem.md) | Security alerts, and what one person did |
-| [Sign-in for your app](packages/auth/README.md) | Google and email sign-in, companies and roles, inside a Node or TypeScript app |
+| [Sign-in for your app](packages/auth/README.md) | Google and email sign-in, companies and roles, inside a Node or Cloudflare Workers app |
 | [Cloudflare Tunnels](docs/tunnels.md) | Publishing apps from your own machines |
 | [Cloudflare sites](starter/infra/CLOUDFLARE.md) | How static sites go live, and what to watch for |
 | [CI runners](docs/runners.md) | Running jobs on GitHub's machines, your own, or AWS |
@@ -91,6 +92,7 @@ module "config" {
 | Folder | What it holds |
 | --- | --- |
 | [`modules/`](modules/README.md) | The Terraform modules |
+| [`catalog/`](catalog/catalog.yaml) | What every module and golden path costs and needs first. The docs' tables are written from it |
 | [`starter/`](starter) | What goes in your own repo |
 | [`template/`](template) | Builds the [template repo](https://github.com/jumpstartsf/starter) from `starter/`, on every release |
 | [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
@@ -115,7 +117,14 @@ the same version numbers, whenever it changed.
 
 Comments and docs here are for the people who use the modules: say what a thing is, what
 it's for and how to use it. Run the tests in the folder you changed with
-`terraform init && terraform test`. Title a pull request `feat:` for a new feature or
+`terraform init && terraform test`.
+
+Every module and golden path says what it costs a month and what must exist first. When you add
+one, or change what it pays for or depends on, update
+[`catalog/catalog.yaml`](catalog/catalog.yaml) and run `python3 catalog/build.py`, which needs
+PyYAML. CI fails without it.
+
+Title a pull request `feat:` for a new feature or
 `feat!:` for a breaking change; anything else is a patch.
 
 ## License

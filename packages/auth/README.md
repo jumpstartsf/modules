@@ -1,17 +1,18 @@
 # Sign-in for Node and TypeScript apps
 
-Sign-in for a SaaS app, inside the app and its own Postgres. People sign in with Google or
-a code sent to their email. Each belongs to a company, as an admin or a member, and admins
-invite and remove their own people.
+Sign-in for a SaaS app, inside the app and its own database: Postgres, or D1 on
+[Cloudflare Workers](#cloudflare-workers). People sign in with Google or a code sent to their
+email. Each belongs to a company, as an admin or a member, and admins invite and remove their own
+people.
 
 There is no outside sign-in service, no container to run, and no passwords to leak.
 
 | | |
 | --- | --- |
-| **Cost** | $0. Sign-in codes and invitations cost [$0.10 per 1,000 emails](https://aws.amazon.com/ses/pricing/) on Amazon SES |
-| **Needs first** | A Node app (22.18 or later) and its Postgres database. For email: SES set up for your domain ([below](#email)). For Google: an OAuth client ([below](#google)) |
+| **Cost** | $0. Sign-in codes and invitations cost [$0.10 per 1,000 emails](https://aws.amazon.com/ses/pricing/) on Amazon SES. Cloudflare's own email needs its $5 a month plan, with 3,000 emails included and [$0.35 per 1,000](https://developers.cloudflare.com/email-service/platform/pricing/) after that |
+| **Needs first** | A Node app (22.18 or later) and its Postgres database, or a Worker and its D1 database. For email: SES or Cloudflare set up for your domain ([below](#email)). For Google: an OAuth client ([below](#google)) |
 | **Doesn't need** | The network module, or any other Jumpstart module. It works wherever your app runs |
-| **Status** | Tested on Postgres 16. It hasn't run in a real product yet, and isn't on npm yet |
+| **Status** | Tested on Postgres, and on Cloudflare's runtime with D1. It hasn't run in a real product yet, and isn't on npm yet |
 
 ## Add it
 
@@ -64,7 +65,7 @@ export const POST = auth.handler;
 ```ts
 const me = await auth.session(request);
 if (!me) return reply.code(401).send();
-if (!me.company) return reply.code(403).send(); // hasn't made or joined a company yet
+if (!me.company) return reply.code(403).send(); // ask them to make a company, or to pick one of me.companies
 
 const { rows } = await db.query("SELECT * FROM invoices WHERE company_id = $1", [me.company.id]);
 ```
@@ -73,7 +74,7 @@ const { rows } = await db.query("SELECT * FROM invoices WHERE company_id = $1", 
 | --- | --- |
 | `me.user` | `id`, `email`, `name` |
 | `me.company` | `id`, `name` and `role` (`admin` or `member`) for the company they're working in, or null |
-| `me.companies` | Every company they belong to |
+| `me.companies` | Every company they belong to. Someone in several starts in the one they joined first |
 
 It reads the database each time, so someone who is removed or signed out is out on their
 next request. It also answers null for a change (anything but GET) that another website sent.
@@ -90,23 +91,28 @@ All under `/auth`. A POST takes JSON. An error is `{ "error": "..." }`, in words
 | `GET /login?return=/page` | anyone | The sign-in page |
 | `GET /google?return=/page` | anyone | Goes to Google, then back to the page |
 | `POST /email` `{ email }` | anyone | Sends a code |
-| `POST /email/verify` `{ code }` | the same browser | Signs in |
-| `GET /session` | anyone | What `auth.session` returns, or `null` |
+| `POST /email/verify` `{ code, return }` | the same browser | Signs in. Answers `{ next }`, the page to go to |
+| `GET /session` | anyone | What `auth.session` returns with their `invitations`, or `null` |
 | `POST /logout` | anyone | Signs this browser out |
 | `POST /logout/everywhere` | signed in | Signs the person out of every browser |
 | `POST /companies` `{ name }` | signed in | Makes a company, with this person as its admin |
 | `POST /company` `{ id }` | its people | Switches the company they're working in |
+| `GET /invitations?return=/page` | signed in | A page that asks whether to join the companies that invited them |
+| `POST /invitations/accept` `{ id }` | the invited address | Joins the company with this ID, and starts working in it |
+| `POST /invitations/decline` `{ id }` | the invited address | Says no |
 | `GET /people` | its people | `members`, and for admins `invites` |
-| `POST /invites` `{ email, role }` | admins | Invites someone, for 7 days. They join when they sign in with that address |
+| `POST /invites` `{ email, role }` | admins | Invites someone, for 7 days. They sign in with that address, and say yes or no |
 | `POST /invites/cancel` `{ email }` | admins | Cancels it |
 | `POST /people/role` `{ id, role }` | admins | Changes someone's role |
-| `POST /people/remove` `{ id }` | admins, or yourself | Removes someone |
+| `POST /people/remove` `{ id }` | admins, or yourself | Removes someone, and signs them out everywhere |
 
-A company always keeps at least one admin.
+A company always keeps at least one admin. When an admin is removed or becomes a member, the
+invitations they sent end too.
 
 **Your own sign-in page:** set `loginPage: "/login"` and call these routes from it. It gets
 `?return=` and, when Google sign-in fails, `?error=` with `cancelled`, `expired`, `failed` or
-`unverified`.
+`unverified`. Pass `return` on to `/auth/google` or `/auth/email/verify`, and send people to the
+`next` that comes back. Never go to `return` yourself: anyone can put another site in it.
 
 **How long a sign-in lasts:** a week. Change it with `sessionHours`.
 
@@ -133,7 +139,8 @@ the person leaves the company. The page tells them to use a code by email instea
    hours.
 3. Let the app's AWS role call `ses:SendEmail` on that identity.
 
-There is no Jumpstart module for these steps yet. To send another way, pass any function:
+There is no Jumpstart module for these steps yet. On Cloudflare,
+[send with its own email](#cloudflare-workers). To send another way, pass any function:
 `sendEmail: async ({ to, subject, text }) => { ... }`.
 
 **Put a rate limit in front of `POST /auth/email`**, for example in Cloudflare. The package
@@ -152,9 +159,17 @@ ones.
 | Other websites sending requests as your users | `SameSite` cookies, and changes are refused when they come from another origin |
 | Links that sign in and then go to another site | Only pages of your own app are allowed |
 | An invitation opened by someone else | It holds no secret: only the invited address can use it |
+| Pulling someone into a stranger's company | Nobody joins until they say yes, on a page that shows who invited them |
+| A removed admin getting back in | Every change checks again, as it is written, that they are still an admin |
+| Getting an old colleague's address, and their account with it | A new Google account on a known address is a new person |
 
-These are tested, along with the kinds of problems other sign-in libraries have published. It
-has not had an outside security review.
+These are tested, along with the kinds of problems other sign-in libraries have published. The
+code had a separate review by an AI, and what it found is fixed. No outside company has reviewed
+it.
+
+**When you give someone's old address to a new colleague**, remove the old one from the company
+first. A code by email can't tell the two apart, so the new one gets the old one's user, without
+the company.
 
 It doesn't do passwords, SAML, or sign-in with Microsoft.
 
@@ -177,14 +192,43 @@ Your tests run on it, and your team merges it. A breaking change is a new major 
 
 ## Cloudflare Workers
 
-Use `d1(env.DB)` in place of `postgres(db)`, and `auth.handler` for the routes.
+The same package, with D1 and Cloudflare's own email. It needs no compatibility flags.
+
+```ts
+import { cloudflareEmail, createAuth, d1 } from "@jumpstartsf/auth";
+import { Hono } from "hono";
+
+const auth = (env: Env) => createAuth({
+  app: "Acme",
+  url: env.APP_URL,
+  database: d1(env.DB),
+  sendEmail: cloudflareEmail(env.EMAIL, { email: "login@acme.com", name: "Acme" }),
+});
+
+const app = new Hono<{ Bindings: Env }>();
+app.all("/auth/*", (c) => auth(c.env).handler(c.req.raw));
+app.get("/me", async (c) => c.json(await auth(c.env).session(c.req.raw)));
+export default app;
+```
+
+1. **Make the tables before the first deploy**, in place of `auth.migrate()`: copy
+   `node_modules/@jumpstartsf/auth/dist/sql/auth_1.sql` into your `migrations/` folder, under your
+   next number, and run `wrangler d1 migrations apply`. A version that changes the tables adds
+   `auth_2.sql`, and its release notes say so.
+2. **Set up email.** Add your domain to
+   [Cloudflare's Email Service](https://developers.cloudflare.com/email-service/get-started/send-emails/),
+   and `"send_email": [{ "name": "EMAIL" }]` to `wrangler.jsonc`. On the free plan it only sends to
+   addresses you verified, so codes for customers need the $5 plan. New accounts start with a
+   [low daily limit](https://developers.cloudflare.com/email-service/platform/limits/).
+
+`wrangler dev` doesn't send emails. It prints where it saved each one.
 
 ## Working on it
 
 ```sh
 npm ci
 npm run check
-npm test                                    # on SQLite, as D1 runs it
+npm test                                    # on SQLite, and on Cloudflare's runtime with D1
 AUTH_TEST_DATABASE_URL=postgres://... npm test        # and on Postgres. It empties the database's public schema
 ```
 
