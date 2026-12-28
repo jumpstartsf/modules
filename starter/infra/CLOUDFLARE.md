@@ -4,6 +4,10 @@ For people and coding agents. Your static sites run on Cloudflare Pages. They ar
 listed under `sites` in [jumpstart.yaml](jumpstart.yaml), and the
 `foundation/cloudflare` stack makes them.
 
+An app with an API or a database isn't a site. It is a service with `type: cloudflare`, which
+does release like the others: see
+[web apps on Cloudflare](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/cloudflare-apps.md).
+
 ## Sites don't release like services
 
 | | A service | A static site |

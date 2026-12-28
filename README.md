@@ -14,8 +14,8 @@ access, networks, databases and deploys. They are the building blocks of
   the right access in AWS, GitHub, Google and Cloudflare. Suspend them and it's gone.
 - **Give temporary access safely.** Someone needs production for a day? They ask, the right
   team approves, and it expires by itself.
-- **Ship services.** Containers on ECS with a Postgres database and Redis, static sites on
-  Cloudflare Pages, and releases that put the exact image you tested into production.
+- **Ship services.** Web apps with a database on Cloudflare, containers on ECS with Postgres
+  and Redis, static sites, and releases that put exactly what you tested into production.
 - **Get engineers productive on their first day.** A ready-made dev container, and an AWS
   sandbox of their own.
 - **Prepare for SOC 2.** Grade your setup, collect evidence every night and run access
@@ -72,6 +72,7 @@ module "config" {
 | Guide | What it covers |
 | --- | --- |
 | [Golden paths](docs/golden-paths.md) | Services, databases and sites you can turn on, with what each costs and needs first |
+| [Web apps on Cloudflare](docs/cloudflare-apps.md) | Where to start with a new app: what it costs, its limits, and when to move to a bigger plan or to AWS |
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
 | [Bringing an existing setup](docs/existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
 | [Releases](docs/releases.md) | Shipping to dev and production, rolling back, and hotfixes |

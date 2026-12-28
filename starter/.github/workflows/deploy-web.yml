@@ -1,0 +1,163 @@
+# Builds, tests and deploys one app on Cloudflare Workers (Jumpstart's
+# docs/cloudflare-apps.md). For another app, copy it to deploy-<name>.yml and
+# replace web. It does nothing until services/web/wrangler.jsonc exists, and
+# deploys once infra/jumpstart.yaml has a service with type: cloudflare.
+#
+#   pull request  scan its packages, test it, bundle it, and report "web ready",
+#                 a required check. The scan fails only on what the pull request
+#                 adds.
+#   push to main  scan, test and bundle it once, and deploy that to dev.
+#   release tag   deploy to prod the exact bundle dev ran for that commit
+#                 (docs/releases.md in Jumpstart's modules).
+#   hotfix tag    when the hotfix changed this app, scan, test and bundle it
+#                 here and deploy it straight to prod.
+#   run by hand   on main, deploy to dev again. On a release tag, deploy that
+#                 release to prod again, which is also how to roll back.
+#
+# Needs the secret CLOUDFLARE_API_TOKEN in the dev and prod environments, with
+# only Workers Scripts Edit and D1 Edit. The github stack sets the account ID.
+# On GitHub Free, make the secret a repository secret and pass account_id.
+name: deploy web
+
+on:
+  pull_request:          # no path filter: "web ready" must report on every PR
+  push:
+    branches: [main]
+    paths:
+      - services/web/**
+      - .github/workflows/deploy-web.yml
+    tags: ["v*"]         # path filters don't apply to tags
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Whether the app exists, whether it has somewhere to go, and whether a pull
+  # request touches it. Every other job waits for this one.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      exists: ${{ steps.diff.outputs.exists }}
+      changed: ${{ steps.diff.outputs.changed }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$REPO/contents/services/web/wrangler.jsonc?ref=$REF" --silent 2>/dev/null; then
+            echo "No services/web/wrangler.jsonc yet: nothing to build or deploy."
+            { echo "exists=false"; echo "changed=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "exists=true" >> "$GITHUB_OUTPUT"
+          settings=$(gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/infra/jumpstart.yaml?ref=$REF" 2>/dev/null || true)
+          if grep -qE '^[^#]*type: *"?cloudflare\b' <<< "$settings"; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No service with type: cloudflare in infra/jumpstart.yaml yet: nowhere to deploy to."
+          fi
+          if [ -z "$PR" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          if grep -qE '^(services/web/|\.github/workflows/deploy-web\.yml$)' <<< "$files"; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # On a release tag this runs only for a hotfix, which dev never ran.
+  build:
+    needs: [changes, release]
+    if: >-
+      !cancelled() && needs.changes.outputs.exists == 'true' && (
+        (github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true') ||
+        (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+        needs.release.outputs.build == 'true')
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/worker-build.yml@v1
+    with:
+      service: web
+      retention_days: ${{ github.event_name == 'pull_request' && 1 || 90 }}
+      # A hotfix, like a pull request, fails only on vulnerabilities it adds.
+      scan_only_added: ${{ github.ref_type == 'tag' }}
+
+  # The required check on pull requests. Passes when the app didn't change, or
+  # when it scanned clean, passed its tests and bundled.
+  ready:
+    name: web ready
+    needs: [changes, build]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "changes: $CHANGES, build: $BUILD"
+          [ "$CHANGES" = success ]
+          [ "$BUILD" = success ] || [ "$BUILD" = skipped ]
+
+  dev:
+    needs: [changes, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' && needs.changes.outputs.deploy == 'true' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/worker-deploy.yml@v1
+    with:
+      service: web
+      environment: dev
+      artifact: ${{ needs.build.outputs.artifact }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  # Release tags only: finds the run on main whose bundle dev ran for this
+  # commit. That run must have succeeded. For a hotfix, says whether to build
+  # one here.
+  release:
+    needs: changes
+    if: github.ref_type == 'tag' && needs.changes.outputs.exists == 'true' && needs.changes.outputs.deploy == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@v1
+    with:
+      # Everything the bundle is made from. A hotfix that changes none of it
+      # doesn't deploy this app.
+      paths: |
+        services/web
+        .github/workflows/deploy-web.yml
+
+  prod:
+    needs: [release, build]
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      (needs.build.result == 'success' || needs.release.outputs.build != 'true') &&
+      (needs.release.outputs.changed != 'false' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      actions: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/worker-deploy.yml@v1
+    with:
+      service: web
+      environment: prod
+      # The run whose bundle dev ran. Empty for a hotfix built above.
+      run_id: ${{ needs.release.outputs.run_id }}
+      release: ${{ needs.release.outputs.release }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

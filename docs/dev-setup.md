@@ -53,7 +53,8 @@ All of it is yours to change.
 | `services/<name>/` | A service: code, lock file, tests, migrations and its production Dockerfile |
 
 `starter/samples/` has the same small service in Node, Python, Go and Rust to
-start from.
+start from, and a [web app for Cloudflare](cloudflare-apps.md), which needs no
+Dockerfile.
 
 ## Your own app
 
@@ -142,10 +143,13 @@ it beside a database and scans it.
 It deploys to an environment only once the service has a stack there,
 `infra/services/<name>/<env>/`, so a sample can sit on `main` before then.
 
+An app on Cloudflare has `deploy-web.yml` instead. It installs, checks and tests
+the app without the dev container, and scans the packages it ships.
+
 - **On a pull request,** the scan fails only on a High or Critical
   vulnerability the pull request adds. One that `main` already has is a
   warning.
 - **On `main`,** any High or Critical with a fix stops the deploy.
-- **Every day,** `image-rescan.yml` looks for new ones. It rebuilds `main`
+- **Every day,** `image-rescan.yml` looks for new ones in container images. It rebuilds `main`
   when a system package has the fix, and fails with the library's name when a
   lock file needs changing.

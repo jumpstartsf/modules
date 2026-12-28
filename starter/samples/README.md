@@ -21,5 +21,15 @@ and `DB_PASSWORD`, which Jumpstart sets in AWS and `.env.example` sets
 locally. `migrations/` holds plain SQL files, run once each, in name order,
 when the service starts.
 
+## A web app on Cloudflare
+
+`cloudflare/` has the same calls, with a page to use them, for Cloudflare Workers and its D1
+database: TypeScript, Hono, and tests on Cloudflare's own runtime. Copy it to
+`services/web/`. It has no Dockerfile, and `deploy-web.yml` deploys it. Read
+[what it costs, its limits and when to move up](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/cloudflare-apps.md)
+first.
+
+## License
+
 The samples are under the same [license](https://github.com/JUMPSTART_OWNER/modules/blob/main/LICENSE)
 as the rest of Jumpstart's modules.
