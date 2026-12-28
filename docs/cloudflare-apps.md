@@ -55,6 +55,11 @@ services:
 **Choose `location` or `jurisdiction` before the first apply.** Changing either makes a new,
 empty database.
 
+**The app is yours.** The code, the page, the SQL and `wrangler.jsonc` live in your repo, and use
+nothing from Jumpstart. The Worker and the data are in your own Cloudflare account. Only the
+Terraform module and the two workflows come from Jumpstart. You can copy those into your repo too, or
+do without them: `npx wrangler deploy` works on the same app.
+
 ## What it costs
 
 | | Free | Workers Paid |
@@ -109,7 +114,8 @@ Free plan's limit.
   if you add them to `wrangler.jsonc`, but Jumpstart doesn't create them.
 - An uptime promise. Cloudflare gives one only on an
   [Enterprise contract](https://www.cloudflare.com/workers-service-level-agreement).
-- Sign-in for your customers. Google sign-in here is for your own team.
+- Sign-in for your customers. That is yours to choose and run: an open-source library in your app, or
+  a service. Jumpstart has no package for it. The Google sign-in here is only for your own team.
 - Jumpstart's monitoring, which watches AWS. Logs and errors are in the Cloudflare dashboard.
 
 ## When to move up

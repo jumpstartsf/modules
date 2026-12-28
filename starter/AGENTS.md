@@ -53,5 +53,7 @@ database. Jumpstart's `docs/cloudflare-apps.md` has its limits.
 - A setting goes in `vars`, with `env.dev` and `env.prod` where it differs. A
   secret goes in `.dev.vars` on your machine; a person sets the real one.
 - What the app imports goes in `dependencies`, because the scan covers only those.
+- Customer sign-in isn't part of this. Ask a person which library or service to
+  use; never write password handling yourself.
 - If a request needs more than this allows, say so and point to "When to move
   up" in that guide. Don't work around a limit.
