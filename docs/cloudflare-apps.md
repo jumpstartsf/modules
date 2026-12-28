@@ -58,7 +58,8 @@ empty database.
 **The app is yours.** The code, the page, the SQL and `wrangler.jsonc` live in your repo, and use
 nothing from Jumpstart. The Worker and the data are in your own Cloudflare account. Only the
 Terraform module and the two workflows come from Jumpstart. You can copy those into your repo too, or
-do without them: `npx wrangler deploy` works on the same app.
+do without them: a plain `npx wrangler deploy` does the job once `wrangler.jsonc` has the Worker's name,
+the database's ID and each environment's settings.
 
 ## What it costs
 
