@@ -1662,7 +1662,18 @@ locals {
     local.cloudflare.access_portal.host == null ? [] : [{ host = local.cloudflare.access_portal.host, by = "cloudflare.access_portal" }],
     [for n, t in local.tunnel_services : { host = t.host, by = "services.${n}" }],
     [for k, a in local.cf_apps : { host = a.host, by = "services.${a.name} in ${a.env}" }],
+    [for k, s in local.services : { host = s.host, by = "services.${s.name} in ${s.env}" }],
   )
+  # A container service's address. An Access app may share it, to put a sign-in
+  # in front, but only where Cloudflare's proxy runs: its free certificate stops
+  # one level below the domain, so api.dev.<domain> skips it, and the sign-in.
+  bad_service_hosts = flatten([for k, s in local.services : concat(
+    [for h in local.taken_hosts : "${k}: ${s.host} is also used by ${h.by}"
+    if h.host == s.host && h.by != "services.${s.name} in ${s.env}" && !startswith(h.by, "cloudflare.access_apps.")],
+    [for n, a in local.cloudflare.access_apps : "${k}: cloudflare.access_apps.${n} can't ask for a sign-in at ${s.host}, because containers in ${s.env} are reached without Cloudflare's proxy"
+      if local.env_subdomain[s.env] != "" && (split("/", a.host)[0] == s.host
+    || startswith(a.host, "*.") && endswith(s.host, trimprefix(split("/", a.host)[0], "*")))],
+  )])
   zero_trust_ready = local.cloudflare.zero_trust && local.cf_sign_in != null && local.cloudflare.team != null
   ecs_only_fields  = ["port", "database", "cache", "scale", "env_overrides", "envs", "cpu", "memory", "health_check", "architecture", "repo"]
 

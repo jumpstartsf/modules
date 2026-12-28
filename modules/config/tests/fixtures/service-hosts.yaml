@@ -1,0 +1,10 @@
+# A container service in prod with Cloudflare's sign-in in front.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test, plan: team, repos: { app: {} } }
+ci: { repo: app }
+cloudflare:
+  access_apps:
+    admin: { host: admin.test.example, allow: [apps] }
+services:
+  admin: {}

@@ -109,7 +109,9 @@ cloudflare:
 #
 # Your services, with a Postgres database and Redis if they need one (Jumpstart's
 # docs/dev-setup.md), in every environment. Defaults: golden_paths in Jumpstart's
-# defaults.yaml. type: cloudflare is a web app with a database on Cloudflare
+# defaults.yaml. infra/envs/<env> builds them, with a network, a load balancer, a
+# certificate and an address, about $30 a month in dev and $39 in prod for the
+# first service. type: cloudflare is a web app with a database on Cloudflare
 # Workers, the one to start with for a new app (Jumpstart's
 # docs/cloudflare-apps.md). type: tunnel publishes an app from your own machines instead
 # (Jumpstart's docs/tunnels.md): internal, for the teams you name, or external,
@@ -140,7 +142,7 @@ cloudflare:
 # Uncomment to use.
 # features:
 #   security: { guardduty: false }
-# network: { mode: hub }    # only if you need the shared Transit Gateway (about $180 a month)
+# network: { mode: hub, transit_gateway_id: <tgw-...> }   # only with a shared Transit Gateway of your own (about $180 a month)
 
 # How much Jumpstart can reach (Jumpstart's docs/monitoring.md). managed allows
 # monitoring and engineer access, each off until you turn it on. self-managed

@@ -22,9 +22,9 @@ access, networks, databases and deploys. They are the building blocks of
   reviews.
 
 [modules/README.md](modules/README.md) lists every module with its monthly cost, what it needs
-first, and whether it runs a real organization today. One gap to know about: the
-starter doesn't put an environment's network, containers and databases together yet.
-[An environment's network](docs/golden-paths.md#an-environments-network) shows how to do it.
+first, and whether it runs a real organization today. The starter joins them:
+[an environment's stack](docs/golden-paths.md#an-environments-stack) builds the network, load balancer,
+certificate, containers and databases you list in `jumpstart.yaml`.
 
 ## How it works
 

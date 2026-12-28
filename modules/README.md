@@ -47,6 +47,7 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 
 | Module | Status | What it's for | Cost a month | Needs first |
 | --- | --- | --- | --- | --- |
+| [`env-stack`](env-stack/README.md) | Tested | Builds [one environment](../docs/golden-paths.md#an-environments-stack) from `jumpstart.yaml`: network, load balancer, containers, Postgres, Redis and backups, with the certificate and each service's address. It is what the starter's `infra/envs/<env>` runs | $0, plus the services, databases and caches you list | `aws-organization`, `cf-account` |
 | [`env-vpc`](env-vpc/README.md) | Tested | An environment's own [network](../docs/golden-paths.md#an-environments-network), for its load balancer, containers and databases | $0 | `aws-organization` |
 | [`aws-ecs-platform`](aws-ecs-platform/README.md) | Tested | An environment's container cluster and its shared HTTPS load balancer | $24 in dev, $27 in prod, plus use | `env-vpc`, `aws-organization`, `cf-account` |
 | [`aws-ecs-service`](aws-ecs-service/README.md) | Tested | One service: its image registry, load balancer rule, autoscaling, alarms and deploys, with blue-green or canary if you want them | $6 in dev, $11 in prod, plus use | `aws-ecs-platform`, `env-vpc`, `aws-organization`, `gh-org` |
@@ -59,8 +60,8 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 
 <!-- catalog:end -->
 
-The starter has no stack for an environment's network, containers and databases yet.
-[An environment's network](../docs/golden-paths.md#an-environments-network) shows how to write one.
+In the starter, [`infra/envs/<env>`](../starter/infra/envs) runs `env-stack`, which uses the five modules
+after it and `aws-backup`. [An environment's stack](../docs/golden-paths.md#an-environments-stack) says what it builds.
 
 ## Using one
 

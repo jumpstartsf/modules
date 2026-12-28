@@ -13,7 +13,7 @@ variable "network" {
 }
 
 variable "certificate_arn" {
-  description = "An issued ACM certificate for platform.certificate_domain. The env stack creates it and its DNS validation records in Cloudflare."
+  description = "An issued ACM certificate for platform.certificate_domain. The environment's stack makes it, and the record in Cloudflare that proves the domain is yours."
   type        = string
 }
 
@@ -21,6 +21,12 @@ variable "ingress_cidrs" {
   description = "Who may reach the load balancer. Pass Cloudflare's IP ranges so traffic must come through Cloudflare."
   type        = list(string)
   default     = ["0.0.0.0/0"]
+}
+
+variable "behind_cloudflare" {
+  description = "Whether visitors come through Cloudflare's proxy. The WAF then counts requests by the address in CF-Connecting-IP, and by the caller's own address otherwise."
+  type        = bool
+  default     = true
 }
 
 variable "create_github_oidc" {
@@ -36,7 +42,7 @@ variable "access_logs_bucket" {
 }
 
 variable "waf_rate_limit" {
-  description = "Requests per client (CF-Connecting-IP) per 5 minutes before WAF blocks it."
+  description = "Requests per client per 5 minutes before WAF blocks it."
   type        = number
   default     = 2000
 }

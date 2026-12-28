@@ -71,6 +71,10 @@ output "client" {
     error_message = "Fix these services and databases: ${join("; ", concat(local.bad_services, local.bad_databases))}."
   }
   precondition {
+    condition     = length(local.bad_service_hosts) == 0
+    error_message = "Fix these service addresses (docs/golden-paths.md): ${join("; ", local.bad_service_hosts)}."
+  }
+  precondition {
     condition     = length(local.bad_sign_in) == 0
     error_message = "Fix the cloudflare sign-in: ${join("; ", local.bad_sign_in)}."
   }

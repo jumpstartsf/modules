@@ -16,7 +16,7 @@ output "task_role_arn" {
 }
 
 output "host" {
-  description = "The hostname the load balancer routes to this service. Create it in Cloudflare, proxied, pointing at the load balancer."
+  description = "The hostname the load balancer routes to this service. The environment's stack points it at the load balancer in Cloudflare."
   value       = var.service.host
 }
 

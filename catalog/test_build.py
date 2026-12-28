@@ -52,6 +52,13 @@ class Catalog(unittest.TestCase):
         self.assertIn("**Cost a month:** $0, plus $1 per 1,000 calls", page)
         self.assertIn("| [Dev container](#dev-container) | $0, plus use | $0, plus use |", page)
 
+    def test_what_the_stack_builds_is_not_a_need(self):
+        redis = self.cat["golden_paths"]["redis"]
+        self.assertNotIn("env-vpc", build.path_needs(self.cat, redis))
+        self.assertIn("aws-organization", build.path_needs(self.cat, redis))
+        redis["builds"] = []
+        self.assertIn("env-vpc", build.path_needs(self.cat, redis))
+
     def test_what_comes_first_is_in_order(self):
         modules = self.cat["modules"]
         order = build.in_order(modules, build.needed(modules, "aws-ecs-service"))

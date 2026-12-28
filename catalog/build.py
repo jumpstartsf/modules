@@ -125,7 +125,7 @@ def problems(cat, root):
     for key in sorted(settings - set(defaults["golden_paths"])):
         bad.append(f"golden path setting {key} isn't under golden_paths in defaults.yaml")
     for name, p in paths.items():
-        used = p.get("modules", []) + p.get("shared", [])
+        used = p.get("modules", []) + p.get("shared", []) + p.get("builds", [])
         for key in ("name", "summary"):
             if key not in p:
                 bad.append(f"golden path {name}: {key} is missing")
@@ -235,7 +235,7 @@ def path_cost(cat, path, env, first):
 
 def path_needs(cat, path):
     """What must exist before a golden path, besides its own modules."""
-    modules, own = cat["modules"], path.get("shared", []) + path.get("modules", [])
+    modules, own = cat["modules"], path.get("shared", []) + path.get("modules", []) + path.get("builds", [])
     found = dict(path.get("needs", {}))
     for name in own:
         for other in modules[name]["needs"]:
@@ -289,6 +289,9 @@ def paths_page(cat):
             part.append("**Cost a month:**\n\n" + "\n".join(cost))
         else:
             part.append("**Cost a month:** $0" + (f", plus {p['usage']}" if "usage" in p else ""))
+        if p.get("builds"):
+            also = " and ".join(link(modules, n, "../modules/") for n in p["builds"])
+            part.append(f"[The environment's stack](#an-environments-stack) builds it, with {also}.")
         needs = [f"- {link(modules, n, '../modules/')}: {why}" for n, why in path_needs(cat, p).items()]
         needs += [f"- {first_up(x)}" for x in path_setup(cat, p)]
         part.append("**Needs first:**\n\n" + "\n".join(needs))

@@ -43,6 +43,8 @@ be 10 or more.
 
 **Infrastructure follows its folder.** `envs/prod` and `services/api/prod` belong to
 prod, and `envs/dev` to dev, so keep the environment's name as a folder in the path.
+Each environment's folder is named after it, and copies
+of `envs/dev` make new ones ([an environment's stack](golden-paths.md#an-environments-stack)).
 Everything under `foundation/` (accounts, sign-in, GitHub, Cloudflare, logs) belongs
 to no environment and applies on every merge to `main`.
 

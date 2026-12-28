@@ -106,11 +106,14 @@ network:
   # hub:  a shared network account with a Transit Gateway and one way out to
   #       the internet. About $180 a month fixed. For many environments,
   #       central inspection, or private links to an office or VPN.
-  # none: no networks yet.
+  #       Jumpstart doesn't build the hub yet: give it the ID of your own
+  #       Transit Gateway, shared with the environments' accounts.
+  # none: no networks, so no services, databases or caches in AWS.
   mode: vpc
   ipam_pool: 10.0.0.0/8
   hub_cidr: 10.0.0.0/16
   hub_azs: 2
+  transit_gateway_id: null         # tgw-..., in hub mode
   inspection: false                # true adds Network Firewall to the hub egress path (hub mode only)
 
 aws:
