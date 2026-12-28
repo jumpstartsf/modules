@@ -16,6 +16,8 @@ access, networks, databases and deploys. They are the building blocks of
   team approves, and it expires by itself.
 - **Ship services.** Containers on ECS with a Postgres database and Redis, static sites on
   Cloudflare Pages, and releases that put the exact image you tested into production.
+- **Let your customers sign in.** Google or a code by email, with companies, roles and
+  invitations, inside your own Node app and database.
 - **Get engineers productive on their first day.** A ready-made dev container, and an AWS
   sandbox of their own.
 - **Prepare for SOC 2.** Grade your setup, collect evidence every night and run access
@@ -78,6 +80,7 @@ module "config" {
 | [Sandbox accounts](docs/sandbox.md) | An AWS account per engineer, with a budget and cleanup |
 | [SOC 2](docs/soc2.md) | Readiness, evidence and access reviews |
 | [SIEM](docs/siem.md) | Security alerts, and what one person did |
+| [Sign-in for your app](packages/auth/README.md) | Google and email sign-in, companies and roles, inside a Node or TypeScript app |
 | [Cloudflare Tunnels](docs/tunnels.md) | Publishing apps from your own machines |
 | [Cloudflare sites](starter/infra/CLOUDFLARE.md) | How static sites go live, and what to watch for |
 | [CI runners](docs/runners.md) | Running jobs on GitHub's machines, your own, or AWS |
@@ -91,6 +94,7 @@ module "config" {
 | [`starter/`](starter) | What goes in your own repo |
 | [`template/`](template) | Builds the [template repo](https://github.com/jumpstartsf/starter) from `starter/`, on every release |
 | [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
+| [`packages/auth/`](packages/auth/README.md) | Sign-in for Node and TypeScript apps |
 | [`images/dev/`](images/dev/README.md) | The dev container images |
 | [`runners/`](runners) | CI runners for your own machines, with [Docker](runners/docker/README.md) or [virtual machines](runners/onprem/README.md) |
 | [`tunnels/`](tunnels/README.md) | Scripts for machines behind a Cloudflare Tunnel |

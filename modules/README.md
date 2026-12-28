@@ -49,6 +49,8 @@ simulate the cloud, and haven't run in a real account yet.
 A network module for each environment (`env-vpc`) is planned. The modules that run containers and
 databases need it, or a network of your own.
 
+Sign-in for your app's own customers is a package, not a module: [packages/auth](../packages/auth/README.md).
+
 ## Using one
 
 ```hcl

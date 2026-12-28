@@ -1,5 +1,5 @@
 # Checks every change: format, validate, module tests, runner and SIEM tests, the
-# template repo's build, a Trivy scan and a secret scan.
+# sign-in package on a real Postgres, the template repo's build, a Trivy scan and a secret scan.
 name: ci
 
 on:
@@ -28,6 +28,36 @@ jobs:
         node="$(command -v node || ls -d /home/runner/externals/node2[2-9]/bin/node | tail -1)"
         "$node" --test modules/aws-siem/test/*.test.mjs
         template/build.sh "$(mktemp -d)"
+
+  auth:
+    name: Sign-in package
+    runs-on: ubuntu-24.04   # it needs a Postgres beside it
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    defaults:
+      run:
+        working-directory: packages/auth
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22   # the oldest it supports
+          cache: npm
+          cache-dependency-path: packages/auth/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+        env:
+          AUTH_TEST_DATABASE_URL: postgres://postgres@localhost:5432/postgres
+      - run: npm pack --dry-run
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:

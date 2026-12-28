@@ -1,4 +1,5 @@
-# Weekly pull requests that update the tools pinned in the dev images.
+# Weekly pull requests that update the tools pinned in the dev images, and what
+# the sign-in package is built and tested with.
 version: 2
 updates:
   - package-ecosystem: docker
@@ -14,4 +15,11 @@ updates:
       interval: weekly
     groups:
       dev-image-go-tools:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /packages/auth
+    schedule:
+      interval: weekly
+    groups:
+      auth-dev:
         patterns: ["*"]
