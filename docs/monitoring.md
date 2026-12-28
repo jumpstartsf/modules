@@ -49,14 +49,15 @@ There are two, so that you can let Jumpstart read without letting it write.
 
 ### Jumpstart-sf
 
-For every client Jumpstart monitors. [Install Jumpstart-sf](https://github.com/apps/jumpstart-sf/installations/new) and
+For every client Jumpstart monitors. It only reads.
+[Install Jumpstart-sf](https://github.com/apps/jumpstart-sf/installations/new) and
 choose "Only select repositories", then the repo that holds `infra/`.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
-| Contents | Write, soon Read | Reading `jumpstart.yaml` |
-| Pull requests | Write, soon Read | Showing open pull requests |
+| Contents | Read | Reading `jumpstart.yaml` |
+| Pull requests | Read | Showing open pull requests |
 | Actions | Read | Showing apply runs and the nightly, sandbox and drift reports |
 | Checks | Read | Showing a pull request's plan and approval checks |
 
