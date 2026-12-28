@@ -27,6 +27,10 @@ async function readBody(req: IncomingMessage): Promise<string | null> {
 /** Answers with a web handler, on Node's own server, Express or Fastify. Never throws: a rejection could stop the whole app. */
 export async function answer(handler: (req: Request) => Promise<Response>, origin: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
+    // A rate limit or a rule in front of the app reads the path as it was sent. So must this:
+    // new URL() would turn /auth/./email into /auth/email.
+    const path = pathOf(req).split("?")[0]!;
+    if (new URL(origin + path).pathname !== path) return void res.writeHead(404).end();
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, String(value));
     const body = req.method === "POST" ? await readBody(req) : undefined;

@@ -64,6 +64,8 @@ for (const [name, setup] of Object.entries(setups)) describe(name, () => {
     assert.equal(JSON.parse((await call("GET", "/me", "", jar(signedIn.cookies))).text).user.email, "lee@acme.test");
     assert.equal((await call("GET", "/me")).text, "null");
 
+    // A rule in front of the app sees the path as it was sent, so another spelling mustn't work.
+    for (const path of ["/auth/./email", "/auth/x/../email", "/auth/x/%2e%2e/email", "/auth/x\\..\\email"]) assert.notEqual((await call("POST", path, JSON.stringify({ email: "x@acme.test" }))).status, 200, path);
     assert.equal((await call("POST", "/auth/email", "x".repeat(20_000)).catch(() => ({ status: 413 }))).status, 413);
     // A browser that hangs up halfway mustn't take the app down.
     await new Promise<void>((done) => {

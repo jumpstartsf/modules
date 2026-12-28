@@ -6,13 +6,13 @@ import type { Database } from "./db.ts";
 import { codeEmail, inviteEmail, printEmail, type SendEmail } from "./email.ts";
 import { GoogleError, googlePerson, googleUrl, type GoogleConfig } from "./google.ts";
 import { answer, header, pathOf, type AnyRequest } from "./node.ts";
-import { loginPage } from "./page.ts";
+import { invitationsPage, loginPage } from "./page.ts";
 import { store, type Role, type Session } from "./store.ts";
 
-export { d1, postgres, type Database } from "./db.ts";
-export { printEmail, ses, type Email, type SendEmail } from "./email.ts";
+export { d1, postgres, type D1, type Database } from "./db.ts";
+export { cloudflareEmail, printEmail, ses, type Email, type EmailBinding, type SendEmail } from "./email.ts";
 export type { GoogleConfig } from "./google.ts";
-export type { Company, Invite, Member, Role, Session, User } from "./store.ts";
+export type { Company, Invitation, Invite, Member, Role, Session, User } from "./store.ts";
 
 export interface AuthConfig {
   /** Your app's name, on the sign-in page and in emails. */
@@ -34,6 +34,7 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const CODES_AN_HOUR = 10;
 const INVITES_A_DAY = 30;
+const INVITES_TO_ONE_ADDRESS = 10;
 const COMPANIES_A_DAY = 10;
 
 /** An answer that isn't yes. */
@@ -97,6 +98,12 @@ export function createAuth(config: AuthConfig) {
     const url = new URL(path, origin);
     return url.origin === origin && !url.pathname.startsWith("//") ? url.pathname + url.search + url.hash : "/";
   }
+  const loginWith = (params: Record<string, string>) => `${login}${login.includes("?") ? "&" : "?"}${new URLSearchParams(params)}`;
+  /** Where someone who just signed in goes: first to the invitations they haven't answered. */
+  async function next(user: string, back: string): Promise<string> {
+    if (back.startsWith("/auth/invitations") || !(await db.invitations(user)).length) return back;
+    return `/auth/invitations?${new URLSearchParams({ return: back })}`;
+  }
   const go = (path: string, cookies: string[] = []) =>
     new Response(null, { status: 302, headers: [["location", origin + path], ["cache-control", "no-store"], ...cookies.map((c): [string, string] => ["set-cookie", c])] });
 
@@ -109,13 +116,13 @@ export function createAuth(config: AuthConfig) {
   }
 
   /** Signs a proven address in: a new session, in place of the browser's old one. */
-  async function signIn(req: Request, who: { email: string; name: string; google?: string }): Promise<string> {
+  async function signIn(req: Request, who: { email: string; name: string; google?: string }): Promise<{ user: string; cookie: string }> {
     const user = await db.signIn(who);
     const old = readCookie(req, "session");
     if (isToken(old)) await db.endSession(await hash("session", old));
     const token = newToken();
     await db.startSession(await hash("session", token), user, sessionMs);
-    return setCookie("session", token, sessionMs / 1000);
+    return { user, cookie: setCookie("session", token, sessionMs / 1000) };
   }
 
   type Me = Session & { id: string };
@@ -138,7 +145,15 @@ export function createAuth(config: AuthConfig) {
 
     "GET /auth/session": async (req) => {
       const me = await current(req);
-      return json(me && { user: me.user, company: me.company, companies: me.companies });
+      return json(me && { user: me.user, company: me.company, companies: me.companies, invitations: await db.invitations(me.user.id) });
+    },
+
+    "GET /auth/invitations": async (req, url) => {
+      const me = await current(req);
+      if (!me) return go(loginWith({ return: "/auth/invitations" }));
+      const back = safeReturn(url.searchParams.get("return"));
+      const list = await db.invitations(me.user.id);
+      return list.length ? invitationsPage({ app: config.app, email: me.user.email, list, back }) : go(back);
     },
 
     "GET /auth/google": async (_, url) => {
@@ -152,13 +167,15 @@ export function createAuth(config: AuthConfig) {
       if (!config.google) throw new Refused(404, "Google sign-in isn't set up");
       const [flow, back = ""] = (readCookie(req, "google") ?? "").split(".");
       const done = setCookie("google", "", 0);
+      const page = safeReturn(new TextDecoder().decode(fromB64url(/^[\w-]*$/.test(back) ? back : "")));
       try {
         const { subject, ...who } = await googlePerson(config.google, origin, isToken(flow) ? flow : null, url.searchParams);
-        return go(safeReturn(new TextDecoder().decode(fromB64url(back))), [await signIn(req, { ...who, google: subject }), done]);
+        const { user, cookie } = await signIn(req, { ...who, google: subject });
+        return go(await next(user, page), [cookie, done]);
       } catch (e) {
         if (!(e instanceof GoogleError)) throw e;
         if (e.code === "failed") console.error("auth: Google sign-in failed:", e.message);
-        return go(`${login}${login.includes("?") ? "&" : "?"}error=${e.code}`, [done]);
+        return go(loginWith({ error: e.code, ...(page === "/" ? {} : { return: page }) }), [done]);
       }
     },
 
@@ -182,7 +199,8 @@ export function createAuth(config: AuthConfig) {
       const saved = await db.guessCode(id);
       const given = await hash("code", flow, cleanCode(text(body.code, 20)));
       if (!saved || !same(saved.code, given) || !(await db.useCode(id))) throw wrong;
-      return json({ ok: true }, 200, [await signIn(req, { email: saved.email, name: "" }), setCookie("code", "", 0)]);
+      const { user, cookie } = await signIn(req, { email: saved.email, name: "" });
+      return json({ next: await next(user, safeReturn(typeof body.return === "string" ? body.return : null)) }, 200, [cookie, setCookie("code", "", 0)]);
     },
 
     "POST /auth/logout": async (req) => {
@@ -209,6 +227,14 @@ export function createAuth(config: AuthConfig) {
       if (!(await db.pickCompany(me.id, me.user.id, text(body.id, 40)))) throw new Refused(404, "You don't belong to that company");
       return json({ ok: true });
     },
+    "POST /auth/invitations/accept": async (me, body) => {
+      if (!(await db.accept(text(body.id, 40), me.user.id, me.id))) throw new Refused(404, "This invitation has expired, or was cancelled");
+      return json({ ok: true });
+    },
+    "POST /auth/invitations/decline": async (me, body) => {
+      await db.decline(text(body.id, 40), me.user.id);
+      return json({ ok: true });
+    },
     "GET /auth/people": async (me) => {
       if (!me.company) throw new Refused(404, "You don't belong to a company yet");
       const [members, invites] = await Promise.all([db.members(me.company.id), me.company.role === "admin" ? db.invites(me.company.id) : []]);
@@ -220,23 +246,24 @@ export function createAuth(config: AuthConfig) {
       const as = role(body.role ?? "member");
       if (!config.sendEmail) throw new Refused(404, "Email isn't set up");
       if (!(await db.allow(`invites ${me.user.id}`, INVITES_A_DAY, DAY))) throw new Refused(429, "That's a lot of invitations for one day. Try again tomorrow.");
-      if (!(await db.invite(company.id, email, as))) throw new Refused(409, "They already belong to this company");
-      await send(inviteEmail(config.app, email, company.name, me.user.email, origin + login));
+      if (!(await db.allow(`invited ${email}`, INVITES_TO_ONE_ADDRESS, DAY))) throw new Refused(429, "This address got a lot of invitations today. Try again tomorrow.");
+      if (!(await db.invite(company.id, me.user.id, email, as))) throw new Refused(409, "They already belong to this company");
+      await send(inviteEmail(config.app, email, company.name, me.user.email, `${origin}/auth/invitations`));
       return json({ ok: true }, 201);
     },
     "POST /auth/invites/cancel": async (me, body) => {
-      await db.cancelInvite(adminOf(me).id, address(body.email));
+      await db.cancelInvite(adminOf(me).id, me.user.id, address(body.email));
       return json({ ok: true });
     },
     "POST /auth/people/role": async (me, body) => {
-      if (!(await db.setRole(adminOf(me).id, text(body.id, 40), role(body.role)))) throw new Refused(409, "They don't belong to this company, or are its only admin");
+      if (!(await db.setRole(adminOf(me).id, me.user.id, text(body.id, 40), role(body.role)))) throw new Refused(409, "They don't belong to this company, or are its only admin");
       return json({ ok: true });
     },
     /** An admin removes anyone; anyone may leave. */
     "POST /auth/people/remove": async (me, body) => {
       const id = text(body.id, 40);
       const company = id === me.user.id && me.company ? me.company : adminOf(me);
-      if (!(await db.removeMember(company.id, id))) throw new Refused(409, "They don't belong to this company, or are its only admin");
+      if (!(await db.removeMember(company.id, me.user.id, id))) throw new Refused(409, "They don't belong to this company, or are its only admin");
       return json({ ok: true });
     },
   };
@@ -255,9 +282,11 @@ export function createAuth(config: AuthConfig) {
       const read = () => body().catch(() => { throw new Refused(400, "Send JSON"); });
       if (Object.hasOwn(open, route)) return await open[route]!(req, url, await read());
       if (!Object.hasOwn(signedIn, route)) throw new Refused(404, "Not found");
+      // The body first: someone who sends it slowly may have been removed by the time it's here.
+      const sent = await read();
       const me = await current(req);
       if (!me) throw new Refused(401, "Sign in first");
-      return await signedIn[route]!(me, await read());
+      return await signedIn[route]!(me, sent);
     } catch (e) {
       if (e instanceof Refused) return json({ error: e.message }, e.status);
       console.error("auth:", e);
