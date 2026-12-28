@@ -1,7 +1,8 @@
 # Builds, tests and deploys one service. Copy it to deploy-<service>.yml for
 # each service under services in jumpstart.yaml, and replace each <...>. It
 # does nothing until services/api/Dockerfile exists, and deploys to an
-# environment once the service has its stack there (infra/services/api/<env>).
+# environment once infra/jumpstart.yaml lists the service there. Let infra
+# apply finish first: it builds what this deploys to.
 #
 #   pull request  run the tests and Git hooks in the dev container, build the
 #                 image and scan it, and report "api ready", a required check.
@@ -70,11 +71,13 @@ jobs:
             exit 0
           fi
           echo "exists=true" >> "$GITHUB_OUTPUT"
+          gh api -H "Accept: application/vnd.github.raw" "repos/$REPO/contents/infra/jumpstart.yaml?ref=$REF" > "$RUNNER_TEMP/jumpstart.yaml" 2>/dev/null || : > "$RUNNER_TEMP/jumpstart.yaml"
           for env in dev prod; do
-            if gh api "repos/$REPO/contents/infra/services/api/$env?ref=$REF" --silent 2>/dev/null; then
+            # A container service, which is the default type, in this environment.
+            if ENV="$env" yq -e '(.services // {}) | select(has("api")) | (.api // {}) | select((.type // "ecs-service") == "ecs-service") | (.envs // [strenv(ENV)])[] | select(. == strenv(ENV))' "$RUNNER_TEMP/jumpstart.yaml" > /dev/null 2>&1; then
               echo "$env=true" >> "$GITHUB_OUTPUT"
             else
-              echo "No infra/services/api/$env yet: nothing to deploy to in $env."
+              echo "infra/jumpstart.yaml has no container service named api in $env yet: nothing to deploy to there."
             fi
           done
           if [ -z "$PR" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi

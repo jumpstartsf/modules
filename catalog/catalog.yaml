@@ -186,6 +186,21 @@ modules:
       aws-organization: the account that holds the hub
 
   # ---- Running your apps -------------------------------------------------------
+  env-stack:
+    group: apps
+    status: Tested
+    summary: "Builds [one environment](../docs/golden-paths.md#an-environments-stack) from `jumpstart.yaml`: network, load balancer, containers, Postgres, Redis and backups, with the certificate and each service's address. It is what the starter's `infra/envs/<env>` runs"
+    cost:
+      - { item: Certificate, month: 0, price: Free with a load balancer, covers: [aws_acm_certificate] }
+      - { item: Addresses in Cloudflare, month: 0, price: Free }
+    plus: the services, databases and caches you list
+    needs:
+      aws-organization: the environment's account
+      cf-account: your domain, for the certificate and each service's address
+    optional:
+      aws-log-archive: where the network's and load balancer's logs go (on from growth)
+      aws-backup: the backup account's vault, in `foundation/backup` (enterprise)
+    setup: ["With `network.mode: hub`, a Transit Gateway of your own. Jumpstart has no module for the hub yet"]
   env-vpc:
     group: apps
     status: Tested
@@ -222,7 +237,6 @@ modules:
       cf-account: your domain, for the certificate and each service's address
     optional:
       aws-log-archive: load balancer logs (`logs.alb_access_logs`, on from growth)
-    setup: ["A free ACM certificate for `*.<your domain>`"]
   aws-ecs-service:
     group: apps
     status: Tested
@@ -328,6 +342,8 @@ modules:
 #   setting  its key under golden_paths in modules/config/defaults.yaml
 #   modules  what it adds each time
 #   shared   what the first one in an environment adds, and the rest share
+#   builds   what the environment's stack builds along with it, so it isn't a
+#            need. Those that cost something belong under shared
 #   needs    only when it uses no modules; otherwise they come from its modules
 #   usage    what use costs, when it uses no modules, such as "$1 per 1,000 calls"
 #   setup    what a person has to do first
@@ -358,6 +374,7 @@ golden_paths:
         api: { port: 8080 }
     shared: [aws-ecs-platform]
     modules: [aws-ecs-service]
+    builds: [env-vpc]
   postgres:
     name: Postgres database
     setting: postgres
@@ -368,6 +385,7 @@ golden_paths:
       services:
         api: { port: 8080, database: main }
     modules: [aws-postgres]
+    builds: [env-vpc]
   redis:
     name: Redis cache or job queue
     setting: redis
@@ -378,6 +396,7 @@ golden_paths:
       services:
         api: { port: 8080, cache: main }
     modules: [aws-redis]
+    builds: [env-vpc, aws-ecs-platform]
   pages_site:
     name: Static site
     setting: pages_site
@@ -413,6 +432,7 @@ foundation: [aws-bootstrap, aws-organization, aws-log-archive, aws-security-serv
 # has to say what it costs, under covers.
 free:
   - aws_iam_*
+  - aws_acm_certificate_validation
   - aws_identitystore_*
   - aws_ssoadmin_*
   - aws_organizations_*

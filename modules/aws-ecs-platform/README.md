@@ -30,7 +30,6 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 - [`env-vpc`](../env-vpc/README.md): public subnets for the load balancer
 - [`aws-organization`](../aws-organization/README.md): the environment's account
 - [`cf-account`](../cf-account/README.md): your domain, for the certificate and each service's address
-- A free ACM certificate for `*.<your domain>`
 
 Only for some settings:
 

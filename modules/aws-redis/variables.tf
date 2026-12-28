@@ -23,6 +23,12 @@ variable "password_version" {
   default     = 1
 }
 
+variable "plan_only" {
+  description = "For a sign-in that may not read secrets, such as CI's plan role: the plan then leaves the password alone. An apply with it stops before it changes anything."
+  type        = bool
+  default     = false
+}
+
 variable "tags" {
   description = "Default tags, from module.config.tags."
   type        = map(string)

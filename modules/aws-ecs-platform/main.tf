@@ -162,8 +162,12 @@ resource "aws_iam_role_policy_attachment" "deploy_infra" {
 }
 
 # ---- WAF ---------------------------------------------------------------------
-# For a load balancer behind Cloudflare: the rate limit uses the visitor's
-# address from CF-Connecting-IP.
+# Behind Cloudflare, the rate limit uses the visitor's address from
+# CF-Connecting-IP. Without it, anyone could write that header.
+
+locals {
+  rate_limit_by = var.behind_cloudflare ? "FORWARDED_IP" : "IP"
+}
 
 resource "aws_wafv2_web_acl" "this" {
   count       = var.platform.waf_acl == null ? 0 : 1
@@ -210,10 +214,13 @@ resource "aws_wafv2_web_acl" "this" {
     statement {
       rate_based_statement {
         limit              = var.waf_rate_limit
-        aggregate_key_type = "FORWARDED_IP"
-        forwarded_ip_config {
-          header_name       = "CF-Connecting-IP"
-          fallback_behavior = "MATCH"
+        aggregate_key_type = local.rate_limit_by
+        dynamic "forwarded_ip_config" {
+          for_each = var.behind_cloudflare ? [1] : []
+          content {
+            header_name       = "CF-Connecting-IP"
+            fallback_behavior = "MATCH"
+          }
         }
       }
     }

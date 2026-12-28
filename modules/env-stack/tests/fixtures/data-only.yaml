@@ -1,0 +1,11 @@
+# A database and a cache, and no container service.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [engineers] }
+scale: growth
+github: { org: test, plan: team, repos: { app: {} } }
+ci: { repo: app }
+databases:
+  main: { mode: rds, envs: [dev] }
+caches:
+  jobs: { envs: [dev] }

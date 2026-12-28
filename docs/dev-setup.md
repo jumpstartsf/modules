@@ -130,9 +130,8 @@ To change the password, raise the module's `password_version` by one, apply,
 and redeploy the services that use it. The old password works until you raise
 it again.
 
-Like Postgres, Redis in AWS runs in [the environment's
-network](golden-paths.md#an-environments-network). The module is tested, but hasn't run in a real
-account yet.
+[The environment's stack](golden-paths.md#an-environments-stack) builds it once it is
+listed, like Postgres. The module is tested, but hasn't run in a real account yet.
 
 ## CI
 
@@ -140,8 +139,10 @@ account yet.
 pull request that touches the service, then builds the production image, starts
 it beside a database and scans it.
 
-It deploys to an environment only once the service has a stack there,
-`infra/services/<name>/<env>/`, so a sample can sit on `main` before then.
+It deploys to an environment only once `infra/jumpstart.yaml` lists the service
+there, so a sample can sit on `main` before then. Add the service there first and
+let `infra apply` finish: it builds [what the deploy
+needs](golden-paths.md#an-environments-stack).
 
 An app on Cloudflare has `deploy-web.yml` instead. It installs, checks and tests
 the app without the dev container, and scans the packages it ships.

@@ -1881,3 +1881,23 @@ run "rejects_bad_cloudflare_apps" {
   }
   expect_failures = [output.client]
 }
+
+run "service_behind_access" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/service-hosts.yaml"
+  }
+
+  assert {
+    condition     = output.apps.services["prod/admin"].host == "admin.test.example" && output.network.transit_gateway_id == null
+    error_message = "An Access app may put a sign-in in front of a prod service."
+  }
+}
+
+run "rejects_bad_service_hosts" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/service-hosts-bad.yaml"
+  }
+  expect_failures = [output.client]
+}

@@ -13,9 +13,10 @@ $98 for a container with Postgres. It has firm limits, so
 [check that your app fits](cloudflare-apps.md#when-it-fits), and know
 [when to move up](cloudflare-apps.md#when-to-move-up).
 
-**Containers, databases and Redis run in [an environment's network](#an-environments-network).** The
-modules for all of them are tested with a simulated cloud, and haven't run in a real account yet. The
-starter doesn't put them together for you yet, so that section shows how.
+**Containers, databases and Redis need only those lines.** [The environment's
+stack](#an-environments-stack), `infra/envs/<env>`, builds what you list and joins it together:
+network, load balancer, certificate and addresses too. All of it is tested with a simulated cloud, and
+hasn't run in a real account yet.
 
 <!-- catalog:start -->
 <!-- Written by catalog/build.py from catalog/catalog.yaml. Change that file instead. -->
@@ -24,10 +25,10 @@ starter doesn't put them together for you yet, so that section shows how.
 | --- | --- | --- | --- |
 | [Dev container](#dev-container) | $0 | $0 | Docker, which is free for companies under 250 people and $10 million in revenue |
 | [Web app on Cloudflare](#web-app-on-cloudflare) | $0 | $5 | `cf-account`, `gh-org` |
-| [Container service](#container-service), the first in an environment | $30 | $39 | `env-vpc`, `aws-organization`, `cf-account`, `gh-org` |
+| [Container service](#container-service), the first in an environment | $30 | $39 | `aws-organization`, `cf-account`, `gh-org` |
 | Container service, each one after that | $6 | $11 | The first one |
-| [Postgres database](#postgres-database) | $14 | $15 | `env-vpc`, `aws-organization` |
-| [Redis cache or job queue](#redis-cache-or-job-queue) | $10 | $20 | `env-vpc`, `aws-ecs-platform` |
+| [Postgres database](#postgres-database) | $14 | $15 | `aws-organization` |
+| [Redis cache or job queue](#redis-cache-or-job-queue) | $10 | $20 | `aws-organization`, `cf-account` |
 | [Static site](#static-site) | $0 | $0 | `cf-account`, `gh-org` |
 | [App on your own machine](#app-on-your-own-machine) | $0 | $0 | `cf-account` |
 
@@ -93,13 +94,13 @@ services:
 - [`aws-ecs-platform`](../modules/aws-ecs-platform/README.md), shared by the environment: $24 in dev, $27 in prod, plus use
 - [`aws-ecs-service`](../modules/aws-ecs-service/README.md), each: $6 in dev, $11 in prod, plus use
 
+[The environment's stack](#an-environments-stack) builds it, with [`env-vpc`](../modules/env-vpc/README.md).
+
 **Needs first:**
 
-- [`env-vpc`](../modules/env-vpc/README.md): public subnets for the load balancer
 - [`aws-organization`](../modules/aws-organization/README.md): the environment's account
 - [`cf-account`](../modules/cf-account/README.md): your domain, for the certificate and each service's address
 - [`gh-org`](../modules/gh-org/README.md): the GitHub environment it deploys from
-- A free ACM certificate for `*.<your domain>`
 - A Dockerfile whose app answers `/healthz`. The [samples](../starter/samples) have one
 
 ## Postgres database
@@ -117,9 +118,10 @@ services:
 
 - [`aws-postgres`](../modules/aws-postgres/README.md), each: $14 in dev, $15 in prod, plus use
 
+[The environment's stack](#an-environments-stack) builds it, with [`env-vpc`](../modules/env-vpc/README.md).
+
 **Needs first:**
 
-- [`env-vpc`](../modules/env-vpc/README.md): private subnets in two availability zones
 - [`aws-organization`](../modules/aws-organization/README.md): the environment's account
 
 ## Redis cache or job queue
@@ -137,10 +139,12 @@ services:
 
 - [`aws-redis`](../modules/aws-redis/README.md), each: $10 in dev, $20 in prod
 
+[The environment's stack](#an-environments-stack) builds it, with [`env-vpc`](../modules/env-vpc/README.md) and [`aws-ecs-platform`](../modules/aws-ecs-platform/README.md).
+
 **Needs first:**
 
-- [`env-vpc`](../modules/env-vpc/README.md): private subnets in two availability zones
-- [`aws-ecs-platform`](../modules/aws-ecs-platform/README.md): where its memory alarm goes
+- [`aws-organization`](../modules/aws-organization/README.md): the environment's account
+- [`cf-account`](../modules/cf-account/README.md): your domain, for the certificate and each service's address
 
 ## Static site
 
@@ -189,6 +193,56 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 
 <!-- catalog:end -->
 
+## An environment's stack
+
+The starter has a folder for each environment, `infra/envs/dev` and `infra/envs/prod`. Each one runs
+[`env-stack`](../modules/env-stack/README.md), which reads `jumpstart.yaml` and builds what it lists for
+that environment, in that environment's AWS account:
+
+| You list | It builds |
+| --- | --- |
+| Any service, database or cache | [A network](#an-environments-network), which is free |
+| A container service | The shared load balancer and cluster, a certificate, the service with its image registry and roles, and its address in Cloudflare |
+| A database | Postgres, and its host, name and password in the services that name it |
+| A cache | Redis, and its address in the services that name it |
+| Nothing | Nothing. From the growth scale, a backup vault and plan |
+
+To add a service:
+
+1. Add the lines to `infra/jumpstart.yaml`. The pull request shows what will be built.
+2. Merge it. Dev is built right away, and prod with [your next release](releases.md). The first one
+   takes a while, mostly waiting for the certificate and the database.
+3. Merge the code, with [its deploy workflow](dev-setup.md#ci). A deploy that starts before step 2 is done
+   fails, so run it again by hand after.
+
+The environment's AWS account has to exist first, so the first `foundation/aws-org` apply comes before
+all of this. The `CLOUDFLARE_API_TOKEN` that applies `infra/` needs **DNS: Edit** and **Zone: Read** on your
+domain, and `CLOUDFLARE_API_TOKEN_READONLY` needs **Read** of both. Check them on
+[your API tokens](https://dash.cloudflare.com/profile/api-tokens).
+
+**Another environment:** copy `infra/envs/dev` to a folder with the environment's name, and change the `key`
+in its `backend.hcl`. If it deploys from release tags, `infra-apply.yml` says what to add there. **An older setup** gets the folders by running the setup guide's config script again,
+or by copying them from [the starter](../starter/infra/envs).
+
+**Your own resources** go in another file in the same folder, or in `infra/services/<service>/<env>`. The
+stack's `network` output has the subnets they need.
+
+### Addresses
+
+| | Address | How visitors get there |
+| --- | --- | --- |
+| Prod | `api.acme.com` | Through Cloudflare. The load balancer accepts nobody else |
+| Dev, and any environment with a name in its addresses | `api.dev.acme.com` | Straight to the load balancer, over HTTPS |
+
+Dev goes without Cloudflare's proxy because
+[its free certificate](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations)
+stops one level below your domain. A browser would refuse `api.dev.acme.com` through it. So dev has none of
+Cloudflare's protection against attacks, and Cloudflare can't put a sign-in in front of it: a plan
+that tries fails. Treat what runs there as public.
+
+A service's address can't already be in use in Cloudflare. If it is, delete the old record on
+[your DNS page](https://dash.cloudflare.com/?to=/:account/:zone/dns/records) before you merge.
+
 ## An environment's network
 
 [`env-vpc`](../modules/env-vpc/README.md) builds a network for an environment, from its `cidr` and
@@ -197,56 +251,17 @@ In each availability zone it has:
 
 | Subnet | What runs there | From the internet | To the internet |
 | --- | --- | --- | --- |
-| Public | The load balancer, and containers | Only what a security group lets in: Cloudflare to the load balancer, and nothing to containers | Yes |
+| Public | The load balancer, and containers | Only what a security group lets in: visitors to the load balancer, and nothing to containers | Yes |
 | Private | Nothing by default. Containers in hub mode | No | No, or through the hub |
 | Data | Postgres and Redis | No | No |
 
 Containers run in the public subnets because private ones would need a NAT gateway, at about $33 a
 month each. They accept traffic only from the load balancer.
 
-Write a stack for each environment, `infra/envs/<env>/main.tf`, that signs in to the environment's
-account the way [`foundation/logs`](../starter/infra/foundation/logs/main.tf) signs in to the log
-account. This is dev, with its load balancer and its databases:
-
-```hcl
-locals {
-  env = "dev"
-}
-
-module "network" {
-  source           = "git::https://github.com/jumpstartsf/modules.git//modules/env-vpc?ref=v1"
-  network          = module.config.networks[local.env]
-  flow_logs_bucket = null # from growth: network_bucket, an output of foundation/logs
-  tags             = module.config.tags
-}
-
-module "platform" {
-  source   = "git::https://github.com/jumpstartsf/modules.git//modules/aws-ecs-platform?ref=v1"
-  platform = module.config.apps.platforms[local.env]
-  network = {
-    vpc_id            = module.network.vpc_id
-    vpc_cidr          = module.network.vpc_cidr
-    public_subnet_ids = module.network.public_subnet_ids
-  }
-  certificate_arn = "arn:aws:acm:..." # your certificate for *.dev.<your domain>
-  ingress_cidrs   = ["..."]           # Cloudflare's ranges: https://www.cloudflare.com/ips-v4
-  tags            = module.config.tags
-}
-
-module "postgres" {
-  source   = "git::https://github.com/jumpstartsf/modules.git//modules/aws-postgres?ref=v1"
-  for_each = { for k, d in module.config.apps.databases : k => d if d.env == local.env }
-  database = each.value
-  network  = { vpc_id = module.network.vpc_id, subnet_ids = module.network.data_subnet_ids }
-  tags     = module.config.tags
-}
-```
-
-Redis takes the same `network` as Postgres. A container service takes `task_subnet_ids`. The
-[tests](../tests/stacks/main.tf) put every module together, services included.
-
 A network's `cidr` can't change once it exists, so pick one that overlaps nothing you will want to
 connect. Adding a zone later is fine.
 
-With `network.mode: hub`, containers move to the private subnets and go out through a Transit Gateway
-you pass as `transit_gateway_id`. Jumpstart has no module for the hub itself yet.
+With `network.mode: hub`, containers move to the private subnets and go out through a Transit Gateway.
+Jumpstart has no module for the hub yet, so set `network.transit_gateway_id` to one of yours, shared with
+the environments' accounts. Hub is the default at the enterprise scale: without a gateway, set
+`network.mode: vpc`.

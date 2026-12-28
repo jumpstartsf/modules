@@ -1,0 +1,14 @@
+# Container services whose addresses clash, or can't have a sign-in in front.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+identity: { provider: google-workspace }
+github: { org: test, plan: team, repos: { app: {}, site: {} } }
+ci: { repo: app }
+cloudflare:
+  access_apps:
+    admin: { host: admin.dev.test.example, allow: [apps] }
+sites:
+  api: { repo: site, host: api.test.example }
+services:
+  api: {}
+  admin: { envs: [dev] }

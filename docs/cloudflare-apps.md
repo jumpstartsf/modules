@@ -19,8 +19,9 @@ run in a real Cloudflare account.
 | Work that ends when the request does | A program that always runs |
 | Cloudflare may hold the data | A customer or an auditor wants it in your own AWS account |
 
-Containers take more setting up. They need [a network](golden-paths.md#an-environments-network), and
-the starter doesn't put one together for you yet.
+Containers take the same few lines, and cost more:
+[the environment's stack](golden-paths.md#an-environments-stack) builds a network, a load balancer and a
+certificate for them.
 
 ## What you get
 

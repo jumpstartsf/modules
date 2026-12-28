@@ -39,9 +39,11 @@ resource "aws_elasticache_parameter_group" "this" {
 
 # ---- Password ------------------------------------------------------------------
 # Stored first and read back, so an apply that stops halfway picks up the same
-# password.
+# password. With plan_only neither is asked for, and the text in its place only
+# lets the plan finish: an apply fails on the regex.
 
 ephemeral "aws_secretsmanager_random_password" "this" {
+  count               = var.plan_only ? 0 : 1
   password_length     = 64
   exclude_punctuation = true # it goes in a URL
 }
@@ -54,13 +56,20 @@ resource "aws_secretsmanager_secret" "password" {
 
 resource "aws_secretsmanager_secret_version" "password" {
   secret_id                = aws_secretsmanager_secret.password.id
-  secret_string_wo         = ephemeral.aws_secretsmanager_random_password.this.random_password
+  secret_string_wo         = local.new_password
   secret_string_wo_version = var.password_version
 }
 
 ephemeral "aws_secretsmanager_secret_version" "password" {
+  count      = var.plan_only ? 0 : 1
   secret_id  = aws_secretsmanager_secret_version.password.secret_id
   version_id = aws_secretsmanager_secret_version.password.version_id
+}
+
+locals {
+  not_read     = "not-read-while-planning"
+  new_password = var.plan_only ? (terraform.applying ? regex("^$", local.not_read) : local.not_read) : ephemeral.aws_secretsmanager_random_password.this[0].random_password
+  password     = var.plan_only ? (terraform.applying ? regex("^$", local.not_read) : local.not_read) : ephemeral.aws_secretsmanager_secret_version.password[0].secret_string
 }
 
 # ---- Cache ---------------------------------------------------------------------
@@ -85,7 +94,7 @@ resource "aws_elasticache_replication_group" "this" {
 
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
-  auth_token_wo              = ephemeral.aws_secretsmanager_secret_version.password.secret_string
+  auth_token_wo              = local.password
   auth_token_wo_version      = var.password_version
   auth_token_update_strategy = "ROTATE"
 
@@ -105,7 +114,7 @@ resource "aws_secretsmanager_secret" "url" {
 
 resource "aws_secretsmanager_secret_version" "url" {
   secret_id                = aws_secretsmanager_secret.url.id
-  secret_string_wo         = "rediss://:${ephemeral.aws_secretsmanager_secret_version.password.secret_string}@${aws_elasticache_replication_group.this.primary_endpoint_address}:6379"
+  secret_string_wo         = "rediss://:${local.password}@${aws_elasticache_replication_group.this.primary_endpoint_address}:6379"
   secret_string_wo_version = var.password_version
 }
 

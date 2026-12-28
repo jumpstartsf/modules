@@ -86,3 +86,14 @@ run "dev_is_one_node" {
     error_message = "The parameter group follows the version."
   }
 }
+
+# CI's plan role can't read secrets, so it doesn't ask for them.
+run "plan_role_reads_no_password" {
+  command = plan
+  variables { plan_only = true }
+
+  assert {
+    condition     = aws_elasticache_replication_group.this.auth_token_wo_version == 1
+    error_message = "The plan still shows the cache with a password."
+  }
+}

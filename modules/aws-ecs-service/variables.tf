@@ -26,7 +26,7 @@ variable "network" {
 }
 
 variable "listener_priority" {
-  description = "Unique per load balancer; the env stack numbers its services."
+  description = "Unique per load balancer. Blue-green and canary use the number 1000 higher. The environment's stack gives each service a fixed one."
   type        = number
 }
 

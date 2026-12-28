@@ -12,7 +12,13 @@ a general infrastructure skill or guide, this file wins.
   hardcoded name, ID, domain or email in a stack is a bug.
 - The modules come from Jumpstart. Stacks here use `?ref=v1` and get fixes on
   their next plan. Only a new major version (`v2`) needs a change here.
-- Resources for one service go in `infra/services/<service>/<env>/`.
+- `envs/<env>` builds everything `services`, `databases` and `caches` list for that
+  environment: network, load balancer, certificate, containers, Postgres, Redis and
+  each service's address in Cloudflare. Its `main.tf` is the same in every
+  environment and takes the name from the folder. Don't add a listed service's
+  resources by hand.
+- Anything else a service needs, such as a queue, goes in
+  `infra/services/<service>/<env>/`, or in another file in `envs/<env>`.
 - An environment's stacks carry its name from `environments` as a path
   segment (`envs/prod`, `services/api/prod`). That is how CI tells prod's
   stacks, which apply only from release tags, from the rest, so the folder
@@ -37,6 +43,8 @@ its `modules/README.md` for every module.
 | Temporary access (any system) | One flow-style line under `grants`: `{ person, system, scope, role, expires: "YYYY-MM-DD", ticket }`. Usually the access portal's agent opens this PR. Never give a team standing admin in a protected environment; the config rejects it |
 | Extend a grant | Change `expires` on its line; never add a second line for the same person, system, scope and role |
 | Google admin role, GitHub owner, Cloudflare admin | A grant with `system: google`, `github` or `cloudflare` (the valid scopes and roles are in Jumpstart's `docs/access-requests.md`), or standing access under `access.<team>` |
+| Add a container service | `api: { port: 8080 }` under `services`, only once the environments' AWS accounts exist. `envs/<env>` builds the network, load balancer, certificate, service and address: about $30 a month in dev and $39 in prod for the first, $6 and $11 for each one after. Merge and let `infra apply` finish before the code deploys. Prod's address goes through Cloudflare. Dev's (`api.dev.<domain>`) goes straight to the load balancer, so it is public. See Jumpstart's `docs/golden-paths.md`, "An environment's stack" |
+| Give a service a Postgres database | `databases: { main: { mode: rds } }` and `database: main` on the service, which then gets `DB_HOST`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. About $14 a month in each environment |
 | Give a service a Redis cache or job queue | `caches: { main: {} }` and `cache: main` on the service, which then gets `REDIS_URL`. Two nodes in protected environments, one elsewhere, about $9 a month each. A full one refuses new data unless `eviction: allkeys-lru`. See Jumpstart's `docs/dev-setup.md` |
 | Publish an app running on our own machine | A tunnel under `tunnels` and a service with `type: tunnel`, `tunnel`, `origin` (its LAN address), and `exposure: internal` (default; `allow` roles and `teams`) or `external` (public, rate limited). New tunnels start `connected: false`; someone runs `tunnels/install-connector.sh` on each machine with the token from the dashboard, never pasted into a PR or chat. See Jumpstart's `docs/tunnels.md` |
 | Let Jumpstart monitor AWS, or stop it | The `monitoring` block, with the values Jumpstart sends; `enabled: false` revokes everything on the next apply. `read_logs: false` keeps Jumpstart out of log lines. See Jumpstart's `docs/monitoring.md` |
@@ -50,7 +58,7 @@ its `modules/README.md` for every module.
 | Keep Jumpstart out entirely | `jumpstart.mode: self-managed`. The plan then refuses monitoring and engineer access, and the nightly report writes nothing |
 | Add a web app with an API and a database | The default for a new TypeScript app: `web: { type: cloudflare, host: app.<domain> }` under `services`. Every environment gets a Worker and a D1 database; `exposure: internal` puts prod behind Google sign-in. Set `location` or `jurisdiction` now: changing them later makes an empty database. Removing the service deletes its data for good. Check that the app fits first (10 GB a database, 128 MB of memory). See Jumpstart's `docs/cloudflare-apps.md` |
 | Add or change a static site | `sites`. A merge to the site's `main` goes live unless it has `deploys_from: release`. Read [CLOUDFLARE.md](CLOUDFLARE.md) first |
-| New environment | An entry under `environments` with a CIDR that overlaps nothing; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that. To use an AWS account the company already had: `account_id`, then `guardrails: true` in a later PR (Jumpstart's docs/existing-setup.md) |
+| New environment | An entry under `environments` with a CIDR that overlaps nothing, and a copy of `infra/envs/dev` in a folder with its name, with that name in `key` in `backend.hcl`; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that. To use an AWS account the company already had: `account_id`, then `guardrails: true` in a later PR (Jumpstart's docs/existing-setup.md) |
 
 ## Never
 

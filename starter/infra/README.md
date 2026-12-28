@@ -7,8 +7,8 @@ Your company's cloud, GitHub, Google and Cloudflare setup, as code. You change
 infra/
   jumpstart.yaml        your settings: people, access, environments, services
   foundation/           accounts, sign-in, GitHub, Cloudflare, logs and security
-  envs/<env>/           each environment's network and basics
-  services/<service>/<env>/  each service's resources, named like its code folder
+  envs/<env>/           what each environment runs in AWS: network, load balancer, services, databases
+  services/<service>/<env>/  anything else a service needs, if you add it yourself
 ```
 
 `jumpstart.yaml` is usually the only file you edit. [AGENTS.md](AGENTS.md) shows how to make common
