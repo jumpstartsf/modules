@@ -377,7 +377,7 @@ run "release_app_guards_tags" {
   }
 
   assert {
-    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.tag_ruleset.bypass_app_ids) == "[12345]" && !output.github.release_tags_unguarded
+    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.repos["web"].tag_app_ids) == "[12345]" && !output.github.release_tags_unguarded
     error_message = "Once release_app_id is set, only that app creates release tags."
   }
   assert {
@@ -1398,8 +1398,8 @@ run "auto_release" {
     error_message = "A repo without auto_release gets no release environment."
   }
   assert {
-    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.tag_ruleset.bypass_app_ids) == "[12345]"
-    error_message = "With release_app_id set, only the release app creates or moves v* tags."
+    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.repos["workflows"].tag_app_ids) == "[12345]" && length(output.github.repos["docs"].tag_app_ids) == 0
+    error_message = "With release_app_id set, only the release app creates or moves v* tags, and only in the repo it is installed on."
   }
 }
 

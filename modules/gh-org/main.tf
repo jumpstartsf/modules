@@ -437,7 +437,7 @@ resource "github_repository_ruleset" "tags" {
   }
 
   dynamic "bypass_actors" {
-    for_each = toset(local.tags.bypass_app_ids)
+    for_each = toset(each.value.tag_app_ids)
     content {
       actor_id    = bypass_actors.value
       actor_type  = "Integration"
