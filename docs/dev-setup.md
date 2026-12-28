@@ -55,6 +55,16 @@ All of it is yours to change.
 `starter/samples/` has the same small service in Node, Python, Go and Rust to
 start from.
 
+## Your own app
+
+This setup runs services in `services/`. If your app lives somewhere else or in a
+repo of its own, let a coding agent write a dev container for it:
+[paste this prompt](https://github.com/jumpstartsf/reusable-workflows/tree/v1/skills#give-your-app-a-dev-container)
+into Claude Code in the app's repo. It reads your code and CI, tests the result
+on a fresh clone and opens a pull request for you to review. What it writes is
+yours and doesn't use the images below. It hasn't been tried with private
+packages yet.
+
 ## The images
 
 `ghcr.io/jumpstartsf/dev`, with a tag per language: `1-node`, `1-python`,
