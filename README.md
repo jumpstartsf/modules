@@ -21,8 +21,8 @@ access, networks, databases and deploys. They are the building blocks of
 - **Prepare for SOC 2.** Grade your setup, collect evidence every night and run access
   reviews.
 
-Some modules are newer than others: [modules/README.md](modules/README.md) says which run a
-real organization today.
+[modules/README.md](modules/README.md) lists every module with its monthly cost, what it needs
+first, and whether it runs a real organization today.
 
 ## How it works
 
@@ -69,6 +69,7 @@ module "config" {
 
 | Guide | What it covers |
 | --- | --- |
+| [Golden paths](docs/golden-paths.md) | Services, databases and sites you can turn on, with what each costs and needs first |
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
 | [Bringing an existing setup](docs/existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
 | [Releases](docs/releases.md) | Shipping to dev and production, rolling back, and hotfixes |
@@ -88,6 +89,7 @@ module "config" {
 | Folder | What it holds |
 | --- | --- |
 | [`modules/`](modules/README.md) | The Terraform modules |
+| [`catalog/`](catalog/catalog.yaml) | What every module and golden path costs and needs first. The docs' tables are written from it |
 | [`starter/`](starter) | What goes in your own repo |
 | [`template/`](template) | Builds the [template repo](https://github.com/jumpstartsf/starter) from `starter/`, on every release |
 | [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
@@ -110,7 +112,14 @@ new major version, so they don't reach you until you choose them. To choose when
 
 Comments and docs here are for the people who use the modules: say what a thing is, what
 it's for and how to use it. Run the tests in the folder you changed with
-`terraform init && terraform test`. Title a pull request `feat:` for a new feature or
+`terraform init && terraform test`.
+
+Every module and golden path says what it costs a month and what must exist first. When you add
+one, or change what it pays for or depends on, update
+[`catalog/catalog.yaml`](catalog/catalog.yaml) and run `python3 catalog/build.py`, which needs
+PyYAML. CI fails without it.
+
+Title a pull request `feat:` for a new feature or
 `feat!:` for a breaking change; anything else is a patch.
 
 ## License
