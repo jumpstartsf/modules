@@ -119,7 +119,7 @@ the open-source continuation of Redis, which ordinary Redis clients work with.
 | --- | --- | --- |
 | Nodes (`copies`) | 1 | 2, in separate zones, with automatic failover |
 | Daily snapshots | none | 7 days, and one before it is deleted |
-| Cost, `cache.t4g.micro` in us-east-1 | about $9 a month | about $19 a month |
+| [Cost](../modules/aws-redis/README.md), `cache.t4g.micro` in us-west-2 | about $10 a month | about $20 a month |
 
 A full cache refuses new data (`eviction: noeviction`), because dropping it
 would lose queued jobs. If you only cache, set `eviction: allkeys-lru`. An alarm

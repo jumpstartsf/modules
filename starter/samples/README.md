@@ -21,5 +21,5 @@ and `DB_PASSWORD`, which Jumpstart sets in AWS and `.env.example` sets
 locally. `migrations/` holds plain SQL files, run once each, in name order,
 when the service starts.
 
-License: placeholder. The terms for this sample code aren't settled yet; until
-they are, this repo's `LICENSE` applies.
+The samples are under the same [license](https://github.com/JUMPSTART_OWNER/modules/blob/main/LICENSE)
+as the rest of Jumpstart's modules.

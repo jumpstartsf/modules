@@ -8,7 +8,8 @@ credential.
 
 | Connection | What Jumpstart gets | Until you turn it on | Turn it off |
 | --- | --- | --- | --- |
-| [Jumpstart GitHub App](#the-jumpstart-github-app) | Reads the infra repo, opens pull requests, reads workflow runs and the nightly report | Off: you install it | Uninstall the app |
+| [Jumpstart-sf](#the-jumpstart-github-apps) | Reads the infra repo, its workflow runs and the nightly report | Off: you install it | Uninstall the app |
+| [Jumpstart-sf Write](#jumpstart-sf-write-optional) | Opens the pull requests you ask for, and moves waiting CI jobs to GitHub's runners | Off: you install it | Uninstall the app |
 | [AWS monitoring](#aws-monitoring) | A live, read-only view of every account but people's [sandboxes](sandbox.md), and your alerts | Off | `monitoring.enabled: false` |
 | [Nightly report](#nightly-report) | A daily summary of your Google and Cloudflare settings, written by your own CI | Written in your repo; Jumpstart reads it only through the app | `jumpstart.mode: self-managed`, or uninstall the app |
 | [Engineer access](#engineer-access) | Temporary access for a Jumpstart engineer, approved by one of your admins | Off | `jumpstart.engineer_access: false` |
@@ -29,7 +30,7 @@ jumpstart:
   you turn it on.
 - **`self-managed`** is the modules and workflows only. The plan fails if
   `monitoring` or `engineer_access` is on, the nightly report writes nothing, and
-  Jumpstart engineers stay suspended. Don't install the GitHub App. To choose when
+  Jumpstart engineers stay suspended. Don't install the GitHub Apps. To choose when
   you upgrade, pin a release tag or commit SHA instead of `v1`.
 
 Self-managed, and want to check for yourself?
@@ -40,23 +41,43 @@ Self-managed, and want to check for yourself?
 - The modules and workflows are public. Pin them to a commit, or copy both repos
   into your own organization and use those.
 
-To switch to `managed` later, change the setting and install the app.
+To switch to `managed` later, change the setting and install Jumpstart-sf.
 
-## The Jumpstart GitHub App
+## The Jumpstart GitHub Apps
 
-[Install Jumpstart-sf](https://github.com/apps/jumpstart-sf/installations/new) and
+There are two, so that you can let Jumpstart read without letting it write.
+
+### Jumpstart-sf
+
+For every client Jumpstart monitors. [Install Jumpstart-sf](https://github.com/apps/jumpstart-sf/installations/new) and
 choose "Only select repositories", then the repo that holds `infra/`.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
-| Contents | Write | Reading `jumpstart.yaml`, pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
-| Pull requests | Write | Opening pull requests: version bumps, people, engineer access |
+| Contents | Write, soon Read | Reading `jumpstart.yaml` |
+| Pull requests | Write, soon Read | Showing open pull requests |
 | Actions | Read | Showing apply runs and the nightly, sandbox and drift reports |
 | Checks | Read | Showing a pull request's plan and approval checks |
 
+Its tokens last an hour.
+
+### Jumpstart-sf Write (optional)
+
+Install it only if you want Jumpstart to make changes you ask for. Everything else
+works without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
+choose "Only select repositories", then the repo that holds `infra/` and any repo
+whose jobs run on your own machines.
+
+| Permission | Access | Used for |
+| --- | --- | --- |
+| Metadata | Read | Required by GitHub |
+| Contents | Write | Pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
+| Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md) |
+
 It can't change your workflows, where your credentials are used, and branch
-protection stops it from merging its own pull requests. Its tokens last an hour.
+protection stops it from merging its own pull requests. Jumpstart asks GitHub for a
+new token for each change, for that one repo and only the permissions it needs.
 
 ## AWS monitoring
 
