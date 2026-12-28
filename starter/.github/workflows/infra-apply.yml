@@ -4,7 +4,8 @@
 #                  is approved. A push that only changes grants or people
 #                  applies just the access stacks, in minutes.
 #   release tag    prod's stacks (envs/prod, services/<service>/prod), once the
-#                  same commit applied cleanly to dev.
+#                  same commit applied cleanly to dev. A hotfix's tag applies
+#                  them right away, when it changed infra/.
 #   run by hand    on main, the stacks you choose, or a plan that destroys or
 #                  replaces something. On a release tag, that release to prod
 #                  again.
@@ -71,16 +72,20 @@ jobs:
       tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
 
-  # Release tags only: the same commit must have applied cleanly on main first.
+  # Release tags only: the same commit must have applied cleanly on main first,
+  # unless it is a hotfix.
   release:
     if: github.ref_type == 'tag'
     permissions:
       contents: read
       actions: read
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@v1
+    with:
+      paths: infra
 
   prod:
     needs: release
+    if: needs.release.outputs.changed != 'false' || github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       id-token: write

@@ -102,8 +102,12 @@ a general infrastructure skill or guide, this file wins.
 - An infra change reaches prod only in a release, after it applied to dev
   on `main`. Never try to apply prod's stacks from `main`.
 - To roll back, a person runs `deploy <service>` (or `infra apply`) by hand
-  on the earlier tag. A hotfix goes to `main` first, then out as the next
-  patch release.
+  on the earlier tag. When a release broke prod, suggest that first.
+- For an emergency fix, branch from the latest release tag, never from `main`,
+  commit only the fix, and open a PR to `main`. Once an admin approved it, a
+  person runs `release` by hand with its number: never start it yourself. Don't
+  update the branch from `main` before that. Merge the PR afterwards, because
+  the next release is refused until `main` has the fix.
 - `main` must stay deployable: never merge with a `<service> ready` check
   failing, and never skip a service's tests to get one green.
 
