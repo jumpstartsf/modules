@@ -1154,8 +1154,8 @@ locals {
       allow   = [for r in a.allow : "cf-shared-${r}"]
       session = try(a.session, "24h")
     } }
-    # Access groups for the teams a tunnel app allows.
-    team_groups = { for team in local.tunnel_teams : "team-${team}" => {
+    # Access groups for the teams a tunnel app or a site allows.
+    team_groups = { for team in local.access_teams : "team-${team}" => {
       team  = team
       email = "team-${team}@${local.client.domain}"
     } }
@@ -1191,19 +1191,24 @@ locals {
     # What the client asked for; access below is what is applied.
     protect = try(s.protect, local.gp_site.protect)
     allow   = [for r in try(tolist(s.allow), tolist(local.gp_site.allow)) : tostring(r)]
+    teams   = [for t in try(tolist(s.teams), tolist(local.gp_site.teams)) : tostring(t)]
     session = try(s.session, local.gp_site.session)
   } }
   # Sign-in needs Zero Trust and Google sign-in. Until then previews are
   # public.
   cf_access_on = local.cloudflare.zero_trust && local.cf_sign_in != null
   sites_out = { for name, s in local.sites : name => merge(
-    { for k, v in s : k => v if !contains(["protect", "allow", "session"], k) },
+    { for k, v in s : k => v if !contains(["protect", "allow", "teams", "session"], k) },
     {
       access = !local.cf_access_on || s.protect == "none" ? null : {
         protect = s.protect
         app     = "cf-shared-site-${name}-app"
         policy  = "cf-shared-site-${name}-policy"
-        allow   = [for r in(length(s.allow) > 0 ? s.allow : keys(local.cloudflare.roles)) : "cf-shared-${r}"]
+        # Naming neither roles nor teams lets every Cloudflare role in.
+        allow = concat(
+          [for r in(length(s.allow) + length(s.teams) > 0 ? s.allow : keys(local.cloudflare.roles)) : "cf-shared-${r}"],
+          [for t in s.teams : "team-${t}"],
+        )
         session = s.session
       }
     },
@@ -1311,10 +1316,11 @@ locals {
       timeout     = local.tunnel_services[local.rl_tightest.shared].rate_limit.timeout
   }]))
 
-  # Teams whose Access group (team-<team>) a tunnel app allows.
-  tunnel_teams = sort(distinct(flatten([
-    for n, t in local.tunnel_services : [for g in t.access_groups : trimprefix(g, "team-") if startswith(g, "team-")]
-  ])))
+  # Teams whose Access group (team-<team>) a tunnel app or a protected site allows.
+  access_teams = sort(distinct(flatten(concat(
+    [for n, t in local.tunnel_services : [for g in t.access_groups : trimprefix(g, "team-") if startswith(g, "team-")]],
+    [for n, s in local.sites : s.teams if local.cf_access_on && s.protect != "none"],
+  ))))
   # Who a tunnel's health alert emails: ops and admin.
   tunnel_alert_emails = [for t in ["ops", "admin"] : "team-${t}@${local.client.domain}" if contains(keys(local.access), t)]
 
@@ -1552,6 +1558,7 @@ locals {
       contains(["none", "previews", "all"], s.protect) ? [] : ["${name}: protect must be none, previews or all"],
       s.protect != "all" || local.cf_access_on ? [] : ["${name}: protect: all needs Zero Trust with a Google sign-in (cloudflare.google_saml or google_idp_client_id)"],
       [for r in s.allow : "${name}: allow names ${r}, which isn't in cloudflare.roles" if !contains(keys(local.cloudflare.roles), r)],
+      [for t in s.teams : "${name}: teams: no team ${t} in the access matrix" if !contains(keys(local.access), t)],
     )
   ])
 

@@ -174,7 +174,8 @@ golden_paths:
     # public, and all is refused. If a new site's first apply fails with
     # "domain does not belong to zone", add it with none, then change it.
     protect: previews
-    allow: []                      # Cloudflare roles let in; [] is every role in cloudflare.roles
+    allow: []                      # Cloudflare roles let in
+    teams: []                      # teams from the access matrix let in; with allow also [], every Cloudflare role gets in
     session: 24h
 
   # An app on your own machine, published through a Cloudflare Tunnel

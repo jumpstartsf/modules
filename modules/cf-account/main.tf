@@ -182,7 +182,7 @@ resource "cloudflare_zero_trust_access_group" "saml" {
   }]
 }
 
-# team-<team>: a team that a tunnel app allows.
+# team-<team>: a team that a tunnel app or a site allows.
 resource "cloudflare_zero_trust_access_group" "team" {
   for_each   = local.oauth ? local.cf.team_groups : {}
   account_id = local.account_id
