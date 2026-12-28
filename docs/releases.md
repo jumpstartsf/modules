@@ -124,6 +124,13 @@ branches from the first one's tag.
 A hotfix can't change what applies only from `main`: everything under `foundation/`.
 Merge those changes as usual.
 
+## Apps on Cloudflare
+
+[Apps on Cloudflare Workers](cloudflare-apps.md) release like any other service. What moves from
+dev to prod is the app's bundle, which is kept for 90 days, so a commit older than that can't be
+released or rolled back to. Their Workers and databases are part of `foundation/`, so a change to
+those applies on the merge, for prod too.
+
 ## Static sites
 
 Sites on Cloudflare Pages have no release step: a merge to `main` puts them live.

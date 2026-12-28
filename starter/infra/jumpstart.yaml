@@ -109,10 +109,13 @@ cloudflare:
 #
 # Your services, with a Postgres database and Redis if they need one (Jumpstart's
 # docs/dev-setup.md), in every environment. Defaults: golden_paths in Jumpstart's
-# defaults.yaml. type: tunnel publishes an app from your own machines instead
+# defaults.yaml. type: cloudflare is a web app with a database on Cloudflare
+# Workers, the one to start with for a new app (Jumpstart's
+# docs/cloudflare-apps.md). type: tunnel publishes an app from your own machines instead
 # (Jumpstart's docs/tunnels.md): internal, for the teams you name, or external,
 # for everyone.
 # services:
+#   web: { type: cloudflare, host: app.<client domain> }
 #   api: { port: 8080, database: main, env_overrides: { prod: { scale: { min: 2, max: 6 } } } }
 #   grafana: { type: tunnel, tunnel: office, origin: "http://10.0.0.20:3000", teams: [ops] }
 #   status:  { type: tunnel, tunnel: office, origin: "http://10.0.0.21:8080", exposure: external }

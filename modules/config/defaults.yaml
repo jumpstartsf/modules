@@ -183,6 +183,26 @@ golden_paths:
     teams: []                      # teams from the access matrix let in; with allow also [], every Cloudflare role gets in
     session: 24h
 
+  # A web app with its API and database on Cloudflare: a Worker, its static
+  # files and a D1 database, in every environment. docs/cloudflare-apps.md says
+  # what it can't do and when to move up.
+  cloudflare_app:
+    database: true                 # a D1 database of its own, bound as DB
+    # Where D1 keeps the data. Changing either later means a new, empty database.
+    #   location      a wish: wnam | enam (North America, west and east) | weur |
+    #                 eeur (Europe) | apac | oc. null: near whoever applies first
+    #   jurisdiction  a guarantee: eu | us | fedramp. null: none
+    location: null
+    jurisdiction: null
+    health_check: /healthz         # answers 200 without a sign-in; each deploy checks it
+    # external: public. internal: people sign in with Google first.
+    # null: public in protected environments, and internal in the others once
+    # Google sign-in for Cloudflare is set up.
+    exposure: null
+    allow: []                      # internal: Cloudflare roles let in
+    teams: []                      # internal: teams let in; with allow also [], every Cloudflare role gets in
+    session: 24h
+
   # An app on your own machine, published through a Cloudflare Tunnel
   # (docs/tunnels.md). internal: people sign in first. external: public, with a
   # firewall and a rate limit.
@@ -199,6 +219,10 @@ golden_paths:
     enabled: true
 
 # Your services, by name.
+#   cloudflare                 a web app with its API and D1 database on
+#                              Cloudflare, in every environment: { type:
+#                              cloudflare, host: app.acme.com }. The one to
+#                              start with for a new TypeScript app
 #   ecs-service (the default)  a container on ECS, in every environment
 #   tunnel                     an app on your own machines: { type: tunnel,
 #                              tunnel: <name under tunnels>, origin:

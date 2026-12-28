@@ -1,6 +1,6 @@
 # Your domain on Cloudflare: TLS and security settings, dashboard members,
-# Google sign-in for internal apps, the access request portal, static sites on
-# Cloudflare Pages, and apps published through Cloudflare Tunnels (Jumpstart's
+# Google sign-in for internal apps, the access request portal, web apps on
+# Workers, static sites on Cloudflare Pages, and apps published through Cloudflare Tunnels (Jumpstart's
 # docs/tunnels.md). CI signs in with CLOUDFLARE_API_TOKEN; apply also needs
 # TF_VAR_google_idp_client_secret.
 #   terraform init -backend-config=backend.hcl
@@ -82,6 +82,20 @@ import {
   id       = "${module.config.cloudflare.account_id}/${each.value}"
 }
 
+# Web apps with an API and a database, on Workers (Jumpstart's
+# docs/cloudflare-apps.md). This makes the Worker, its address and its database
+# in every environment; deploy-web.yml puts the code there. Needs D1 Edit and
+# Workers Scripts Edit on CLOUDFLARE_API_TOKEN.
+module "apps" {
+  source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-app?ref=v1"
+  account_id = module.config.cloudflare.account_id
+  zone_id    = module.cloudflare.zone_id
+  apps       = module.config.apps.cloudflare_apps
+
+  access_idp_id    = module.cloudflare.access_idp_id
+  access_group_ids = module.cloudflare.access_group_ids
+}
+
 # Static sites, built from their repo on every push. Install Cloudflare's
 # GitHub app on the org first. infra/CLOUDFLARE.md says what to watch for.
 module "pages" {
@@ -120,6 +134,11 @@ output "dnssec_ds" {
 output "access_portal_aud" {
   description = "Set as the access portal Worker's ACCESS_AUD."
   value       = module.cloudflare.access_portal_aud
+}
+
+output "app_urls" {
+  description = "<env>/<app> -> its address on Workers."
+  value       = module.apps.urls
 }
 
 output "site_urls" {

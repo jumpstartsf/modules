@@ -1809,3 +1809,71 @@ run "rejects_bad_drift_settings" {
   }
   expect_failures = [output.ci]
 }
+
+run "cloudflare_apps" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/cloudflare-apps.yaml"
+  }
+
+  assert {
+    condition     = join(",", sort(keys(output.apps.cloudflare_apps))) == "dev/board,dev/shop,dev/web,prod/shop,prod/web" && length(output.apps.services) == 0
+    error_message = "A Cloudflare app runs in every environment unless envs says otherwise, and isn't an ECS service."
+  }
+  assert {
+    condition     = output.apps.cloudflare_apps["prod/web"].worker == "cf-prod-web-worker" && output.apps.cloudflare_apps["prod/web"].database_name == "cf-prod-web-d1"
+    error_message = "Names follow cf-<env>-<name>-<type>."
+  }
+  assert {
+    condition     = output.apps.cloudflare_apps["prod/web"].host == "app.test.example" && output.apps.cloudflare_apps["dev/web"].host == "web.dev.test.example" && output.apps.cloudflare_apps["prod/shop"].host == "shop.test.example"
+    error_message = "host is prod's address; the rest are at <name>.<env>.<domain>."
+  }
+  assert {
+    condition     = output.apps.cloudflare_apps["prod/web"].access == null && length(output.apps.cloudflare_apps["dev/web"].access.allow) == 3
+    error_message = "By default prod is public, and dev needs a sign-in from any Cloudflare role."
+  }
+  assert {
+    condition     = output.apps.cloudflare_apps["dev/shop"].access == null && jsonencode(output.apps.cloudflare_apps["prod/shop"].access.allow) == jsonencode(["team-ops"])
+    error_message = "env_overrides changes who can open one environment."
+  }
+  assert {
+    condition     = contains(keys(output.cloudflare.team_groups), "team-ops")
+    error_message = "A team an app lets in gets an Access group."
+  }
+  assert {
+    condition     = output.apps.cloudflare_apps["dev/web"].database && !output.apps.cloudflare_apps["dev/shop"].database && output.apps.cloudflare_apps["dev/board"].jurisdiction == "eu"
+    error_message = "An app has a D1 database unless it says no, in the jurisdiction it names."
+  }
+  assert {
+    condition     = output.github.repos["shop"].environments["dev"].variables["CLOUDFLARE_ACCOUNT_ID"] == "abc123" && jsonencode(output.github.repos["shop"].environments["prod"].tags) == jsonencode(["v*"]) && contains(output.github.repos["shop"].required_checks, "shop ready")
+    error_message = "The app's repo gets its GitHub environments, the Cloudflare account and the required check."
+  }
+  assert {
+    condition     = contains(keys(output.github.repos["shop"].environments), "release")
+    error_message = "A repo with a Cloudflare app in prod makes releases."
+  }
+}
+
+run "cloudflare_apps_public_without_sign_in" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/cloudflare-apps-free.yaml"
+  }
+
+  assert {
+    condition     = output.apps.cloudflare_apps["dev/web"].access == null
+    error_message = "Without a Google sign-in there is nothing to sign in with, so dev is public too."
+  }
+  assert {
+    condition     = length(output.github.repos["infra"].environments) == 0
+    error_message = "GitHub Free has no environments on private repos."
+  }
+}
+
+run "rejects_bad_cloudflare_apps" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/cloudflare-apps-bad.yaml"
+  }
+  expect_failures = [output.client]
+}

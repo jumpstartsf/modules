@@ -1,0 +1,26 @@
+# Web apps on Cloudflare Workers, with Google sign-in set up. One lives in the
+# infra repo, one in a repo of its own.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin] }
+github: { org: test, plan: team, repos: { infra: {}, shop: {} } }
+ci: { repo: infra }
+cloudflare:
+  account_id: abc123
+  team: testco
+  google_idp_client_id: 1-a.apps.googleusercontent.com
+services:
+  web:
+    type: cloudflare
+    host: app.test.example
+  shop:
+    type: cloudflare
+    repo: shop
+    database: false
+    env_overrides:
+      dev: { exposure: external }
+      prod: { exposure: internal, teams: [ops] }
+  board:
+    type: cloudflare
+    envs: [dev]
+    jurisdiction: eu

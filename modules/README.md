@@ -53,6 +53,7 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 | [`aws-postgres`](aws-postgres/README.md) | Tested | A private, encrypted Postgres database on RDS or Aurora Serverless | $14 in dev, $15 in prod, plus use | `env-vpc` (not built yet), `aws-organization` |
 | [`aws-redis`](aws-redis/README.md) | Tested | A private, encrypted [Redis](../docs/dev-setup.md#redis) cache or job queue, as Valkey on ElastiCache | $10 in dev, $20 in prod | `env-vpc` (not built yet), `aws-ecs-platform` |
 | [`cf-pages`](cf-pages/README.md) | In use | Static sites on Cloudflare Pages, with previews and optional Google sign-in | $0 | `cf-account`, `gh-org` |
+| [`cf-app`](cf-app/README.md) | Tested | [Web apps with an API and a database](../docs/cloudflare-apps.md) on Cloudflare Workers and D1, in every environment, with optional Google sign-in | $0 in dev, $5 in prod | `cf-account`, `gh-org` |
 | [`cf-tunnel`](cf-tunnel/README.md) | Tested | [Apps on your own machines](../docs/tunnels.md), published through Cloudflare Tunnels | $0 | `cf-account` |
 | [`aws-ci-runners`](aws-ci-runners/README.md) | Tested | [CI jobs on AWS CodeBuild](../docs/runners.md#turning-on-codebuild-hybrid) | By use | `aws-organization`, `gh-org` |
 

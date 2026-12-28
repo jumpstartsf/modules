@@ -190,3 +190,43 @@ run "existing_zone_keeps_its_settings" {
     error_message = "The stack imports the settings the config sets, and leaves the rest alone."
   }
 }
+
+run "apps_on_workers" {
+  command = apply
+  variables {
+    config_file = "fixtures/apps.yaml"
+  }
+
+  assert {
+    condition     = module.apps.urls["prod/web"] == "https://app.test.example" && module.apps.urls["dev/web"] == "https://web.dev.test.example"
+    error_message = "Each environment has its own address."
+  }
+  assert {
+    condition     = module.apps.workers["prod/web"] == "cf-prod-web-worker" && join(",", sort([for d in values(module.apps.databases) : d.name])) == "cf-dev-web-d1,cf-prod-web-d1"
+    error_message = "Dev and prod never share a Worker or a database, and database: false makes none."
+  }
+  assert {
+    condition     = join(",", sort(keys(module.apps.access_auds))) == "dev/board,dev/web,prod/board"
+    error_message = "Dev asks for a sign-in by default, and prod only when the app is internal."
+  }
+  assert {
+    condition     = module.apps.health_checks["dev/web"] == "web.dev.test.example/healthz" && !contains(keys(module.apps.health_checks), "prod/web")
+    error_message = "Only the health check of an internal app skips sign-in."
+  }
+  assert {
+    condition     = contains(keys(module.cloudflare.access_group_ids), "team-ops")
+    error_message = "A team an app lets in gets an Access group."
+  }
+}
+
+run "no_apps_makes_nothing" {
+  command = plan
+  variables {
+    config_file = "fixtures/site.yaml"
+  }
+
+  assert {
+    condition     = length(module.apps.urls) == 0
+    error_message = "Without a cloudflare service, the module makes nothing."
+  }
+}
