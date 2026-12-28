@@ -40,7 +40,16 @@ own 1000:1000
 
 inside() { docker compose exec -T dev "$@"; }
 step "the container starts and sets itself up"
-# AWS's public registry limits how fast one address can pull, and CI machines share theirs.
+# AWS's public registry limits how much one address can pull, and CI machines share
+# theirs. Its docker/library is a copy of Docker Hub's, so take it from there instead.
+grep -hoE 'public\.ecr\.aws/docker/library/[a-z]+:[A-Za-z0-9._-]+' "$COMPOSE_FILE" "$repo/services/api/Dockerfile" | sort -u | while read -r image; do
+  ! docker image inspect "$image" >/dev/null 2>&1 || continue
+  if ! said="$(docker pull --quiet "$image" 2>&1)"; then
+    echo "$said"; grep -q toomanyrequests <<< "$said"
+    hub="docker.io/library/${image##*/}"
+    docker pull --quiet "$hub"; docker tag "$hub" "$image"
+  fi
+done
 for try in 1 2 3 4; do docker compose pull --quiet --ignore-buildable --policy missing && break; sleep "$((try * 10))"; done
 docker compose up --detach --build --wait
 inside bash .devcontainer/setup.sh
