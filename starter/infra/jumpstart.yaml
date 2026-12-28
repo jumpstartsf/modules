@@ -104,6 +104,9 @@ cloudflare:
   # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
   access_portal: { host: access.<client domain> }
 
+# What each of these costs a month and needs first: Jumpstart's
+# docs/golden-paths.md.
+#
 # Your services, with a Postgres database and Redis if they need one (Jumpstart's
 # docs/dev-setup.md), in every environment. Defaults: golden_paths in Jumpstart's
 # defaults.yaml. type: tunnel publishes an app from your own machines instead

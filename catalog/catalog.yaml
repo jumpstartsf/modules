@@ -1,0 +1,419 @@
+# What each module and golden path costs a month, and what it needs first.
+# catalog/build.py writes the tables and the module pages from this file, and CI
+# fails when a module, a golden path or a paid resource is missing here.
+#
+# Costs are what you pay AWS, GitHub, Google and Cloudflare, not Jumpstart.
+#
+#   cost      one line per thing that is billed:
+#               item    what it is
+#               month   USD a month: a number, a range [low, high], or
+#                       { dev: ..., prod: ... } when they differ
+#               price   the unit price, or what usage costs
+#               covers  the Terraform resources it pays for
+#   plus      ends the short cost, for what isn't in the sum
+#   more      settings that raise the cost
+#   needs     module: why. What must exist first
+#   optional  module: when it is needed
+#   setup     what a person or another system has to do first
+#
+# dev has 2 availability zones and prod 3, as in the defaults. Months have 730
+# hours. After a price changes, update it here and set `checked`.
+
+checked: 2026-12-28
+region: us-west-2 (Oregon)
+sources:
+  AWS: https://aws.amazon.com/pricing/
+  GitHub: https://docs.github.com/en/billing/reference/actions-runner-pricing
+  Google Workspace: https://workspace.google.com/pricing
+  Cloudflare: https://www.cloudflare.com/plans/
+
+groups:
+  settings: Your settings
+  people: People and access
+  foundation: AWS foundation
+  apps: Running your apps
+
+modules:
+  # ---- Your settings -----------------------------------------------------------
+  config:
+    group: settings
+    status: In use
+    summary: >-
+      Reads `jumpstart.yaml`, fills in [defaults](config/defaults.yaml), checks it for
+      mistakes, and works out every name, group and permission. Also grades your setup
+      for [SOC 2](../docs/soc2.md)
+    cost: []
+    needs: {}
+    setup: ["An `infra/jumpstart.yaml`"]
+
+  # ---- People and access -------------------------------------------------------
+  gws-identity:
+    group: people
+    status: In use
+    summary: Google users, groups and admin roles. Works with Google Workspace and Cloud Identity Free
+    cost: []
+    plus: $7 a person on Google Workspace ($0 on Cloud Identity Free)
+    more:
+      - Google Workspace is $7 a person on Business Starter, $14 on Standard and $22 on Plus
+      - Cloud Identity Free is $0 for about 50 people, without Gmail
+    needs:
+      aws-bootstrap: keeps its Terraform state, and signs CI in
+    setup:
+      - Google Workspace or Cloud Identity Free on your domain
+      - A Google Cloud service account that may manage users. The setup guide's script makes it
+  aws-sso:
+    group: people
+    status: In use
+    summary: Who can sign in to which AWS account, and what they can do there
+    cost: []
+    needs:
+      aws-organization: the accounts people sign in to
+      gws-identity: people sign in with Google
+    setup: ["IAM Identity Center turned on by hand, with Google as its identity source"]
+  gh-org:
+    group: people
+    status: In use
+    summary: "Your GitHub organization: members, teams, repos, branch and release rules, and deployment environments"
+    cost: []
+    plus: $4 a person on GitHub Team ($0 on Free)
+    more:
+      - GitHub Team is $4 a person and Enterprise $21. Free can't protect `main` in private repos ([GitHub plans](../docs/github-plans.md))
+    needs:
+      aws-organization: the account IDs each deployment environment uses
+    setup: ["A GitHub organization, and a GitHub App for Terraform. The setup guide makes the app"]
+  cf-account:
+    group: people
+    status: In use
+    summary: Your domain's security settings on Cloudflare, dashboard members, and Google sign-in for internal apps
+    cost: []
+    more:
+      - Zero Trust sign-in is free for 50 people. Above that it is $7 a person
+      - "`cloudflare.plan: pro` is $25 a month, or $20 paid yearly. Business is $250, or $200 paid yearly"
+    needs:
+      aws-bootstrap: keeps its Terraform state, and signs CI in
+    optional:
+      gws-identity: Google sign-in for internal apps, which goes by its groups
+    setup:
+      - A Cloudflare account, with your domain's nameservers pointed at it
+      - A Google SAML app or OAuth client made by hand, for sign-in
+
+  # ---- AWS foundation ----------------------------------------------------------
+  aws-bootstrap:
+    group: foundation
+    status: In use
+    summary: "The first step: where Terraform keeps its state, and how CI signs in without stored keys"
+    cost:
+      - { item: State bucket, month: 0.1, price: A few cents of S3 storage and requests, covers: [aws_s3_bucket] }
+    needs: {}
+    setup:
+      - An AWS account to be the management account, and an admin to apply this once by hand
+      - The GitHub repo that holds `infra/`
+  aws-organization:
+    group: foundation
+    status: In use
+    summary: >-
+      Your AWS accounts, the guardrails on them, a cost budget, and [monitoring
+      access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested)
+    cost: []
+    more:
+      - "`features.sandbox` (on from the startup scale): accounts and budgets are free, and what each person runs in theirs is billed. The $50 budget sends emails and doesn't stop spending"
+      - "`monitoring.enabled`: about $1 per million alerts forwarded"
+    needs:
+      aws-bootstrap: its state bucket and CI roles
+    setup:
+      - More than AWS's 10 accounts, if environments, sandboxes and the rest pass that. [Ask AWS first](../docs/sandbox.md#before-the-first-apply-the-account-limit)
+  aws-log-archive:
+    group: foundation
+    status: In use
+    summary: A locked archive of every audit log, and the [SOC 2 evidence locker](../docs/soc2.md#the-evidence-locker)
+    cost:
+      - { item: Log storage, month: [1, 3], price: "An estimate for a small company. $0 on the free scale, which writes no logs here", covers: [aws_s3_bucket] }
+      - { item: Organization CloudTrail, month: 0, price: The first copy of management events is free, covers: [aws_cloudtrail] }
+    more:
+      - "`logs.trail_data_events` (enterprise): $0.10 per 100,000 S3 reads and writes"
+      - "`logs.flow_logs` and `logs.alb_access_logs` (growth): by the GB"
+    needs:
+      aws-organization: the security-audit account that holds the logs
+    optional: {}
+  aws-security-services:
+    group: foundation
+    status: Tested
+    summary: "[GuardDuty](../docs/soc2.md#guardduty) threat detection in every account and region"
+    cost:
+      - { item: GuardDuty, month: [2, 10], price: "An estimate for a small company, after a 30-day free trial. $4 per million CloudTrail events and $1 per GB of network and DNS logs. Off on the free scale", covers: [aws_guardduty_detector] }
+    more:
+      - "`security.guardduty_protections`: each extra plan is billed on its own"
+    needs:
+      aws-organization: the accounts it watches, and security-audit, which runs it
+  aws-siem:
+    group: foundation
+    status: Tested
+    summary: "[Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare"
+    cost:
+      - { item: "Functions, search table, logs and archive", month: [1, 5], price: An estimate for a small company, covers: [aws_lambda_function, aws_dynamodb_table, aws_cloudwatch_log_group, aws_cloudwatch_metric_alarm] }
+    more:
+      - "`logs.trail_data_events`: it then reads far more"
+    needs:
+      aws-log-archive: the logs it reads, and where it keeps its own
+      aws-organization: "`monitoring` on, because alerts reach you through Jumpstart's app"
+    setup:
+      - The SIEM add-on, turned on from Jumpstart's app
+      - The startup scale or above, or `logs.org_trail` on. Without the trail it sees nothing from AWS
+  aws-backup:
+    group: foundation
+    status: Tested
+    summary: Daily and monthly backups, copies in another region or account, and monthly restore tests
+    cost:
+      - { item: Encryption key, month: 1, price: $1 a key. One for each vault, covers: [aws_kms_key] }
+      - { item: Backup storage, price: About $0.10 per GB a month, covers: [aws_backup_plan] }
+    more:
+      - "`backup.copy_to_backup_account` (enterprise): about $0.11 per GB a month for RDS copies"
+      - "`backup.copy_region`: the storage again, and $0.02 per GB copied"
+      - "`backup.restore_testing` (enterprise): $1.50 per restore, and the restored database while it runs"
+    needs:
+      aws-postgres: the databases it backs up
+    optional:
+      aws-organization: copies to the backup account
+    setup: ["The growth scale or above, or `backup.plan` on"]
+  aws-monitoring-hub:
+    group: foundation
+    status: In use
+    summary: One place to watch [several AWS organizations](../docs/monitoring.md#the-monitoring-hub)
+    cost:
+      - { item: Encryption key for alerts, month: 1, price: $1 a key, covers: [aws_kms_key] }
+      - { item: Alerts from other organizations, price: About $1 per million, covers: [aws_cloudwatch_event_bus] }
+    needs:
+      aws-organization: the account that holds the hub
+
+  # ---- Running your apps -------------------------------------------------------
+  env-vpc:
+    group: apps
+    status: Planned
+    planned: true
+    summary: "An environment's network. **Not built yet**: until it is, the modules that need it only work with a network of your own"
+    cost: []
+    more:
+      - "`network.mode: hub` (enterprise): about $180 a month for the whole organization, for a Transit Gateway and two NAT gateways"
+    needs:
+      aws-organization: the environment's account
+  aws-ecs-platform:
+    group: apps
+    status: Tested
+    summary: An environment's container cluster and its shared HTTPS load balancer
+    cost:
+      - { item: Load balancer, month: 16.43, price: $0.0225 an hour, covers: [aws_lb] }
+      - { item: Its public addresses, month: { dev: 7.30, prod: 10.95 }, price: "$3.65 each, one per availability zone" }
+      - { item: Traffic, price: "$0.008 per load balancer unit an hour. Cents for a small app, and at most $6 a month while it fits in one unit" }
+      - { item: Metrics, month: 0, price: Free while Container Insights is off, covers: [aws_ecs_cluster] }
+      - { item: Firewall, month: 0, price: Off until enterprise, covers: [aws_wafv2_web_acl] }
+    more:
+      - "`service.container_insights` (growth): paid per metric"
+      - "`service.waf` (enterprise): about $8 a month, and $0.60 per million requests"
+    needs:
+      env-vpc: public subnets for the load balancer
+      aws-organization: the environment's account
+      cf-account: your domain, for the certificate and each service's address
+    optional:
+      aws-log-archive: load balancer logs (`logs.alb_access_logs`, on from growth)
+    setup: ["A free ACM certificate for `*.<your domain>`"]
+  aws-ecs-service:
+    group: apps
+    status: Tested
+    summary: "One service: its image registry, load balancer rule, autoscaling, alarms and deploys, with blue-green or canary if you want them"
+    cost:
+      - { item: One 0.25 vCPU and 0.5 GB container, month: { dev: 2.19, prod: 7.21 }, price: "Fargate on ARM. Dev runs on Spot, whose price moves", covers: [aws_ecs_service] }
+      - { item: Its public address, month: 3.65, price: $0.005 an hour for each container }
+      - { item: Alarms, month: 0.40, price: "$0.10 each, two for errors and two for scaling. The first 10 are free", covers: [aws_cloudwatch_metric_alarm, aws_appautoscaling_policy] }
+      - { item: Logs, price: "$0.50 per GB written, after 5 GB free", covers: [aws_cloudwatch_log_group] }
+      - { item: Images, price: $0.10 per GB a month, covers: [aws_ecr_repository] }
+    more:
+      - Each extra container costs the first two lines again. The default is 1, and up to 2 under load
+      - "`service.min_tasks`: 2 in prod on growth, 3 on enterprise"
+    needs:
+      aws-ecs-platform: the cluster and load balancer it runs behind
+      env-vpc: subnets for its containers
+      aws-organization: the permissions boundary its role carries
+      gh-org: the GitHub environment it deploys from
+    optional:
+      aws-postgres: a service with `database`
+      aws-redis: a service with `cache`
+    setup: ["A Dockerfile whose app answers `/healthz`. The [samples](../starter/samples) have one"]
+  aws-postgres:
+    group: apps
+    status: Tested
+    summary: A private, encrypted Postgres database on RDS or Aurora Serverless
+    cost:
+      - { item: One db.t4g.micro, month: 11.68, price: $0.016 an hour, covers: [aws_db_instance] }
+      - { item: 20 GB of storage, month: 2.30, price: $0.115 per GB. Grows on its own up to 100 GB }
+      - { item: Password secret, month: 0.40, price: $0.40 a secret }
+      - { item: Encryption key, month: { dev: 0, prod: 1 }, price: "$1 a key, in protected environments", covers: [aws_kms_key] }
+      - { item: Aurora instead, price: "`mode: aurora-serverless` is $0.12 per capacity unit an hour, so at least $44 a month in prod. In dev it pauses at $0 when idle. Storage is $0.10 per GB", covers: [aws_rds_cluster, aws_rds_cluster_instance] }
+    more:
+      - "`database.multi_az` (growth): a standby doubles the first two lines, $14 more"
+      - "`database.readers` (1 on enterprise): $14 more for each"
+      - "`size`: the next one up, db.t4g.small, is twice the price"
+    needs:
+      env-vpc: private subnets in two availability zones
+      aws-organization: the environment's account
+  aws-redis:
+    group: apps
+    status: Tested
+    summary: A private, encrypted [Redis](../docs/dev-setup.md#redis) cache or job queue, as Valkey on ElastiCache
+    cost:
+      - { item: cache.t4g.micro nodes, month: { dev: 9.34, prod: 18.69 }, price: "$0.0128 an hour each. One in dev, two in protected environments", covers: [aws_elasticache_replication_group] }
+      - { item: Password and address secrets, month: 0.80, price: $0.40 a secret, covers: [aws_secretsmanager_secret] }
+      - { item: Memory alarm, month: 0.10, price: $0.10 each. The first 10 are free, covers: [aws_cloudwatch_metric_alarm] }
+    needs:
+      env-vpc: private subnets in two availability zones
+      aws-ecs-platform: where its memory alarm goes
+  cf-pages:
+    group: apps
+    status: In use
+    summary: Static sites on Cloudflare Pages, with previews and optional Google sign-in
+    cost: []
+    more:
+      - Cloudflare's free plan has 500 builds a month. Pro has 5,000
+    needs:
+      cf-account: your domain, and Google sign-in for previews
+      gh-org: the repo each site is built from
+    setup: ["[Cloudflare's GitHub app](../starter/infra/CLOUDFLARE.md) installed on your organization, with the site's repo"]
+  cf-tunnel:
+    group: apps
+    status: Tested
+    summary: "[Apps on your own machines](../docs/tunnels.md), published through Cloudflare Tunnels"
+    cost: []
+    needs:
+      cf-account: your domain, and Google sign-in for internal apps
+    setup: ["A machine of your own that is always on, or two so that one can restart"]
+  aws-ci-runners:
+    group: apps
+    status: Tested
+    summary: "[CI jobs on AWS CodeBuild](../docs/runners.md#turning-on-codebuild-hybrid)"
+    cost:
+      - { item: Build minutes, price: "$0.0006 a minute, a tenth of GitHub's $0.006", covers: [aws_codebuild_project] }
+      - { item: Logs, price: "$0.50 per GB written, after 5 GB free", covers: [aws_cloudwatch_log_group] }
+    needs:
+      aws-organization: the shared-ci account it runs in
+      gh-org: tells each repo to use it
+    setup: ["`ci.runners.package: hybrid`, and someone to approve the GitHub connection in the AWS console"]
+
+# ---- Golden paths --------------------------------------------------------------
+# A common need, ready to turn on with a few lines of jumpstart.yaml.
+#
+#   setting  its key under golden_paths in modules/config/defaults.yaml
+#   modules  what it adds each time
+#   shared   what the first one in an environment adds, and the rest share
+#   needs    only when it uses no modules; otherwise they come from its modules
+#   usage    what use costs, when it uses no modules, such as "$1 per 1,000 calls"
+#   setup    what a person has to do first
+golden_paths:
+  dev_setup:
+    name: Dev container
+    guide: dev-setup.md
+    summary: A new engineer runs the app, its database and its tests on day one, on their own machine
+    setup: ["Docker, which is free for companies under 250 people and $10 million in revenue"]
+  ecs_service:
+    name: Container service
+    setting: ecs_service
+    summary: An API or web app on ECS, with HTTPS, autoscaling, alarms and safe deploys
+    config: |
+      services:
+        api: { port: 8080 }
+    shared: [aws-ecs-platform]
+    modules: [aws-ecs-service]
+  postgres:
+    name: Postgres database
+    setting: postgres
+    summary: A private database, with backups and a password nobody handles
+    config: |
+      databases:
+        main: { mode: rds }
+      services:
+        api: { port: 8080, database: main }
+    modules: [aws-postgres]
+  redis:
+    name: Redis cache or job queue
+    setting: redis
+    summary: A private cache for a container service, which reads it from `REDIS_URL`
+    config: |
+      caches:
+        main: {}
+      services:
+        api: { port: 8080, cache: main }
+    modules: [aws-redis]
+  pages_site:
+    name: Static site
+    setting: pages_site
+    guide: ../starter/infra/CLOUDFLARE.md
+    summary: A website on Cloudflare Pages, with a preview for each pull request
+    config: |
+      sites:
+        web: { repo: web, host: www.acme.com }
+    modules: [cf-pages]
+  tunnel_service:
+    name: App on your own machine
+    setting: tunnel_service
+    guide: tunnels.md
+    summary: Something you run in the office, at an address of yours, behind Google sign-in or public
+    config: |
+      tunnels:
+        office: { replicas: 2, connected: false }
+      services:
+        grafana: { type: tunnel, tunnel: office, origin: "http://10.0.0.20:3000" }
+    modules: [cf-tunnel]
+
+# Common setups, added up for dev and prod together. foundation is what the
+# startup scale costs before any app.
+examples:
+  - { name: A static site, paths: [pages_site] }
+  - { name: One container service, paths: [ecs_service] }
+  - { name: One container service with Postgres, paths: [ecs_service, postgres] }
+  - { name: "One container service with Postgres and Redis", paths: [ecs_service, postgres, redis] }
+foundation: [aws-bootstrap, aws-organization, aws-log-archive, aws-security-services]
+
+# Resource types that cost nothing by themselves. A module with any other type
+# has to say what it costs, under covers.
+free:
+  - aws_iam_*
+  - aws_identitystore_*
+  - aws_ssoadmin_*
+  - aws_organizations_*
+  - aws_cloudformation_stack_*
+  - aws_oam_*
+  - aws_budgets_budget
+  - aws_s3_bucket_*
+  - aws_ecr_*_policy
+  - aws_ecs_cluster_capacity_providers
+  - aws_ecs_task_definition
+  - aws_lb_*                       # listeners, rules and target groups
+  - aws_wafv2_web_acl_association
+  - aws_security_group
+  - aws_vpc_security_group_*
+  - aws_*_subnet_group
+  - aws_*_parameter_group
+  - aws_kms_alias
+  - aws_secretsmanager_secret_version
+  - aws_appautoscaling_target
+  - aws_backup_global_settings
+  - aws_backup_selection
+  - aws_backup_vault               # its key and storage are billed
+  - aws_backup_vault_*
+  - aws_backup_logically_air_gapped_vault
+  - aws_backup_restore_testing_*
+  - aws_cloudwatch_event_rule
+  - aws_cloudwatch_event_target
+  - aws_cloudwatch_event_bus_policy
+  - aws_codebuild_webhook
+  - aws_codeconnections_connection
+  - aws_guardduty_detector_feature
+  - aws_guardduty_member*
+  - aws_guardduty_organization_*
+  - aws_lambda_function_url
+  - aws_lambda_permission
+  - aws_sns_topic*                 # 1,000 emails a month are free
+  - cloudflare_*
+  - github_*
+  - googleworkspace_*
+  - random_password
+  - terraform_data
+  - time_sleep
