@@ -154,6 +154,10 @@ run "protected_sites" {
     condition     = length(module.config.apps.sites["web"].access.allow) == 3 && module.config.apps.sites["docs"].access.allow == ["cf-shared-apps"]
     error_message = "allow defaults to every Cloudflare role; a site's list narrows it."
   }
+  assert {
+    condition     = module.config.apps.sites["board"].access.allow == ["team-admin"] && contains(keys(module.cloudflare.access_group_ids), "team-admin")
+    error_message = "A site that names only teams lets in those teams and no Cloudflare role, and each team gets an Access group."
+  }
 }
 
 run "site_functions_and_public_paths" {
@@ -165,7 +169,7 @@ run "site_functions_and_public_paths" {
   }
 
   assert {
-    condition     = module.pages.access_apps["docs"] != null && length(module.pages.access_auds) == 2
+    condition     = module.pages.access_apps["docs"] != null && length(module.pages.access_auds) == 3
     error_message = "Each protected site reports its Access AUD for its functions to check."
   }
   assert {

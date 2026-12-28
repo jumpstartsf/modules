@@ -1,5 +1,6 @@
 # Sites behind Access, signing in with the Google SAML app: web's previews
-# (the default), docs entirely, and blog left public.
+# (the default), docs entirely, board for one
+# team only, and blog left public.
 client: { name: Test, prefix: test, domain: test.example }
 identity: { provider: cloud-identity-free }
 people:
@@ -16,4 +17,5 @@ cloudflare:
 sites:
   web: { host: www.test.example }
   docs: { host: docs.test.example, protect: all, allow: [apps] }
+  board: { protect: all, teams: [admin] }
   blog: { protect: none }

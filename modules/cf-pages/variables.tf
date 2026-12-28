@@ -38,7 +38,7 @@ variable "access_idp_id" {
 }
 
 variable "access_group_ids" {
-  description = "cf-account's access_group_ids: cf-shared-<role> -> Access group ID. Needed only when a site has access."
+  description = "cf-account's access_group_ids: cf-shared-<role> or team-<team> -> Access group ID. Needed only when a site has access."
   type        = map(string)
   default     = {}
 }

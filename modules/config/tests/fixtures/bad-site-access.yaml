@@ -1,5 +1,5 @@
 # Sites asking for Access with no Google sign-in, an unknown protect value,
-# and a role that doesn't exist.
+# and a role and a team that don't exist.
 client: { name: Test, prefix: test, domain: test.example }
 people: []
 github: { org: test, plan: team, repos: { infra: {} } }
@@ -7,3 +7,4 @@ ci: { repo: infra }
 sites:
   web: { protect: all }
   docs: { protect: everything, allow: [nobody] }
+  board: { protect: previews, teams: [nobody] }
