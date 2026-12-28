@@ -150,7 +150,18 @@ the app without the dev container, and scans the packages it ships.
 - **On a pull request,** the scan fails only on a High or Critical
   vulnerability the pull request adds. One that `main` already has is a
   warning.
-- **On `main`,** any High or Critical with a fix stops the deploy.
+- **On `main`,** a High or Critical that a change added stops the deploy. One
+  published later is a warning for 2 days (Critical) or 7 days (High) first, so
+  it doesn't stop work the day it appears.
+- **System packages patch themselves.** The build installs the fixed version on
+  top of the image, then tests and scans it. Nobody has to do anything.
+- **Libraries come as a pull request.** Dependabot opens it when a lock file has a
+  vulnerable library, and `security-label.yml` labels it `High Priority` and
+  `Security`. It is an alert in the app until you merge it.
 - **Every day,** `image-rescan.yml` looks for new ones in container images. It rebuilds `main`
   when a system package has the fix, and fails with the library's name when a
   lock file needs changing.
+
+Dependabot security updates are on in every repo made after `org_settings` in
+`jumpstart.yaml` first applied. In an older repo, turn on **Dependabot security
+updates** under Settings > Advanced Security.
