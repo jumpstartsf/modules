@@ -85,7 +85,7 @@ vendor list, with that vendor's own SOC 2 report.
 
 ## What needs a person
 
-An auditor also asks for things no setting can show. The app's Compliance tab lists them
+An auditor also asks for things no setting can show. The app's SOC 2 page lists them
 as "yours to do":
 
 | Id | Criteria | What |
