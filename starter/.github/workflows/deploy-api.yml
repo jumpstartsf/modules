@@ -9,6 +9,8 @@
 #   push to main  build the image once, test and scan it, and deploy it to dev.
 #   release tag   deploy to prod the exact image dev ran for that commit
 #                 (docs/releases.md in Jumpstart's modules).
+#   hotfix tag    when the hotfix changed this service, build, test and scan it
+#                 here and deploy it straight to prod.
 #   run by hand   on main, rebuild and redeploy dev. On a release tag, deploy
 #                 that release to prod again, which is also how to roll back.
 #
@@ -92,12 +94,14 @@ jobs:
     with:
       command: dev test api && dev hooks
 
+  # On a release tag this runs only for a hotfix, which dev never ran.
   build:
-    needs: changes
+    needs: [changes, release]
     if: >-
       !cancelled() && needs.changes.outputs.exists == 'true' && (
         (github.event_name == 'pull_request' && needs.changes.outputs.changed == 'true') ||
-        (github.event_name != 'pull_request' && github.ref == 'refs/heads/main'))
+        (github.event_name != 'pull_request' && github.ref == 'refs/heads/main') ||
+        needs.release.outputs.build == 'true')
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/container-build.yml@v1
     with:
       service: api
@@ -105,6 +109,8 @@ jobs:
       dockerfile: services/api/Dockerfile
       retention_days: ${{ github.event_name == 'pull_request' && 1 || 14 }}
       fresh: ${{ inputs.fresh || false }}
+      # A hotfix, like a pull request, fails only on vulnerabilities it adds.
+      scan_only_added: ${{ github.ref_type == 'tag' }}
       # Starts the finished image, $IMAGE, beside a database and checks its
       # health.
       test_command: |
@@ -157,7 +163,7 @@ jobs:
       url: https://api.dev.<domain>
 
   # Release tags only: finds the image that dev ran for this commit. That run
-  # must have succeeded.
+  # must have succeeded. For a hotfix, says whether to build one here.
   release:
     needs: changes
     if: github.ref_type == 'tag' && needs.changes.outputs.prod == 'true'
@@ -165,9 +171,19 @@ jobs:
       contents: read
       actions: read
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-resolve.yml@v1
+    with:
+      # Everything the image is built from. A hotfix that changes none of it
+      # doesn't deploy this service.
+      paths: |
+        services/api
+        .github/workflows/deploy-api.yml
 
   prod:
-    needs: release
+    needs: [release, build]
+    if: >-
+      !cancelled() && needs.release.result == 'success' &&
+      (needs.build.result == 'success' || needs.release.outputs.build != 'true') &&
+      (needs.release.outputs.changed != 'false' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       id-token: write   # GitHub OIDC sign-in to prod's account
@@ -175,6 +191,11 @@ jobs:
     with:
       service: api
       environment: prod
+      # The image dev ran, or for a hotfix the one built above. One of the two is
+      # empty.
       source_tag_prefix: ${{ needs.release.outputs.tag_prefix }}
+      artifact: ${{ needs.build.outputs.artifact }}
+      digest: ${{ needs.build.outputs.digest }}
+      tag: ${{ needs.build.outputs.tag }}
       release: ${{ needs.release.outputs.release }}
       url: https://api.<domain>

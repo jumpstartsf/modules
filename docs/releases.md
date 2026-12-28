@@ -11,6 +11,7 @@ What you get:
 - Production only runs images and infrastructure that already worked in dev.
 - Every release is an approved pull request that shows what will change.
 - Rolling back is redeploying an earlier tag.
+- An emergency fix can [skip the wait](#hotfixes), with one approval.
 
 Because production comes from `main`, keep `main` deployable.
 
@@ -57,24 +58,75 @@ to no environment and applies on every merge to `main`.
    - the commit is on `main`
    - every service and the infrastructure deployed cleanly on `main` at that commit.
      It waits up to 30 minutes for runs still going.
+   - it has every [hotfix](#hotfixes) production runs
 4. **Production deploys.** The tag applies prod's infrastructure and rolls out each
    service. A plan that destroys or replaces something stops and asks, as on main.
 
-## Rolling back, hotfixes and redeploys
+## When production is broken
+
+- **A release broke it:** roll back. It is the fastest way, and needs no new code.
+- **It needs a fix:** [hotfix](#hotfixes).
+
+## Rolling back and redeploys
 
 - **Roll back a service:** in Actions, open `deploy <service>`, choose "Run
   workflow", and pick the earlier release tag.
 - **Roll back prod's infrastructure:** run `infra apply` by hand on the earlier
   release tag. If that removes something, the plan stops; read it, then run again
   with `allow_destroy`. Fixing forward is usually safer.
-- **Hotfix:** fix it on `main` through a pull request, let dev deploy it, then
-  release the next patch version. There are no release branches.
 - **Redeploy the current release:** run the workflow by hand on that tag.
 - **Redeploy dev:** run it by hand on `main`. This builds a new image.
 - **[Drift](drift.md):** every night, dev's infrastructure is checked against `main`
   and prod's against the latest release. A GitHub issue tells your admins what differs.
 
+## Hotfixes
+
+A normal release waits for the pull request's checks, `main`, dev and a second
+pull request. A hotfix goes from one approved pull request straight to production.
+It ships the latest release plus the fix, so nothing else that is waiting on `main`
+goes out with it.
+
+1. **Branch from the latest release tag**, not from `main`, and commit only the fix:
+
+   ```
+   git fetch origin --tags
+   git switch -c fix-login v1.4.0
+   ```
+
+2. **Open a pull request to `main`** and get it approved. It needs as many approvals
+   as any other, and one of them from an admin of the repo, who approves every
+   release. Don't press "Update branch": that brings in the rest of `main`.
+3. **Run the `release` workflow.** In Actions, open `release`, choose "Run workflow"
+   on `main`, and give the pull request's number and the reason. It doesn't wait for
+   checks that are still running. If one has already failed it stops, unless you tick
+   "Ship despite failed checks".
+4. **It deploys.** The commit is tagged as the next patch version, `v1.4.1`. Each
+   service the hotfix changed is built, tested with its `test_command`, scanned and
+   deployed to production, and production's infrastructure is applied if `infra/`
+   changed. Everything else stays as it is.
+5. **Merge the pull request.** Now "Update branch" is fine. The next release is refused
+   until `main` has the fix, so it can't be lost. If you fixed it another way on `main`,
+   put the line `Hotfix: v1.4.1` in that pull request's description.
+
+| | Normal release | Hotfix |
+| --- | --- | --- |
+| Ships | Everything on `main` | The latest release and the fix |
+| Approvals | The change, then the release | One pull request |
+| Runs in dev first | Yes | No |
+| Service's test suite | Must pass | Runs on the pull request, not waited for |
+| Image started, health checked and scanned | Yes | Yes, once, on the exact image that ships |
+| A plan that destroys something | Stops | Stops |
+
+The tag keeps the reason, who approved it, who started it and any failed checks it
+shipped despite. To undo a hotfix, roll back to the tag before it. A second hotfix
+branches from the first one's tag.
+
+A hotfix can't change what applies only from `main`: everything under `foundation/`.
+Merge those changes as usual.
+
 ## What this guarantees
+
+A hotfix gives up only the second one: it goes to prod without running in dev.
 
 - Nothing merges to `main` unless each service it touches built, passed its tests
   and scanned clean.
@@ -102,8 +154,8 @@ to no environment and applies on every merge to `main`.
 - **You can cancel any run.** To finish a release that was cut off, run it again. More
   on [cancelling a
   run](https://github.com/jumpstartsf/reusable-workflows/blob/main/docs/guide.md#cancelling-a-run).
-- **The release pull request is the approval.** On GitHub Enterprise you can also add
-  required reviewers to `prod` and `infra-prod`.
+- **The pull request is the approval**, for a release and for a hotfix. On GitHub
+  Enterprise you can also add required reviewers to `prod` and `infra-prod`.
 - **GitHub Free can't enforce this on private repos.** It has no environments or
   branch rules there, so anyone with write access can push a release tag and deploy
   it. Use GitHub Team or above for anything in production
@@ -134,6 +186,11 @@ For each repo that deploys services:
    [`release.yml`](../starter/.github/workflows/release.yml) to its workflows.
 5. Apply the github stack. It creates the `dev`, `prod` and `release` environments and
    their account variables.
+
+**Adding hotfixes to an older setup.** Copy `release.yml` and `infra-apply.yml` from the
+starter again, and in each `deploy-<service>.yml` the `build`, `release` and `prod` jobs,
+with the service's own folders under `paths`. A hotfix runs the workflows of the release
+it is based on, so it works from the first release that has them.
 
 **Moving an older setup to releases.** Order matters, because prod's account stops
 trusting `infra` along the way:
