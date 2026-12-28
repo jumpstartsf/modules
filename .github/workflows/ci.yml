@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the old one. Every run on
+# main finishes: each one is released.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   modules:
     uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1
