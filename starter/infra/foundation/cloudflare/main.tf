@@ -83,7 +83,7 @@ import {
 }
 
 # Static sites, built from their repo on every push. Install Cloudflare's
-# GitHub app on the org first.
+# GitHub app on the org first. infra/CLOUDFLARE.md says what to watch for.
 module "pages" {
   source     = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/cf-pages?ref=v1"
   account_id = module.config.cloudflare.account_id

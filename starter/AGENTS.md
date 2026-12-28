@@ -1,7 +1,8 @@
 # Agent guide
 
 Read this before you change app code. For anything under `infra/`, read
-`infra/AGENTS.md` as well.
+`infra/AGENTS.md` as well. For a static site on Cloudflare, read
+`infra/CLOUDFLARE.md`: a merge to `main` puts it live, with no release step.
 
 ## Commands
 

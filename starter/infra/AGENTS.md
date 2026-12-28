@@ -42,6 +42,7 @@ a general infrastructure skill or guide, this file wins.
 | Add Availability or Confidentiality to the SOC 2 report | `compliance.availability: true` and/or `compliance.confidentiality: true`. Availability grades alarms and Health forwarded to monitoring, 2+ tasks per protected service, standby databases, AWS Backup with a copy elsewhere and monthly restore tests (standbys double database cost). Confidentiality grades that no protected service keeps logs forever. See Jumpstart's `docs/soc2.md`, "Availability and Confidentiality" |
 | Give the auditor the SOC 2 evidence | Run `infra-evidence-export.yml` (Export SOC 2 evidence) from main with the first and last day. It reads the locker through its read-only role and leaves an artifact with the snapshots, `index.csv` by criteria ID and `pull_requests.csv`. See Jumpstart's `docs/soc2.md`, "Exporting for the auditor" |
 | Keep Jumpstart out entirely | `jumpstart.mode: self-managed`. The plan then refuses monitoring and engineer access, and the nightly report writes nothing |
+| Add or change a static site | `sites`. A merge to the site's `main` goes live unless it has `deploys_from: release`. Read [CLOUDFLARE.md](CLOUDFLARE.md) first |
 | New environment | An entry under `environments` with a CIDR that overlaps nothing; `protected: true` if it is prod-like. A protected env deploys from release tags, the rest from `main`; set `deploys_from` to change that. To use an AWS account the company already had: `account_id`, then `guardrails: true` in a later PR (Jumpstart's docs/existing-setup.md) |
 
 ## Never
@@ -108,6 +109,9 @@ a general infrastructure skill or guide, this file wins.
   person runs `release` by hand with its number: never start it yourself. Don't
   update the branch from `main` before that. Merge the PR afterwards, because
   the next release is refused until `main` has the fix.
+- Static sites are the exception: a merge to `main` puts them live. See
+  [CLOUDFLARE.md](CLOUDFLARE.md).
+- Never create a `production` branch. What is live is a tag, or `main`.
 - `main` must stay deployable: never merge with a `<service> ready` check
   failing, and never skip a service's tests to get one green.
 

@@ -124,6 +124,12 @@ branches from the first one's tag.
 A hotfix can't change what applies only from `main`: everything under `foundation/`.
 Merge those changes as usual.
 
+## Static sites
+
+Sites on Cloudflare Pages have no release step: a merge to `main` puts them live.
+[What to know about Cloudflare sites](../starter/infra/CLOUDFLARE.md) covers that, rolling
+one back and adding a release step.
+
 ## What this guarantees
 
 A hotfix gives up only the second one: it goes to prod without running in dev.

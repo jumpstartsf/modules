@@ -161,9 +161,14 @@ golden_paths:
     eviction: noeviction
   # A static site on Cloudflare Pages, built from a repo in github.repos on
   # every push. Dependencies install by themselves, so build_command only
-  # builds.
+  # builds. starter/infra/CLOUDFLARE.md has what to know before changing one.
   pages_site:
-    branch: main                   # pushes here deploy production
+    # What puts a new version live.
+    #   main:    every push to branch. Cloudflare builds it
+    #   release: only your own workflow, which uploads what it built from a
+    #            release tag to branch. A push deploys nothing
+    deploys_from: main
+    branch: main                   # the branch Cloudflare counts as production
     build_command: npm run build
     output_dir: dist
     root_dir: ""                   # the folder in the repo the site builds from; "" is the root

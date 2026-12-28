@@ -12,7 +12,8 @@ infra/
 ```
 
 `jumpstart.yaml` is usually the only file you edit. [AGENTS.md](AGENTS.md) shows how to make common
-changes, for people and for coding agents.
+changes, for people and for coding agents. [CLOUDFLARE.md](CLOUDFLARE.md) covers static sites: how they
+go live, and what to watch for.
 
 ## Making a change
 

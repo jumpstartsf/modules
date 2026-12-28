@@ -1,6 +1,7 @@
 # Static sites on Cloudflare Pages, built and deployed from GitHub on every
 # push. The site's branch goes to production, and every other branch gets a
-# preview URL. Each site can have its own domain, and previews or the whole
+# preview URL. With deploys_from: release a push never goes live: a workflow
+# uploads the release (wrangler pages deploy --branch <the site's branch>). Each site can have its own domain, and previews or the whole
 # site can require Google sign-in.
 #
 # A site with Pages Functions can use D1, KV, R2, variables and secrets, in
@@ -60,7 +61,7 @@ resource "cloudflare_pages_project" "this" {
       owner                          = each.value.owner
       repo_name                      = each.value.repo
       production_branch              = each.value.branch
-      production_deployments_enabled = true
+      production_deployments_enabled = each.value.deploys_from != "release"
       preview_deployment_setting     = each.value.previews ? "all" : "none"
       pr_comments_enabled            = each.value.previews
     }

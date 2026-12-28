@@ -866,6 +866,10 @@ run "sites_on_pages" {
     error_message = "A site's own fields win over the golden path."
   }
   assert {
+    condition     = output.apps.sites["web"].deploys_from == "main" && output.apps.sites["docs"].deploys_from == "release"
+    error_message = "A site goes live on every push unless it deploys from releases."
+  }
+  assert {
     condition     = output.apps.sites["docs"].repo == "infra" && output.apps.sites["docs"].branch == "main" && output.apps.sites["docs"].build_command == "npm run build"
     error_message = "A site without a repo builds from ci.repo with the golden-path defaults."
   }
@@ -887,6 +891,14 @@ run "rejects_site_access_it_cant_give" {
   command = plan
   variables {
     config_file = "tests/fixtures/bad-site-access.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_unknown_site_deploys_from" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-site-deploys.yaml"
   }
   expect_failures = [output.client]
 }
