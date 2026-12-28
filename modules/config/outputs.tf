@@ -83,6 +83,10 @@ output "client" {
     error_message = "Fix these tunnels and tunnel services (docs/tunnels.md): ${join("; ", local.bad_tunnels)}."
   }
   precondition {
+    condition     = length(local.bad_cf_apps) == 0
+    error_message = "Fix these Cloudflare apps (docs/cloudflare-apps.md): ${join("; ", local.bad_cf_apps)}."
+  }
+  precondition {
     condition     = length(local.missing_databases) == 0
     error_message = "A service names a database that doesn't run in the same environment: ${join(", ", local.missing_databases)}."
   }
@@ -276,12 +280,14 @@ output "google" {
 }
 
 output "apps" {
-  description = "Golden-path workloads: the ECS platform per environment, services, databases and caches keyed <env>/<name>, and static sites, tunnels and tunnel services by name, every name derived."
+  description = "Golden-path workloads: the ECS platform per environment, services, databases, caches and Cloudflare apps keyed <env>/<name>, and static sites, tunnels and tunnel services by name, every name derived."
   value = {
     platforms = local.ecs_platforms
     services  = local.services
     databases = local.databases
     caches    = local.caches
+    # Web apps on Cloudflare Workers.
+    cloudflare_apps = local.cf_apps
     # Static sites on Cloudflare Pages, by name.
     sites = local.sites_out
     # Tunnels, the apps they publish, and who their health alerts email.

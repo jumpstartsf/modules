@@ -497,16 +497,24 @@ locals {
   gp_db    = merge(local.d.golden_paths.postgres, try(local.c.golden_paths.postgres, {}))
   gp_redis = merge(local.d.golden_paths.redis, try(local.c.golden_paths.redis, {}))
   gp_site  = merge(local.d.golden_paths.pages_site, try(local.c.golden_paths.pages_site, {}))
+  gp_cf    = merge(local.d.golden_paths.cloudflare_app, try(local.c.golden_paths.cloudflare_app, {}))
 
-  # Every service. services_in holds the ECS ones, tunnel_services_in the apps
-  # on the client's own machines.
+  # Every service. services_in holds the ECS ones, cf_apps_in the ones on
+  # Cloudflare Workers, tunnel_services_in the apps on the client's own machines.
   services_all = merge(local.d.services, local.orchard_service, {
     for name, s in try(local.c.services, {}) : name => merge(try(local.orchard_service[name], {}), s)
   })
-  services_in        = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") != "tunnel" }
+  services_in        = { for name, s in local.services_all : name => s if !contains(["tunnel", "cloudflare"], try(s.type, "ecs-service")) }
+  cf_apps_in         = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") == "cloudflare" }
   tunnel_services_in = { for name, s in local.services_all : name => s if try(s.type, "ecs-service") == "tunnel" }
   databases_in       = merge(local.d.databases, try(local.c.databases, {}))
   caches_in          = merge(local.d.caches, try(local.c.caches, {}))
+  # The services a repo's workflow deploys, by name: their code's repo and the
+  # environments they run in.
+  deployed = { for name, s in merge(local.services_in, local.cf_apps_in) : name => {
+    repo = try(s.repo, local.ci_settings.repo)
+    envs = try(s.envs, local.env_names)
+  } }
 
   # DNS: <name>.<domain> in protected environments, <name>.<env>.<domain> in
   # others.
@@ -999,16 +1007,21 @@ locals {
     for g in local.github_grants : g if g.role != "owner" && (g.scope == name || g.scope == "org")
   ] }
   # The repo each service's code, deploy workflow and GitHub environments live in.
-  service_repo = { for name, s in local.services_in : name => try(s.repo, local.ci_settings.repo) }
+  service_repo = { for name, s in local.deployed : name => s.repo }
   # The repos that make releases, where the release app is installed: a service
   # there deploys from release tags, or every merge is a release.
   releasing_repos = [for name, r in local.github.repos : name if try(r.auto_release, false) || anytrue([
-    for n, s in local.services_in : local.service_repo[n] == name && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)])
+    for s in values(local.deployed) : s.repo == name && anytrue([for e in s.envs : contains(local.release_envs, e)])
   ])]
 
   # Each GitHub environment's variables: the account and region it works in.
   region_variables = { AWS_REGION = local.client.regions.primary }
   mgmt_account     = one([for k, a in local.accounts : k if a.scope == "mgmt"])
+  # A repo with a Cloudflare app also gets the Cloudflare account.
+  cf_variables = { for name in keys(local.github.repos) : name => {
+    for k, v in { CLOUDFLARE_ACCOUNT_ID = try(local.cloudflare.account_id, null) } : k => v
+    if v != null && anytrue([for n in keys(local.cf_apps_in) : local.service_repo[n] == name])
+  } }
   infra_environment = {
     variables         = local.region_variables
     account_variables = { AWS_ACCOUNT_ID = local.mgmt_account }
@@ -1025,19 +1038,19 @@ locals {
         { for e, ge in local.ci.release_environments : ge => merge(local.infra_environment, { branches = [], tags = local.github.tag_ruleset.patterns }) },
       ) : {},
       contains(local.releasing_repos, name) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
-      { for env in distinct(flatten([for n, s in local.services_in : try(s.envs, local.env_names) if local.service_repo[n] == name])) : env => (
+      { for env in distinct(flatten([for s in values(local.deployed) : s.envs if s.repo == name])) : env => (
         local.deploys_from[env] == "release"
         ? {
           branches  = []
           tags      = local.github.tag_ruleset.patterns
-          variables = tomap(merge(local.region_variables, local.release_source == null ? {} : { SOURCE_ENVIRONMENT = local.release_source }))
+          variables = tomap(merge(local.region_variables, local.cf_variables[name], local.release_source == null ? {} : { SOURCE_ENVIRONMENT = local.release_source }))
           account_variables = tomap(merge({ AWS_ACCOUNT_ID = "${env}-workloads" },
           local.release_source == null ? {} : { SOURCE_AWS_ACCOUNT_ID = "${local.release_source}-workloads" }))
         }
         : {
           branches          = ["main"]
           tags              = []
-          variables         = tomap(local.region_variables)
+          variables         = tomap(merge(local.region_variables, local.cf_variables[name]))
           account_variables = tomap({ AWS_ACCOUNT_ID = "${env}-workloads" })
         }
       ) },
@@ -1061,7 +1074,7 @@ locals {
       local.github.default_branch_ruleset.required_checks,
       try(tolist(r.required_checks), []),
       name == try(local.ci_settings.repo, null) ? local.ci_settings.required_checks : [],
-      [for n in sort(keys(local.services_in)) : "${n} ready" if local.service_repo[n] == name],
+      [for n in sort(keys(local.deployed)) : "${n} ready" if local.service_repo[n] == name],
     ))
     environments = local.github_environments[name]
     # The apps that may create, move and delete its release tags. GitHub accepts
@@ -1215,6 +1228,54 @@ locals {
     },
   ) }
 
+  # ---- Cloudflare apps -------------------------------------------------------------
+  # A web app and its API as a Cloudflare Worker, with a D1 database, in every
+  # environment, keyed "<env>/<name>" (docs/cloudflare-apps.md).
+
+  cf_apps_raw = merge(concat([{}], [
+    for name, s in local.cf_apps_in : {
+      for env in try(s.envs, local.env_names) : "${env}/${name}" => merge(
+        local.gp_cf,
+        { for k, v in s : k => v if !contains(["env_overrides", "envs", "host"], k) },
+        # host is the address without an environment in it, so prod's.
+        local.env_subdomain[env] == "" && can(s.host) ? { host = s.host } : {},
+        try(s.env_overrides[env], {}),
+        { name = name, env = env },
+      ) if contains(local.env_names, env)
+    }
+  ])...)
+  cf_apps = { for k, a in local.cf_apps_raw : k => {
+    name          = a.name
+    env           = a.env
+    protected     = contains(local.protected_envs, a.env)
+    worker        = "cf-${a.env}-${a.name}-worker"
+    database      = a.database == true
+    database_name = "cf-${a.env}-${a.name}-d1"
+    location      = a.location
+    jurisdiction  = a.jurisdiction
+    health_check  = a.health_check
+    host = try(tostring(a.host), join(".", compact([
+      a.name, local.env_subdomain[a.env], local.client.domain,
+    ])))
+    teams = [for t in try(tolist(a.teams), []) : tostring(t)]
+    # Who signs in with Google first. null: the app is public.
+    access = !local.cf_access_on || local.cf_exposure[k] != "internal" ? null : {
+      app     = "cf-${a.env}-${a.name}-app"
+      policy  = "cf-${a.env}-${a.name}-policy"
+      session = a.session
+      # Naming neither roles nor teams lets every Cloudflare role in.
+      allow = concat(
+        [for r in(length(a.allow) + length(a.teams) > 0 ? a.allow : keys(local.cloudflare.roles)) : "cf-shared-${r}"],
+        [for t in a.teams : "team-${t}"],
+      )
+    }
+  } }
+  # Unless it is set, a protected environment is public, and the others ask for
+  # a sign-in once Google sign-in is set up.
+  cf_exposure = { for k, a in local.cf_apps_raw : k => (
+    a.exposure != null ? a.exposure : !contains(local.protected_envs, a.env) && local.cf_access_on ? "internal" : "external"
+  ) }
+
   # ---- Tunnels -------------------------------------------------------------------
   # Apps on the client's own machines, through Cloudflare Tunnels
   # (docs/tunnels.md).
@@ -1321,6 +1382,7 @@ locals {
   access_teams = sort(distinct(flatten(concat(
     [for n, t in local.tunnel_services : [for g in t.access_groups : trimprefix(g, "team-") if startswith(g, "team-")]],
     [for n, s in local.sites : s.teams if local.cf_access_on && s.protect != "none"],
+    [for k, a in local.cf_apps : a.teams if a.access != null],
   ))))
   # Who a tunnel's health alert emails: ops and admin.
   tunnel_alert_emails = [for t in ["ops", "admin"] : "team-${t}@${local.client.domain}" if contains(keys(local.access), t)]
@@ -1483,8 +1545,8 @@ locals {
       : contains(local.main_envs, local.release_source) ? [] : ["releases.source_env ${local.release_source} must be an environment that deploys from main"]
     ),
     [
-      for name, s in local.services_in : "${name}: runs in an environment that deploys from release tags, so it must also run in ${local.release_source}, where release images come from"
-      if local.release_source != null && anytrue([for e in try(s.envs, local.env_names) : contains(local.release_envs, e)]) && !contains(try(s.envs, local.env_names), coalesce(local.release_source, "-"))
+      for name, s in local.deployed : "${name}: runs in an environment that deploys from release tags, so it must also run in ${local.release_source}, where its releases come from"
+      if local.release_source != null && anytrue([for e in s.envs : contains(local.release_envs, e)]) && !contains(s.envs, coalesce(local.release_source, "-"))
     ],
     [for p in local.github.tag_ruleset.patterns : "github.tag_ruleset.patterns: ${p} must be letters, digits, dots, dashes, underscores or slashes ending in *, such as v*" if !can(regex("^[A-Za-z0-9._/-]+\\*$", p))],
     local.releases_in.keep_images >= 10 ? [] : ["releases.keep_images must be at least 10"],
@@ -1578,7 +1640,7 @@ locals {
   bad_services = flatten([
     for name, s in local.services_all : concat(
       can(regex("^[a-z][a-z0-9-]{1,19}$", name)) ? [] : ["${name}: name must be 2-20 lowercase letters, digits or dashes"],
-      contains(["ecs-service", "tunnel"], try(s.type, "ecs-service")) ? [] : ["${name}: type must be ecs-service or tunnel"],
+      contains(["ecs-service", "cloudflare", "tunnel"], try(s.type, "ecs-service")) ? [] : ["${name}: type must be ecs-service, cloudflare or tunnel"],
       [for e in try(s.envs, []) : "${name}: unknown environment ${e}" if !contains(local.env_names, e)],
     )
   ])
@@ -1588,6 +1650,7 @@ locals {
     [for n, a in local.cloudflare.access_apps : { host = a.host, by = "cloudflare.access_apps.${n}" }],
     local.cloudflare.access_portal.host == null ? [] : [{ host = local.cloudflare.access_portal.host, by = "cloudflare.access_portal" }],
     [for n, t in local.tunnel_services : { host = t.host, by = "services.${n}" }],
+    [for k, a in local.cf_apps : { host = a.host, by = "services.${a.name} in ${a.env}" }],
   )
   zero_trust_ready = local.cloudflare.zero_trust && local.cf_sign_in != null && local.cloudflare.team != null
   ecs_only_fields  = ["port", "database", "cache", "scale", "env_overrides", "envs", "cpu", "memory", "health_check", "architecture", "repo"]
@@ -1622,6 +1685,30 @@ locals {
     local.runners_in.onprem.tunnel == null || contains(keys(local.tunnels_in), coalesce(local.runners_in.onprem.tunnel, "-")) ? [] : ["ci.runners.onprem.tunnel: no tunnel ${local.runners_in.onprem.tunnel} under tunnels"],
     local.runners_onprem && local.runners_in.onprem.orchard_url != null && length(local.tunnels_in) > 1 && local.runners_in.onprem.tunnel == null
     ? ["ci.runners.onprem.tunnel: there is more than one tunnel, so name the one on the Orchard controller's network"] : [],
+  )
+
+  cf_app_fields = ["type", "repo", "envs", "env_overrides", "host", "database", "location", "jurisdiction", "health_check", "exposure", "allow", "teams", "session"]
+  bad_cf_apps = concat(
+    length(local.cf_apps_in) == 0 || try(local.cloudflare.account_id, null) != null ? [] : ["a Cloudflare app needs cloudflare.account_id"],
+    flatten([for name, s in local.cf_apps_in : [
+      for f in distinct(concat(keys(s), flatten([for o in values(try(s.env_overrides, {})) : keys(o)]))) : "services.${name}: ${f} isn't a setting of a cloudflare service. They are ${join(", ", local.cf_app_fields)}"
+      if !contains(local.cf_app_fields, f)
+    ]]),
+    flatten([for k, a in local.cf_apps_raw : concat(
+      contains([true, false], a.database) ? [] : ["${k}: database must be true or false. A Cloudflare app has a D1 database of its own"],
+      a.location == null || contains(["wnam", "enam", "weur", "eeur", "apac", "oc"], coalesce(a.location, "-")) ? [] : ["${k}: location must be wnam, enam, weur, eeur, apac or oc"],
+      a.jurisdiction == null || contains(["eu", "us", "fedramp"], coalesce(a.jurisdiction, "-")) ? [] : ["${k}: jurisdiction must be eu, us or fedramp"],
+      a.location == null || a.jurisdiction == null ? [] : ["${k}: set location or jurisdiction, not both"],
+      can(regex("^/[A-Za-z0-9._/-]*$", a.health_check)) ? [] : ["${k}: health_check must be a path, such as /healthz"],
+      contains(["internal", "external"], local.cf_exposure[k]) ? [] : ["${k}: exposure must be internal or external"],
+      local.cf_exposure[k] != "internal" || local.cf_access_on ? [] : ["${k}: exposure: internal needs Zero Trust with a Google sign-in (cloudflare.google_saml or google_idp_client_id), or it would be published with no login"],
+      [for r in a.allow : "${k}: allow names ${r}, which isn't in cloudflare.roles" if !contains(keys(local.cloudflare.roles), r)],
+      [for t in a.teams : "${k}: teams: no team ${t} in the access matrix" if !contains(keys(local.access), t)],
+      endswith(local.cf_apps[k].host, ".${local.client.domain}") || local.cf_apps[k].host == local.client.domain ? [] : ["${k}: host ${local.cf_apps[k].host} must be in ${local.client.domain}"],
+      length([for h in local.taken_hosts : h if h.host == local.cf_apps[k].host]) == 1 ? [] : ["${k}: host ${local.cf_apps[k].host} is also used by ${join(", ", [for h in local.taken_hosts : h.by if h.host == local.cf_apps[k].host && h.by != "services.${a.name} in ${a.env}"])}"],
+      # Cloudflare's limit for a Worker's name.
+      length(local.cf_apps[k].worker) <= 63 ? [] : ["${k}: ${local.cf_apps[k].worker} is over Cloudflare's 63 characters; shorten the environment or service name"],
+    )]),
   )
 
   bad_databases = flatten([

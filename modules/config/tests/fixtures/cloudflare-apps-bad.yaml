@@ -1,0 +1,16 @@
+# Every mistake a Cloudflare app can have.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test, plan: team, repos: { infra: {} } }
+ci: { repo: infra }
+cloudflare: { account_id: abc123 }
+sites:
+  www: { host: www.test.example }
+services:
+  web: { type: cloudflare, host: www.test.example }        # the site's address
+  far: { type: cloudflare, location: mars }
+  both: { type: cloudflare, location: weur, jurisdiction: eu }
+  pg: { type: cloudflare, database: main }                 # not Postgres
+  port: { type: cloudflare, port: 8080 }                   # a container's setting
+  private: { type: cloudflare, exposure: internal }        # no Google sign-in
+  other: { type: cloudflare, host: web.elsewhere.example }

@@ -1,0 +1,26 @@
+// What this app is made of. The deploy fills in the rest: the Worker's name,
+// its address and the database's ID, from jumpstart.yaml.
+// https://developers.cloudflare.com/workers/wrangler/configuration/
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "web",
+  "main": "src/main.ts",
+  // Cloudflare's behavior as of this day. Move it forward when you like.
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Files in here are served as they are, free of charge. Every other address
+  // goes to src/main.ts.
+  "assets": { "directory": "public" },
+  "d1_databases": [
+    // The ID is for your machine only.
+    { "binding": "DB", "database_name": "web", "database_id": "local" },
+  ],
+  // Settings that aren't secret, for your machine and then for each
+  // environment. A secret goes in .dev.vars here, and in Cloudflare with
+  // `wrangler secret put`.
+  "vars": { "ENVIRONMENT": "local" },
+  "env": {
+    "dev": { "vars": { "ENVIRONMENT": "dev" } },
+    "prod": { "vars": { "ENVIRONMENT": "prod" } },
+  },
+}

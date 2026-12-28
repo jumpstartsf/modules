@@ -1,0 +1,10 @@
+# A Cloudflare app on GitHub Free, before Google sign-in for Cloudflare.
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+scale: free
+network: { mode: none }
+github: { org: test, plan: free, unenforced_main_ok: true, repos: { infra: {} } }
+ci: { repo: infra }
+cloudflare: { account_id: abc123 }
+services:
+  web: { type: cloudflare }

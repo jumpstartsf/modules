@@ -2,7 +2,7 @@
 
 A repo for a company on [Jumpstart](https://github.com/jumpstartsf/modules): its AWS, GitHub,
 Google and Cloudflare setup as code, a dev container, and sample services in Node, Python, Go
-and Rust. Press **Use this template** to get your own copy.
+and Rust, and a web app for Cloudflare. Press **Use this template** to get your own copy.
 
 Nothing runs in a new copy. The workflows are in `.github.off/`, where GitHub ignores them,
 until [you turn them on](#set-up-your-cloud).
@@ -12,7 +12,7 @@ until [you turn them on](#set-up-your-cloud).
 | `infra/` | `jumpstart.yaml`, the one file that describes your company, and the Terraform that applies it. [How it works](infra/README.md) |
 | `.github.off/` | The workflows that plan, apply, deploy and release |
 | `.devcontainer/` | The dev container: tools, Postgres and the `dev` commands |
-| `samples/` | [The same small service in four languages](samples/README.md) |
+| `samples/` | [The same small service in four languages, and as a web app on Cloudflare](samples/README.md) |
 
 ## Write code
 

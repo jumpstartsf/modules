@@ -81,6 +81,12 @@ jobs:
             exit 1
           fi
 
+      - name: Use the Cloudflare sample in the Node image
+        run: |
+          app="$(mktemp -d)"; cp -R starter/samples/cloudflare/. "$app"; sudo chown -R 1000:1000 "$app"
+          docker run --rm --init --user 1000:1000 -v "$app:/app" -w /app jumpstart-dev:node \
+            bash -euc 'npm ci --no-audit --no-fund; npm run check; npm test; npx --no-install wrangler deploy --dry-run --env=""'
+
   # Whether to publish: always on main and by hand; on the daily run, on
   # Mondays or when a published image has a finding that a rebuild may fix.
   decide:
