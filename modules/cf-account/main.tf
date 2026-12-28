@@ -227,6 +227,9 @@ resource "cloudflare_zero_trust_access_application" "app" {
   session_duration          = each.value.session
   allowed_idps              = [local.idp_id]
   auto_redirect_to_identity = true
+  # Other websites' requests don't carry the sign-in, and scripts can't read it.
+  same_site_cookie_attribute = "lax"
+  http_only_cookie_attribute = true
   policies = [{
     id         = cloudflare_zero_trust_access_policy.app[each.key].id
     precedence = 1
@@ -272,6 +275,9 @@ resource "cloudflare_zero_trust_access_application" "portal" {
   session_duration          = local.cf.portal.session
   allowed_idps              = [local.idp_id]
   auto_redirect_to_identity = true
+  # Other websites' requests don't carry the sign-in, and scripts can't read it.
+  same_site_cookie_attribute = "lax"
+  http_only_cookie_attribute = true
   policies = [{
     id         = local.saml ? cloudflare_zero_trust_access_policy.portal_saml[0].id : cloudflare_zero_trust_access_policy.portal[0].id
     precedence = 1

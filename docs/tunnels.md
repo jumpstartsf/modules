@@ -79,6 +79,11 @@ To know who is signed in, your app can read the `Cf-Access-Authenticated-User-Em
 header or, better, verify the `Cf-Access-Jwt-Assertion` token against the audience in
 the module's `access_auds` output.
 
+The sign-in cookie is `SameSite=Lax` and `HttpOnly`, on every app behind Access. Other
+websites' requests don't carry it, so they can't act as whoever is signed in, and an
+internal app can't be shown in a frame on another domain. Scripts in the page can't read
+it either.
+
 ## External apps
 
 An external app is public, behind Cloudflare's managed firewall rules and a rate limit.
