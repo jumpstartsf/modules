@@ -24,8 +24,8 @@ Every job in Jumpstart's workflows has a class, and you choose where each class 
 | --- | --- | --- |
 | `light` | access checks, reports, release tagging | a few minutes, no Docker |
 | `check` | secret scan, the stack list | as `light`; holds no credentials |
-| `plan` | plans, module tests | no Docker; read-only access |
-| `terraform` | applies | up to an hour, write access |
+| `plan` | plans on pull requests, module tests | no Docker; read-only access |
+| `terraform` | applies, nightly plans | up to an hour, write access |
 | `docker` | image and Terraform scans, ECS deploys | Docker |
 | `build` | container builds and tests | Docker, more CPU |
 

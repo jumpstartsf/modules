@@ -466,9 +466,9 @@ ci:
   # Where CI jobs run (docs/runners.md). Jobs come in classes:
   #   light      short scripts: access checks, releases, reports
   #   check      secret scans; runs with light unless it has its own label
-  #   terraform  applies
-  #   plan       plans and module tests; runs with terraform unless it has its
-  #              own label
+  #   terraform  applies and nightly plans
+  #   plan       pull requests' plans and module tests; runs with terraform
+  #              unless it has its own label
   #   docker     image scans and deploys
   #   build      image builds, native arm64
   # A class with no label runs on GitHub's runners. If none of your own

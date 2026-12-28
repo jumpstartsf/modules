@@ -18,10 +18,12 @@ Each machine runs two things:
 ## Which jobs
 
 Give your machines the `check` and `plan` [classes](../../docs/runners.md#job-classes): secret
-scans, plans, module tests, and any builds and tests of your own that use the `check` label.
-They change nothing, so a job lost when a machine sleeps can simply run again.
+scans, pull requests' plans, module tests, and any builds and tests of your own that use the
+`check` label. They change nothing, so a job lost when a machine sleeps can simply run again.
 
 - `docker` and `build` can't run here, because jobs get no access to Docker.
+- Plans get read-only credentials to your cloud, and can read Terraform's state, which holds in
+  clear any secret Terraform manages. Leave `plan` out if you don't trust the machine with that.
 - `light` and `terraform` are best left on GitHub: they hold release keys and write access,
   and nightly jobs would wait for a machine to wake.
 - Public repos never run here.
