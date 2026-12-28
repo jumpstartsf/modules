@@ -1,7 +1,7 @@
 # Collects your SOC 2 evidence for an auditor: every nightly snapshot between
 # two days, with an index by criteria, as one download (Jumpstart's
 # docs/soc2.md, "Exporting for the auditor"). Run it from main in the Actions
-# tab. Replace JUMPSTART_OWNER.
+# tab.
 name: Export SOC 2 evidence
 
 on:

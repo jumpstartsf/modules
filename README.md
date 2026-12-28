@@ -50,8 +50,11 @@ default](modules/config/defaults.yaml) are in this repo.
 
 [`starter/`](starter) is what goes in your own repo: `jumpstart.yaml`, the Terraform stacks,
 the CI workflows, and a dev container with sample services. Jumpstart's setup guide copies it
-in and fills in the blanks. To do it by hand, copy the folder, replace every `<...>` and
-`JUMPSTART_OWNER`, and follow [`starter/infra/README.md`](starter/infra/README.md).
+in and fills in the blanks.
+
+To start by yourself, get a new repo from the
+[template](https://github.com/jumpstartsf/starter): press **Use this template** and follow its
+README. It is `starter/` at the latest release, with the workflows off until you turn them on.
 
 You can also use a module by itself. Each reads its settings from the `config` module:
 
@@ -85,7 +88,8 @@ module "config" {
 | Folder | What it holds |
 | --- | --- |
 | [`modules/`](modules/README.md) | The Terraform modules |
-| [`starter/`](starter) | What you copy into your own repo |
+| [`starter/`](starter) | What goes in your own repo |
+| [`template/`](template) | Builds the [template repo](https://github.com/jumpstartsf/starter) from `starter/`, on every release |
 | [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
 | [`images/dev/`](images/dev/README.md) | The dev container images |
 | [`runners/`](runners) | CI runners for your own machines, with [Docker](runners/docker/README.md) or [virtual machines](runners/onprem/README.md) |

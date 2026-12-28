@@ -1,6 +1,6 @@
 # Every Monday, opens a pull request that deletes expired grants, to keep
 # jumpstart.yaml short. They already give no access. Uses the same GitHub App
-# as access-request.yml. Replace JUMPSTART_OWNER.
+# as access-request.yml.
 name: access cleanup
 
 on:
