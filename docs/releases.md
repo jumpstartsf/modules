@@ -31,7 +31,7 @@ releases:
 
 | | Deploys from main (dev) | Deploys from release tags (prod) |
 | --- | --- | --- |
-| Starts when | A merge touches the service or `infra/` | The release workflow makes a `v*` tag |
+| Starts when | A merge touches the service, or `infra/` beyond its Markdown files | The release workflow makes a `v*` tag |
 | Image | Built, tested and scanned in that run | Copied from dev's registry, unchanged |
 | Infrastructure (`envs/<env>`, `services/<service>/<env>`) | Applied from the `infra` GitHub environment | Applied from `infra-prod`, on the tag |
 | Who may deploy | Workflows on `main` | Workflows on a release tag |
