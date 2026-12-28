@@ -3,6 +3,11 @@
 # Once it's approved and merged, the commit is tagged vX.Y.Z and the tag
 # deploys prod.
 #
+# For an emergency, run it by hand with the number of an approved pull request
+# that holds only the fix, on a branch from the latest release tag. It is tagged
+# as the next patch version and deployed to prod right away, without waiting for
+# main or dev. Then merge the pull request (docs/releases.md, "Hotfixes").
+#
 # Set up once per repo (Jumpstart's docs/releases.md):
 #   - a GitHub App with Contents read and write on this repo only. Put its app
 #     ID in github.release_app_id in infra/jumpstart.yaml, so only it can
@@ -18,12 +23,27 @@ on:
   push:
     branches: [main]
     paths: [release.yaml]
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: "Hotfix: number of the approved pull request with the fix"
+        type: string
+        required: true
+      reason:
+        description: Why it can't wait for a normal release
+        type: string
+        required: true
+      ignore_failed_checks:
+        description: Ship despite failed checks on the pull request
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   release:
+    if: github.event_name != 'workflow_dispatch'
     permissions:
       contents: read
       actions: read
@@ -33,13 +53,30 @@ jobs:
       # Checks only; the job below tags.
       tag: false
 
-  # After the merge, once every check passed: tags the commit and publishes the
+  # Run by hand: checks that the pull request is the latest release plus the fix,
+  # and approved.
+  hotfix:
+    if: github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-hotfix.yml@v1
+    with:
+      pull_request: ${{ inputs.pull_request }}
+      reason: ${{ inputs.reason }}
+      ignore_failed_checks: ${{ inputs.ignore_failed_checks }}
+
+  # After the merge or a hotfix's checks: tags the commit and publishes the
   # GitHub release. If it's cut off halfway, run it again. Keep the
   # app's token here: a tag made with GITHUB_TOKEN doesn't start the deploys.
   tag:
-    needs: release
-    if: github.event_name == 'push' && needs.release.outputs.release != ''
-    runs-on: ${{ fromJSON(github.run_attempt == 1 && vars.JUMPSTART_RUNNERS_FIRST_TRY || vars.JUMPSTART_RUNNERS || '{}').light || 'ubuntu-24.04' }}
+    needs: [release, hotfix]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' &&
+      (needs.release.result == 'success' || needs.hotfix.result == 'success') &&
+      (needs.release.outputs.release || needs.hotfix.outputs.release) != ''
+    runs-on: ${{ fromJSON(github.event_name == 'push' && github.run_attempt == 1 && vars.JUMPSTART_RUNNERS_FIRST_TRY || vars.JUMPSTART_RUNNERS || '{}').light || 'ubuntu-24.04' }}
     environment: release
     timeout-minutes: 10
     permissions:
@@ -57,8 +94,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           REPO: ${{ github.repository }}
-          VERSION: ${{ needs.release.outputs.release }}
-          COMMIT: ${{ needs.release.outputs.commit }}
+          VERSION: ${{ needs.release.outputs.release || needs.hotfix.outputs.release }}
+          COMMIT: ${{ needs.release.outputs.commit || needs.hotfix.outputs.commit }}
+          # A hotfix's tag carries what it is, who approved it and why.
+          MESSAGE: ${{ needs.hotfix.outputs.message }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::Unexpected version $VERSION."; exit 1; }
@@ -66,8 +105,14 @@ jobs:
           trap '' INT TERM   # a cancel leaves 10 seconds, enough for these calls to end
           # The version is already tagged only when an earlier run was cut off.
           if ! gh api "repos/$REPO/git/ref/tags/$VERSION" > /dev/null 2>&1; then
-            gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$COMMIT" > /dev/null
+            sha="$COMMIT"
+            if [ -n "$MESSAGE" ]; then
+              sha=$(gh api -X POST "repos/$REPO/git/tags" -f "tag=$VERSION" -f "message=$MESSAGE" -f "object=$COMMIT" -f type=commit --jq .sha)
+            fi
+            gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$sha" > /dev/null
           fi
+          tagged=$(gh api "repos/$REPO/commits/refs%2Ftags%2F$VERSION" --jq .sha)
+          [ "$tagged" = "$COMMIT" ] || { echo "::error::Another run just released $VERSION. Run this again for the next version."; exit 1; }
           url=$(gh api -X POST "repos/$REPO/releases" -f "tag_name=$VERSION" -f "name=$VERSION" \
             -F generate_release_notes=true --jq .html_url)
           {

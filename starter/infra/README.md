@@ -45,7 +45,7 @@ They live in `.github/workflows/`, and the steps they run come from Jumpstart's 
 | `infra-access-cleanup` | Tidies up expired grants every Monday |
 | `access-request` | Turns a request from the access portal into a pull request |
 | `deploy-<service>` | Builds, tests and scans a service, deploys it to dev, and to production on a release |
-| `release` | Checks, tags and publishes a release |
+| `release` | Checks, tags and publishes a release. Run it by hand for a [hotfix](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/releases.md#hotfixes) |
 | `infra-access-review` | Opens the quarterly access review |
 | `infra-evidence-export` | Collects SOC 2 evidence for an auditor |
 | `sandbox-cleanup` | Deletes old resources in sandbox accounts, after a warning |
