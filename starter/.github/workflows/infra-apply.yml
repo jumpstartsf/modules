@@ -23,6 +23,7 @@ on:
     branches: [main]
     paths:
       - infra/**
+      - "!infra/**/*.md"   # docs change nothing in the cloud
     tags: ["v*"]         # path filters don't apply to tags
   workflow_dispatch:
     inputs:
