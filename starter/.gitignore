@@ -5,6 +5,8 @@
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
 
 # Keys and certificates
 *.pem
@@ -36,3 +38,4 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 target/
+.wrangler/
