@@ -41,3 +41,26 @@ run "acme_google" {
     error_message = "Nobody joins a group by themselves or from outside the domain."
   }
 }
+
+run "admin" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/siem.yaml"
+  }
+}
+
+# A pull request can't look up a Google admin role that nobody held before.
+run "new_admin_role_without_google" {
+  command = plan
+  variables {
+    google      = run.admin.google
+    read_google = false
+  }
+
+  assert {
+    condition     = length(googleworkspace_role_assignment.admin) > 0 && alltrue([for a in googleworkspace_role_assignment.admin : a.role_id == "looked up by the apply"]) && length(data.googleworkspace_role.admin) == 0
+    error_message = "The plan still shows who gets the role."
+  }
+}

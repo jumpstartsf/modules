@@ -29,9 +29,8 @@ jobs:
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
-      # Google sign-in for the identity stack (Workload Identity Federation):
-      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
-      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+      # No Google sign-in: Google has no read-only one for the identity stack. It
+      # is compared with what the last apply saw.
     # Read-only credentials, as repository secrets. Pull requests never get
     # write access. Name each one: secrets: inherit doesn't reach a workflow in
     # another org.

@@ -21,7 +21,7 @@ Jumpstart's defaults.
 1. Setup opens a pull request with your `jumpstart.yaml`. Nothing is merged.
 2. You run the AWS script once. It adds the state bucket and the roles CI signs
    in with to your management account, next to what's there. With them, the pull
-   request can read your accounts.
+   request can read your AWS accounts.
 3. A comment on the pull request says what would change, starting with
    **Your existing setup**: what would be removed, what would change, what stays
    the same, and what isn't touched.
@@ -31,6 +31,11 @@ Jumpstart's defaults.
 
 Stacks that work inside Jumpstart's new AWS accounts are planned after the first
 apply, because those accounts don't exist yet.
+
+Pull requests don't sign in to Google, which has no read-only sign-in for what
+Terraform manages there. So the comment shows everyone you list as new in Google,
+also someone who already has an account. The apply takes that account over and
+keeps it.
 
 ## What it does with what you have
 
@@ -112,7 +117,8 @@ pays for.
   Jumpstart's accounts and the ones you name as environments. Existing IAM users, access keys and app secrets
   aren't found, rotated or removed.
 - **People are matched by email** in Google and AWS, and by username in GitHub.
-  Someone whose address differs would get a second account, which the comment
-  shows as one they gain.
+  Someone whose address differs would get a second account. For AWS, the comment
+  shows it as one they gain. For Google, compare the addresses with
+  [your users](https://admin.google.com/ac/users) before you merge.
 - **Terraform you already have** keeps managing what it manages. Don't list the
   same repo or zone in both.

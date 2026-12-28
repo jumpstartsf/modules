@@ -38,3 +38,17 @@ run "keeps_profiles" {
     error_message = "What other tools keep in a profile stays, next to the GitHub username."
   }
 }
+
+# A pull request can't sign in to Google.
+run "without_google" {
+  command = plan
+  variables {
+    google      = run.config.google
+    read_google = false
+  }
+
+  assert {
+    condition     = length(data.googleworkspace_users.existing) == 0 && length(data.googleworkspace_role.admin) == 0 && length(output.existing_users) == 0
+    error_message = "A plan without Google reads nothing there."
+  }
+}

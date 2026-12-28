@@ -25,15 +25,34 @@ resource "googleworkspace_schema" "jumpstart" {
 
 # People who had an account before Jumpstart, for the stack to import.
 data "googleworkspace_users" "existing" {
-  count = try(var.google.existing, false) ? 1 : 0
+  count = try(var.google.existing, false) && var.read_google ? 1 : 0
 }
 
 locals {
   existing_users = { for u in flatten(data.googleworkspace_users.existing[*].users) : lower(u.primary_email) => u if contains(keys(var.google.users), lower(u.primary_email)) }
   # What other tools keep in a person's profile, next to Jumpstart's own field.
   other_schemas = { for email, u in local.existing_users : email => [
-    for s in u.custom_schemas : s if s.schema_name != var.google.schema_name
+    for s in u.custom_schemas : { schema_name = s.schema_name, schema_values = s.schema_values } if s.schema_name != var.google.schema_name
   ] }
+}
+
+# What a plan without Google needs to know. The first apply writes it down.
+resource "terraform_data" "profile" {
+  for_each = try(var.google.existing, false) ? var.google.users : {}
+  input    = lookup(local.other_schemas, each.key, [])
+
+  lifecycle {
+    ignore_changes = [input]
+  }
+}
+
+resource "terraform_data" "admin_role" {
+  for_each = local.admin_roles
+  input    = var.read_google ? data.googleworkspace_role.admin[each.key].id : null
+
+  lifecycle {
+    ignore_changes = [input]
+  }
 }
 
 resource "random_password" "initial" {
@@ -56,7 +75,7 @@ resource "googleworkspace_user" "this" {
   }
 
   dynamic "custom_schemas" {
-    for_each = lookup(local.other_schemas, each.key, [])
+    for_each = var.read_google ? lookup(local.other_schemas, each.key, []) : try(terraform_data.profile[each.key].output, [])
     content {
       schema_name   = custom_schemas.value.schema_name
       schema_values = custom_schemas.value.schema_values
@@ -132,14 +151,18 @@ resource "googleworkspace_group_members" "this" {
 # Google's own admin roles, given to one person at a time. Roles assigned by
 # hand are left alone.
 
+locals {
+  admin_roles = toset([for a in values(var.google.admin_assignments) : a.role_name])
+}
+
 data "googleworkspace_role" "admin" {
-  for_each = toset([for a in values(var.google.admin_assignments) : a.role_name])
+  for_each = var.read_google ? local.admin_roles : []
   name     = each.key
 }
 
 resource "googleworkspace_role_assignment" "admin" {
   for_each    = var.google.admin_assignments
-  role_id     = data.googleworkspace_role.admin[each.value.role_name].id
+  role_id     = var.read_google ? data.googleworkspace_role.admin[each.value.role_name].id : coalesce(terraform_data.admin_role[each.value.role_name].output, "looked up by the apply")
   assigned_to = googleworkspace_user.this[each.value.email].id
   scope_type  = "CUSTOMER"
 }

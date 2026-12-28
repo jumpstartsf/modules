@@ -26,6 +26,13 @@ terraform {
   backend "s3" {}
 }
 
+# Pull requests plan without signing in to Google: CI sets this to false there.
+variable "read_google" {
+  description = "Read what is live in Google. false compares with the last apply."
+  type        = bool
+  default     = true
+}
+
 module "config" {
   source      = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/config?ref=v1"
   config_file = "${path.root}/../../jumpstart.yaml"
@@ -62,6 +69,8 @@ import {
 module "identity" {
   source = "git::https://github.com/JUMPSTART_OWNER/modules.git//modules/gws-identity?ref=v1"
   google = module.config.google
+
+  read_google = var.read_google
 }
 
 output "group_ids" {
