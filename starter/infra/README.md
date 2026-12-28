@@ -38,10 +38,10 @@ They live in `.github/workflows/`, and the steps they run come from Jumpstart's 
 
 | Workflow | What it does |
 | --- | --- |
-| `infra-plan` | Plans and scans every pull request that touches `infra/` |
+| `infra-plan` | Plans and scans every pull request that touches `infra/`, unless only Markdown files changed |
 | `infra-access` | The `access / approval` check: the right people approved each access grant |
 | `secrets` | The `secrets / scan` check: no secrets in any commit |
-| `infra-apply` | Applies changes on merge, and production's on a release |
+| `infra-apply` | Applies changes on merge, unless only Markdown files changed, and production's on a release |
 | `infra-nightly` | Removes expired access, and opens an issue when something was changed outside the code or [isn't in it](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/drift.md) |
 | `infra-access-cleanup` | Tidies up expired grants every Monday |
 | `access-request` | Turns a request from the access portal into a pull request |
