@@ -36,7 +36,7 @@ services:
   # Redis (Valkey, its open-source continuation). Uncomment this and REDIS_URL
   # in .env.example. In AWS it is `caches` in infra/jumpstart.yaml.
   # cache:
-  #   image: public.ecr.aws/valkey/valkey:9-alpine
+  #   image: ghcr.io/valkey-io/valkey:9-alpine
 
 configs:
   # `dev test` uses a database of its own, so tests never touch your data.
