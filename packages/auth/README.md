@@ -210,5 +210,6 @@ authentication.
 
 2. In the [package's settings](https://www.npmjs.com/package/@jumpstartsf/auth/access), add a
    trusted publisher for GitHub Actions: organization `jumpstartsf`, repository `modules`,
-   workflow `release.yml`, environment `release`, and allow `npm publish`. The next release
-   has to publish within 2 days, or npm drops this setting and you add it again.
+   workflow `release.yml`, environment `release`, and allow `npm publish`. npm drops
+   this setting unless something is published with it within 2 days. The next release of
+   this repo does that.

@@ -4,6 +4,7 @@
 # The folder stays empty when the newest version on npm holds the same code, or
 # when npm doesn't have the package yet: a person publishes the first version.
 # Changes to the README, the tests or the build tools wait for the next version.
+# The version a person published, 0.x, is always followed by a release's.
 set -euo pipefail
 version="${1:?usage: pack.sh <version> <folder>}" out="${2:?usage: pack.sh <version> <folder>}"
 mkdir -p "$out" && out="$(cd "$out" && pwd)"
@@ -34,6 +35,6 @@ npm pack --silent --pack-destination "$work/ours" >/dev/null
 contents "$work"/ours/*.tgz new
 contents "$work"/theirs/*.tgz old
 
-if diff -r "$work/old" "$work/new"; then echo "Nothing new for apps in $version"; exit 0; fi
+if diff -r "$work/old" "$work/new" && [[ "$answer" != '"0.'* ]]; then echo "Nothing new for apps in $version"; exit 0; fi
 mv "$work"/ours/*.tgz "$out/"
 echo "Packed $name $version"
