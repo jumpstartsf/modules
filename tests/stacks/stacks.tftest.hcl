@@ -2,6 +2,12 @@
 # Checks wiring, counts and SCP sizes, not AWS-side behaviour.
 
 mock_provider "aws" {
+  mock_data "aws_availability_zones" {
+    defaults = {
+      names    = ["us-west-2a", "us-west-2b", "us-west-2c", "us-west-2d"]
+      zone_ids = ["usw2-az2", "usw2-az1", "usw2-az3", "usw2-az4"]
+    }
+  }
   mock_ephemeral "aws_secretsmanager_random_password" {
     defaults = { random_password = "xxxxxxxxxxxxxxxx" }
   }
@@ -187,6 +193,13 @@ run "acme_applies" {
     error_message = "No GuardDuty protection plan is on unless named."
   }
 
+  assert {
+    condition = output.networks == {
+      prod = { cidr = "10.10.0.0/16", data_subnets = 3, public_tasks = true }
+      dev  = { cidr = "10.20.0.0/16", data_subnets = 2, public_tasks = true }
+    }
+    error_message = "Each env has its own network, which its load balancer, containers and databases run in."
+  }
   assert {
     condition     = output.services["prod/api"] == "aws-prod-api-svc" && output.services["dev/api"] == "aws-dev-api-svc"
     error_message = "Acme's api runs as an ECS service in dev and prod."
@@ -380,6 +393,10 @@ run "enterprise_applies" {
   assert {
     condition     = output.services["prod/api"] == "aws-prod-api-svc"
     error_message = "The blue-green service applies."
+  }
+  assert {
+    condition     = !output.networks["prod"].public_tasks
+    error_message = "In hub mode containers run in private subnets."
   }
 }
 

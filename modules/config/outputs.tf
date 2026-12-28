@@ -253,6 +253,11 @@ output "network" {
   value = local.network
 }
 
+output "networks" {
+  description = "Each environment's network, for env-vpc: its name, addresses, zones and flow logs. Empty with network.mode: none."
+  value       = local.networks
+}
+
 output "github" {
   description = "Org settings, rulesets, and the teams, members (login -> admin|member) and repos (with team and user permissions) Terraform manages."
   value       = local.github_out

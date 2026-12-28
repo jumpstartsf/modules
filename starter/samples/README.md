@@ -29,5 +29,7 @@ database: TypeScript, Hono, and tests on Cloudflare's own runtime. Copy it to
 [what it costs, its limits and when to move up](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/cloudflare-apps.md)
 first.
 
-License: placeholder. The terms for this sample code aren't settled yet; until
-they are, this repo's `LICENSE` applies.
+## License
+
+The samples are under the same [license](https://github.com/JUMPSTART_OWNER/modules/blob/main/LICENSE)
+as the rest of Jumpstart's modules.

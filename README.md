@@ -22,7 +22,9 @@ access, networks, databases and deploys. They are the building blocks of
   reviews.
 
 [modules/README.md](modules/README.md) lists every module with its monthly cost, what it needs
-first, and whether it runs a real organization today.
+first, and whether it runs a real organization today. One gap to know about: the
+starter doesn't put an environment's network, containers and databases together yet.
+[An environment's network](docs/golden-paths.md#an-environments-network) shows how to do it.
 
 ## How it works
 
@@ -108,6 +110,8 @@ Use `?ref=v1` to get fixes and new features on your next plan. Breaking changes 
 new major version, so they don't reach you until you choose them. To choose when you upgrade, pin a release such as
 `?ref=v1.3.0`. Every version is on the
 [releases page](https://github.com/jumpstartsf/modules/releases).
+
+Found a vulnerability? [Report it privately](SECURITY.md).
 
 ## Contributing
 
