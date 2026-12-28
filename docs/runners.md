@@ -58,8 +58,9 @@ aren't repeated. Running a job again by hand also uses GitHub's runners.
 
 This needs `.github/workflows/runner-fallback.yml` from the starter in every repo
 whose jobs can run on your machines, and the
-[Jumpstart GitHub App](monitoring.md#the-jumpstart-github-app). Without them, jobs wait
-for a machine; cancel the run and choose **Re-run failed jobs** to move it yourself.
+[Jumpstart-sf Write app](monitoring.md#jumpstart-sf-write-optional) installed on those
+repos. Without them, jobs wait for a machine; cancel the run and choose
+**Re-run failed jobs** to move it yourself.
 
 To use your machines from a workflow of your own:
 
