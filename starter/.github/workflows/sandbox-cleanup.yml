@@ -1,7 +1,7 @@
 # Every night, deletes old resources in people's sandbox accounts (Jumpstart's
 # docs/sandbox.md). Three days before anything goes, an issue here tells its
 # owner. Change the timing under features.sandbox in jumpstart.yaml. With no
-# sandbox accounts it does nothing. Replace JUMPSTART_OWNER.
+# sandbox accounts it does nothing.
 name: Sandbox cleanup
 
 on:

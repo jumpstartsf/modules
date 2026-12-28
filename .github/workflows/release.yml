@@ -6,6 +6,9 @@
 #   anything else               patch release
 #
 # Add [skip release] to a commit message to hold it back.
+#
+# Each release also updates the template repo, jumpstartsf/starter, from starter/
+# and template/.
 name: release
 
 on:
@@ -31,3 +34,44 @@ jobs:
     with:
       app_client_id: Iv23liaqgh9mNNEOQrsC # jumpstart-release
       commit: ${{ github.event.workflow_run.head_sha }}
+
+  starter:
+    name: Update the template repo
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-24.04
+    environment: release   # holds the release app's key
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release.outputs.major }}   # the newest release, also when an old run is run again
+          persist-credentials: false
+
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23liaqgh9mNNEOQrsC # jumpstart-release
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: starter
+          permission-contents: write
+
+      - env:
+          TOKEN: ${{ steps.app.outputs.token }}
+          APP: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          commit=$(git rev-parse HEAD)
+          new="$RUNNER_TEMP/new" repo="$RUNNER_TEMP/starter"
+          template/build.sh "$new"
+          git clone --quiet --depth 1 "https://x-access-token:$TOKEN@github.com/jumpstartsf/starter.git" "$repo"
+          mv "$repo/.git" "$new/.git"
+          cd "$new"
+          git add --all
+          if git diff --cached --quiet; then echo "Nothing in the starter changed."; exit 0; fi
+          git diff --cached --stat
+          git -c "user.name=${APP}[bot]" -c "user.email=${APP}[bot]@users.noreply.github.com" \
+            commit --quiet -m "Update from jumpstartsf/modules@${commit:0:12}"
+          git push --quiet origin HEAD:main
+          echo "Updated https://github.com/jumpstartsf/starter" >> "$GITHUB_STEP_SUMMARY"

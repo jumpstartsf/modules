@@ -2,7 +2,7 @@
 # or changes needs approval from the people access_policy names, never the
 # person getting access. Pull requests with no grants pass at once. Keep it
 # running on every pull request, because a required check that never reports
-# blocks the merge. Replace JUMPSTART_OWNER.
+# blocks the merge.
 name: access
 
 on:
