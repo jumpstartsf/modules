@@ -150,6 +150,23 @@ resource "aws_iam_role_policy" "plan_state_lock" {
   })
 }
 
+# A plan reads the current state only. Old versions can still hold a secret that
+# has since been taken out of the state, until the bucket's lifecycle rule
+# deletes them.
+resource "aws_iam_role_policy" "plan_no_old_state" {
+  name = "terraform-state-no-old-versions"
+  role = aws_iam_role.plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "CurrentStateOnly"
+      Effect   = "Deny"
+      Action   = "s3:GetObjectVersion*"
+      Resource = "${local.bucket_arn}/*"
+    }]
+  })
+}
+
 resource "aws_iam_role" "apply" {
   name                 = var.ci.apply_role
   description          = "Terraform apply from GitHub Actions, main branch only."
