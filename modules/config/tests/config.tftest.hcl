@@ -560,6 +560,10 @@ run "defaults_use_separate_vpcs" {
     error_message = "Growth: one VPC per env (no hub), GuardDuty and Config on."
   }
   assert {
+    condition     = output.networks["prod"].vpc == "aws-prod-app-vpc" && output.networks["prod"].cidr == "10.10.0.0/16" && output.networks["prod"].azs == 3 && output.networks["dev"].azs == 2 && output.networks["prod"].flow_logs.prefix == "flow"
+    error_message = "Each env's network has a name, addresses and zones, and flow logs from growth."
+  }
+  assert {
     condition     = !contains(keys(output.aws.accounts), "shared-network") && !contains(keys(output.aws.permission_sets), "aws-shared-admin-ps")
     error_message = "Without the hub there is no shared-network account and no permission set for it."
   }

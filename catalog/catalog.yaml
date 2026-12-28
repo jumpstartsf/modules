@@ -188,14 +188,21 @@ modules:
   # ---- Running your apps -------------------------------------------------------
   env-vpc:
     group: apps
-    status: Planned
-    planned: true
-    summary: "An environment's network. **Not built yet**: until it is, the modules that need it only work with a network of your own"
-    cost: []
+    status: Tested
+    summary: "An environment's own [network](../docs/golden-paths.md#an-environments-network), for its load balancer, containers and databases"
+    cost:
+      - { item: "Network, subnets, routes and internet gateway", month: 0, price: Free, covers: [aws_vpc] }
+      - { item: Private links to S3 and DynamoDB, month: 0, price: Gateway endpoints are free, covers: [aws_vpc_endpoint] }
+      - { item: Flow logs, month: 0, price: Off until growth, covers: [aws_flow_log] }
+      - { item: Link to the hub, month: 0, price: "Off until enterprise, then $0.05 an hour", covers: [aws_ec2_transit_gateway_vpc_attachment] }
     more:
+      - "`logs.flow_logs` (growth): by the GB"
       - "`network.mode: hub` (enterprise): about $180 a month for the whole organization, for a Transit Gateway and two NAT gateways"
     needs:
       aws-organization: the environment's account
+    optional:
+      aws-log-archive: where flow logs go (`logs.flow_logs`, on from growth)
+    setup: ["With `network.mode: hub`, a Transit Gateway of your own. Jumpstart has no module for the hub yet"]
   aws-ecs-platform:
     group: apps
     status: Tested
@@ -419,6 +426,12 @@ free:
   - aws_lb_*                       # listeners, rules and target groups
   - aws_wafv2_web_acl_association
   - aws_security_group
+  - aws_default_security_group
+  - aws_subnet
+  - aws_internet_gateway
+  - aws_route
+  - aws_route_table
+  - aws_route_table_association
   - aws_vpc_security_group_*
   - aws_*_subnet_group
   - aws_*_parameter_group

@@ -19,8 +19,8 @@ run in a real Cloudflare account.
 | Work that ends when the request does | A program that always runs |
 | Cloudflare may hold the data | A customer or an auditor wants it in your own AWS account |
 
-Containers can't run on Jumpstart's own setup yet, because the network module isn't
-built. Until it is, they need a network of your own.
+Containers take more setting up. They need [a network](golden-paths.md#an-environments-network), and
+the starter doesn't put one together for you yet.
 
 ## What you get
 
@@ -180,7 +180,7 @@ $100 a month for dev and prod together, against $5 here.
 
 - The app is written with [Hono](https://hono.dev), which also runs on Node. The routes stay. The
   database calls, the static files and the settings change.
-- It needs the AWS foundation and a network first.
+- It needs the AWS foundation and [a network](golden-paths.md#an-environments-network) first.
 - Move the data as in step 3, then point `host` at the new service.
 
 [Cloudflare Containers](https://developers.cloudflare.com/containers/) are a middle step, with up to

@@ -28,12 +28,10 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 ## Needs first
 
 - [`aws-ecs-platform`](../aws-ecs-platform/README.md): the cluster and load balancer it runs behind
-- `env-vpc` (not built yet): subnets for its containers
+- [`env-vpc`](../env-vpc/README.md): subnets for its containers
 - [`aws-organization`](../aws-organization/README.md): the permissions boundary its role carries
 - [`gh-org`](../gh-org/README.md): the GitHub environment it deploys from
 - A Dockerfile whose app answers `/healthz`. The [samples](../../starter/samples) have one
-
-**`env-vpc` isn't built yet.** Until it is, this module only works with a network of your own.
 
 Only for some settings:
 

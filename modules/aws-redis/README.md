@@ -20,10 +20,8 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 
 ## Needs first
 
-- `env-vpc` (not built yet): private subnets in two availability zones
+- [`env-vpc`](../env-vpc/README.md): private subnets in two availability zones
 - [`aws-ecs-platform`](../aws-ecs-platform/README.md): where its memory alarm goes
-
-**`env-vpc` isn't built yet.** Until it is, this module only works with a network of your own.
 
 In order, with what those need: `aws-bootstrap`, `aws-organization`, `env-vpc`, `cf-account`, `aws-ecs-platform`.
 

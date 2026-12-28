@@ -47,11 +47,11 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 
 | Module | Status | What it's for | Cost a month | Needs first |
 | --- | --- | --- | --- | --- |
-| `env-vpc` | Planned | An environment's network. **Not built yet**: until it is, the modules that need it only work with a network of your own | $0 by itself | `aws-organization` |
-| [`aws-ecs-platform`](aws-ecs-platform/README.md) | Tested | An environment's container cluster and its shared HTTPS load balancer | $24 in dev, $27 in prod, plus use | `env-vpc` (not built yet), `aws-organization`, `cf-account` |
-| [`aws-ecs-service`](aws-ecs-service/README.md) | Tested | One service: its image registry, load balancer rule, autoscaling, alarms and deploys, with blue-green or canary if you want them | $6 in dev, $11 in prod, plus use | `aws-ecs-platform`, `env-vpc` (not built yet), `aws-organization`, `gh-org` |
-| [`aws-postgres`](aws-postgres/README.md) | Tested | A private, encrypted Postgres database on RDS or Aurora Serverless | $14 in dev, $15 in prod, plus use | `env-vpc` (not built yet), `aws-organization` |
-| [`aws-redis`](aws-redis/README.md) | Tested | A private, encrypted [Redis](../docs/dev-setup.md#redis) cache or job queue, as Valkey on ElastiCache | $10 in dev, $20 in prod | `env-vpc` (not built yet), `aws-ecs-platform` |
+| [`env-vpc`](env-vpc/README.md) | Tested | An environment's own [network](../docs/golden-paths.md#an-environments-network), for its load balancer, containers and databases | $0 | `aws-organization` |
+| [`aws-ecs-platform`](aws-ecs-platform/README.md) | Tested | An environment's container cluster and its shared HTTPS load balancer | $24 in dev, $27 in prod, plus use | `env-vpc`, `aws-organization`, `cf-account` |
+| [`aws-ecs-service`](aws-ecs-service/README.md) | Tested | One service: its image registry, load balancer rule, autoscaling, alarms and deploys, with blue-green or canary if you want them | $6 in dev, $11 in prod, plus use | `aws-ecs-platform`, `env-vpc`, `aws-organization`, `gh-org` |
+| [`aws-postgres`](aws-postgres/README.md) | Tested | A private, encrypted Postgres database on RDS or Aurora Serverless | $14 in dev, $15 in prod, plus use | `env-vpc`, `aws-organization` |
+| [`aws-redis`](aws-redis/README.md) | Tested | A private, encrypted [Redis](../docs/dev-setup.md#redis) cache or job queue, as Valkey on ElastiCache | $10 in dev, $20 in prod | `env-vpc`, `aws-ecs-platform` |
 | [`cf-pages`](cf-pages/README.md) | In use | Static sites on Cloudflare Pages, with previews and optional Google sign-in | $0 | `cf-account`, `gh-org` |
 | [`cf-app`](cf-app/README.md) | Tested | [Web apps with an API and a database](../docs/cloudflare-apps.md) on Cloudflare Workers and D1, in every environment, with optional Google sign-in | $0 in dev, $5 in prod | `cf-account`, `gh-org` |
 | [`cf-tunnel`](cf-tunnel/README.md) | Tested | [Apps on your own machines](../docs/tunnels.md), published through Cloudflare Tunnels | $0 | `cf-account` |
@@ -59,8 +59,8 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 
 <!-- catalog:end -->
 
-`env-vpc`, a network for each environment, is planned. Until it's built, the modules that run
-containers and databases need a network of your own.
+The starter has no stack for an environment's network, containers and databases yet.
+[An environment's network](../docs/golden-paths.md#an-environments-network) shows how to write one.
 
 ## Using one
 
