@@ -158,6 +158,23 @@ has not had an outside security review.
 
 It doesn't do passwords, SAML, or sign-in with Microsoft.
 
+## Getting updates
+
+Your app stays on the version in its lock file until you update it. To get a pull request in
+your repo for each new version, add this to `.github/dependabot.yml`, with your service's
+folder:
+
+```yaml
+  - package-ecosystem: npm
+    directory: /services/api
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: "@jumpstartsf/auth"
+```
+
+Your tests run on it, and your team merges it. A breaking change is a new major version.
+
 ## Cloudflare Workers
 
 Use `d1(env.DB)` in place of `postgres(db)`, and `auth.handler` for the routes.
@@ -170,3 +187,28 @@ npm run check
 npm test                                    # on SQLite, as D1 runs it
 AUTH_TEST_DATABASE_URL=postgres://... npm test        # and on Postgres. It empties the database's public schema
 ```
+
+**New versions publish themselves.** Each [release](https://github.com/jumpstartsf/modules/releases)
+of this repo that changes what apps get goes to npm, with the release's version. After a
+security fix, also [publish an advisory](https://github.com/jumpstartsf/modules/security/advisories/new),
+so GitHub warns every repo that uses an affected version.
+
+**The first version is published by a person**, because npm can only trust a workflow for a
+package that exists. It needs the npm organization
+[`jumpstartsf`](https://www.npmjs.com/org/create), and an npm account with two-factor
+authentication.
+
+1. In this folder, on an up-to-date `main`:
+
+   ```sh
+   npm login
+   npm ci
+   npm version 0.1.0 --no-git-tag-version
+   npm publish --access public
+   git restore package.json package-lock.json
+   ```
+
+2. In the [package's settings](https://www.npmjs.com/package/@jumpstartsf/auth/access), add a
+   trusted publisher for GitHub Actions: organization `jumpstartsf`, repository `modules`,
+   workflow `release.yml`, environment `release`, and allow `npm publish`. The next release
+   has to publish within 2 days, or npm drops this setting and you add it again.

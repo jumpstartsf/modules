@@ -108,7 +108,8 @@ The CI workflows are in
 Use `?ref=v1` to get fixes and new features on your next plan. Breaking changes come out as a
 new major version, so they don't reach you until you choose them. To choose when you upgrade, pin a release such as
 `?ref=v1.3.0`. Every version is on the
-[releases page](https://github.com/jumpstartsf/modules/releases).
+[releases page](https://github.com/jumpstartsf/modules/releases). The sign-in package goes to npm with
+the same version numbers, whenever it changed.
 
 ## Contributing
 

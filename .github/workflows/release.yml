@@ -9,6 +9,10 @@
 #
 # Each release also updates the template repo, jumpstartsf/starter, from starter/
 # and template/.
+#
+# When the sign-in package (packages/auth) changed, it goes to npm with the
+# release's version. npm trusts this workflow in the release environment, so
+# there is no npm key to keep.
 name: release
 
 on:
@@ -75,3 +79,58 @@ jobs:
             commit --quiet -m "Update from jumpstartsf/modules@${commit:0:12}"
           git push --quiet origin HEAD:main
           echo "Updated https://github.com/jumpstartsf/starter" >> "$GITHUB_STEP_SUMMARY"
+
+  # Runs the package's build tools, so it can't publish.
+  pack-auth:
+    name: Pack the sign-in package
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      new: ${{ steps.pack.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.release.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: packages/auth
+      - id: pack
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          packages/auth/pack.sh "${VERSION#v}" "$RUNNER_TEMP/auth" | tee -a "$GITHUB_STEP_SUMMARY"
+          if compgen -G "$RUNNER_TEMP/auth/*.tgz" >/dev/null; then echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.pack.outputs.new == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-package
+          path: ${{ runner.temp }}/auth/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  publish-auth:
+    name: Publish the sign-in package
+    needs: pack-auth
+    if: needs.pack-auth.outputs.new == 'true'
+    runs-on: ubuntu-24.04   # npm trusts GitHub's own runners only
+    environment: release    # main only, and part of what npm trusts
+    timeout-minutes: 5
+    permissions:
+      id-token: write       # proves to npm which workflow this is
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24   # its npm can publish without a key
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: auth-package
+          path: package
+      - run: npm publish --access public --ignore-scripts ./package/*.tgz
