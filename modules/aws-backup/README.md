@@ -28,8 +28,6 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 - [`aws-postgres`](../aws-postgres/README.md): the databases it backs up
 - The growth scale or above, or `backup.plan` on
 
-**`env-vpc` isn't built yet.** Until it is, this module only works with a network of your own.
-
 Only for some settings:
 
 - [`aws-organization`](../aws-organization/README.md): copies to the backup account

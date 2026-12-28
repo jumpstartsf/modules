@@ -22,9 +22,9 @@ access, networks, databases and deploys. They are the building blocks of
   reviews.
 
 [modules/README.md](modules/README.md) lists every module with its monthly cost, what it needs
-first, and whether it runs a real organization today. One gap to know about: the module that
-makes an environment's network isn't built yet, so containers, Postgres and Redis need a
-network of your own for now.
+first, and whether it runs a real organization today. One gap to know about: the
+starter doesn't put an environment's network, containers and databases together yet.
+[An environment's network](docs/golden-paths.md#an-environments-network) shows how to do it.
 
 ## How it works
 

@@ -670,6 +670,17 @@ locals {
     }
   ])...)
 
+  # One network per environment.
+  networks = { for env, e in local.environments : env => {
+    env       = env
+    mode      = local.network.mode
+    cidr      = e.cidr
+    azs       = try(e.azs, contains(local.protected_envs, env) ? 3 : 2)
+    vpc       = "aws-${env}-app-vpc"
+    prefix    = "aws-${env}"
+    flow_logs = local.features.logs.flow_logs ? { prefix = "flow" } : null
+  } if local.network.mode != "none" }
+
   # One cluster and one load balancer per environment, shared by its services.
   ecs_platforms = { for env in distinct([for k, s in local.services : s.env]) : env => {
     env          = env

@@ -64,8 +64,6 @@ def exact(line):
 
 
 def short_cost(module):
-    if module.get("planned"):
-        return "$0 by itself"
     lines = module["cost"]
     dev, prod = (usd(total(lines, env)) for env in ENVS)
     text = dev if dev == prod else f"{dev} in dev, {prod} in prod"
@@ -99,10 +97,6 @@ def problems(cat, root):
         for other in linked:
             if other not in modules:
                 bad.append(f"{name}: needs {other}, which isn't in the catalog")
-        if m.get("planned"):
-            if name in folders:
-                bad.append(f"{name} exists now: take planned off, and add its cost")
-            continue
         if name not in folders:
             bad.append(f"{name} is in the catalog, but modules/{name} doesn't exist")
             continue
@@ -173,9 +167,7 @@ def in_order(modules, names):
 # ---- Pages ---------------------------------------------------------------------
 
 def link(modules, name, base):
-    """A module's name, linked to its page. A planned one has no page yet."""
-    if modules[name].get("planned"):
-        return f"`{name}` (not built yet)"
+    """A module's name, linked to its page."""
     return f"[`{name}`]({base}{name}/README.md)"
 
 
@@ -199,9 +191,8 @@ def index_page(cat):
         for name, m in modules.items():
             if m["group"] != group:
                 continue
-            title_cell = f"`{name}`" if m.get("planned") else f"[`{name}`]({name}/README.md)"
-            needs = ", ".join(f"`{n}`" + (" (not built yet)" if modules[n].get("planned") else "") for n in m["needs"])
-            rows.append([title_cell, m["status"], m["summary"], short_cost(m), needs or "Nothing"])
+            needs = ", ".join(f"`{n}`" for n in m["needs"])
+            rows.append([f"[`{name}`]({name}/README.md)", m["status"], m["summary"], short_cost(m), needs or "Nothing"])
         out.append(f"## {title}\n\n" + table(["Module", "Status", "What it's for", "Cost a month", "Needs first"], rows))
     return "\n\n".join(out)
 
@@ -227,9 +218,6 @@ def module_page(cat, name):
     needs = [f"- {link(modules, n, '../')}: {why}" for n, why in m["needs"].items()]
     needs += [f"- {first_up(rebase(x, '../'))}" for x in m.get("setup", [])]
     out.append("## Needs first\n\n" + ("\n".join(needs) or "Nothing."))
-    missing = [n for n in [*m["needs"], *needed(modules, name)] if modules[n].get("planned")]
-    if missing:
-        out.append(f"**`{missing[0]}` isn't built yet.** Until it is, this module only works with a network of your own.")
     if m.get("optional"):
         out.append("Only for some settings:\n\n" + "\n".join(f"- {link(modules, n, '../')}: {why}" for n, why in m["optional"].items()))
     before = in_order(modules, needed(modules, name))
@@ -266,7 +254,7 @@ def paths_page(cat):
 
     rows = []
     for p in paths.values():
-        needs = [f"`{n}`" + (" (not built yet)" if modules[n].get("planned") else "") for n in path_needs(cat, p)]
+        needs = [f"`{n}`" for n in path_needs(cat, p)]
         needs = ", ".join(needs) or "; ".join(p["setup"])
         title = f"[{p['name']}](#{anchor(p['name'])})"
         if p.get("shared"):
@@ -325,9 +313,8 @@ def pages(cat, root):
     out = {}
     for path, body in (("modules/README.md", index_page(cat)), ("docs/golden-paths.md", paths_page(cat))):
         out[root / path] = between((root / path).read_text(), body)
-    for name, m in cat["modules"].items():
-        if not m.get("planned"):
-            out[root / "modules" / name / "README.md"] = module_page(cat, name)
+    for name in cat["modules"]:
+        out[root / "modules" / name / "README.md"] = module_page(cat, name)
     return out
 
 

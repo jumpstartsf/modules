@@ -86,6 +86,8 @@ access_policy:
 # existing_setup, account_id: "<12 digits>" runs one in an account the client
 # already had, and guardrails: true later moves it under Jumpstart's policies
 # (docs/existing-setup.md).
+# cidr is its network's addresses, from a /16 to a /22, and can't change later.
+# azs is how many availability zones it uses, 2 or more.
 environments:
   prod: { cidr: 10.10.0.0/16, azs: 3, protected: true }
   dev:  { cidr: 10.20.0.0/16, azs: 2, protected: false }

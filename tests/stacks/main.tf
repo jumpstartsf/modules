@@ -64,15 +64,16 @@ module "sso" {
   tags        = module.config.tags
 }
 
-# ---- Golden paths: every env in one mocked account, with made-up network IDs.
-# In a client repo each env is its own stack, in its own account.
+# ---- Golden paths: every env in one mocked account. In a client repo each env
+# is its own stack, in its own account.
 
-locals {
-  fake = {
-    vpc_id  = "vpc-0123456789abcdef0"
-    public  = ["subnet-0aaaaaaaaaaaaaaa1", "subnet-0aaaaaaaaaaaaaaa2"]
-    private = ["subnet-0bbbbbbbbbbbbbbb1", "subnet-0bbbbbbbbbbbbbbb2"]
-  }
+module "network" {
+  for_each           = module.config.networks
+  source             = "../../modules/env-vpc"
+  network            = each.value
+  transit_gateway_id = each.value.mode == "hub" ? "tgw-0123456789abcdef0" : null
+  flow_logs_bucket   = each.value.flow_logs == null ? null : module.log_archive.network_bucket
+  tags               = module.config.tags
 }
 
 # ---- Log archive (security-audit) and the org trail (management) -----------
@@ -112,9 +113,9 @@ module "ecs_platform" {
   source   = "../../modules/aws-ecs-platform"
   platform = each.value
   network = {
-    vpc_id            = local.fake.vpc_id
-    vpc_cidr          = module.config.environments[each.key].cidr
-    public_subnet_ids = local.fake.public
+    vpc_id            = module.network[each.key].vpc_id
+    vpc_cidr          = module.network[each.key].vpc_cidr
+    public_subnet_ids = module.network[each.key].public_subnet_ids
   }
   certificate_arn    = "arn:aws:acm:us-west-2:111111111111:certificate/00000000-0000-0000-0000-000000000000"
   access_logs_bucket = each.value.access_logs == null ? null : module.log_archive.network_bucket
@@ -125,7 +126,7 @@ module "postgres" {
   for_each = module.config.apps.databases
   source   = "../../modules/aws-postgres"
   database = each.value
-  network  = { vpc_id = local.fake.vpc_id, subnet_ids = local.fake.private }
+  network  = { vpc_id = module.network[each.value.env].vpc_id, subnet_ids = module.network[each.value.env].data_subnet_ids }
   # The backup account copies protected snapshots, so it may use their key.
   key_user_account_ids = module.config.backup.central_vault == null ? [] : [module.organization.account_ids[module.config.backup.central_vault.account]]
   tags                 = module.config.tags
@@ -135,7 +136,7 @@ module "redis" {
   for_each         = module.config.apps.caches
   source           = "../../modules/aws-redis"
   cache            = each.value
-  network          = { vpc_id = local.fake.vpc_id, subnet_ids = local.fake.private }
+  network          = { vpc_id = module.network[each.value.env].vpc_id, subnet_ids = module.network[each.value.env].data_subnet_ids }
   alerts_topic_arn = module.ecs_platform[each.value.env].alerts_topic_arn
   tags             = module.config.tags
 }
@@ -204,8 +205,8 @@ module "ecs_service" {
     deploy_infra_role_arn = module.ecs_platform[each.value.env].deploy_infra_role_arn
   }
   network = {
-    vpc_id     = local.fake.vpc_id
-    subnet_ids = module.config.apps.platforms[each.value.env].public_tasks ? local.fake.public : local.fake.private
+    vpc_id     = module.network[each.value.env].vpc_id
+    subnet_ids = module.network[each.value.env].task_subnet_ids
   }
   listener_priority        = 100 + index(sort([for k, s in module.config.apps.services : k if s.env == each.value.env]), each.key)
   github_oidc_provider_arn = module.ecs_platform[each.value.env].github_oidc_provider_arn
@@ -221,6 +222,14 @@ module "ecs_service" {
   release_source_repository_arn = (each.value.release_source == null ? null
   : "arn:aws:ecr:${module.config.aws.primary_region}:${module.organization.account_ids[each.value.release_source.account]}:repository/${each.value.release_source.ecr_repository}")
   tags = module.config.tags
+}
+
+output "networks" {
+  value = { for k, m in module.network : k => {
+    cidr         = m.vpc_cidr
+    data_subnets = length(m.data_subnet_ids)
+    public_tasks = m.task_subnet_ids == m.public_subnet_ids
+  } }
 }
 
 output "services" {

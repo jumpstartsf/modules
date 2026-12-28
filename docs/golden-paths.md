@@ -13,8 +13,9 @@ $98 for a container with Postgres. It has firm limits, so
 [check that your app fits](cloudflare-apps.md#when-it-fits), and know
 [when to move up](cloudflare-apps.md#when-to-move-up).
 
-**Containers, databases and Redis can't run on Jumpstart's own setup yet.** They need `env-vpc`, the
-network module, which isn't built. Until it is, use them with a network of your own.
+**Containers, databases and Redis run in [an environment's network](#an-environments-network).** The
+modules for all of them are tested with a simulated cloud, and haven't run in a real account yet. The
+starter doesn't put them together for you yet, so that section shows how.
 
 <!-- catalog:start -->
 <!-- Written by catalog/build.py from catalog/catalog.yaml. Change that file instead. -->
@@ -23,10 +24,10 @@ network module, which isn't built. Until it is, use them with a network of your 
 | --- | --- | --- | --- |
 | [Dev container](#dev-container) | $0 | $0 | Docker, which is free for companies under 250 people and $10 million in revenue |
 | [Web app on Cloudflare](#web-app-on-cloudflare) | $0 | $5 | `cf-account`, `gh-org` |
-| [Container service](#container-service), the first in an environment | $30 | $39 | `env-vpc` (not built yet), `aws-organization`, `cf-account`, `gh-org` |
+| [Container service](#container-service), the first in an environment | $30 | $39 | `env-vpc`, `aws-organization`, `cf-account`, `gh-org` |
 | Container service, each one after that | $6 | $11 | The first one |
-| [Postgres database](#postgres-database) | $14 | $15 | `env-vpc` (not built yet), `aws-organization` |
-| [Redis cache or job queue](#redis-cache-or-job-queue) | $10 | $20 | `env-vpc` (not built yet), `aws-ecs-platform` |
+| [Postgres database](#postgres-database) | $14 | $15 | `env-vpc`, `aws-organization` |
+| [Redis cache or job queue](#redis-cache-or-job-queue) | $10 | $20 | `env-vpc`, `aws-ecs-platform` |
 | [Static site](#static-site) | $0 | $0 | `cf-account`, `gh-org` |
 | [App on your own machine](#app-on-your-own-machine) | $0 | $0 | `cf-account` |
 
@@ -94,7 +95,7 @@ services:
 
 **Needs first:**
 
-- `env-vpc` (not built yet): public subnets for the load balancer
+- [`env-vpc`](../modules/env-vpc/README.md): public subnets for the load balancer
 - [`aws-organization`](../modules/aws-organization/README.md): the environment's account
 - [`cf-account`](../modules/cf-account/README.md): your domain, for the certificate and each service's address
 - [`gh-org`](../modules/gh-org/README.md): the GitHub environment it deploys from
@@ -118,7 +119,7 @@ services:
 
 **Needs first:**
 
-- `env-vpc` (not built yet): private subnets in two availability zones
+- [`env-vpc`](../modules/env-vpc/README.md): private subnets in two availability zones
 - [`aws-organization`](../modules/aws-organization/README.md): the environment's account
 
 ## Redis cache or job queue
@@ -138,7 +139,7 @@ services:
 
 **Needs first:**
 
-- `env-vpc` (not built yet): private subnets in two availability zones
+- [`env-vpc`](../modules/env-vpc/README.md): private subnets in two availability zones
 - [`aws-ecs-platform`](../modules/aws-ecs-platform/README.md): where its memory alarm goes
 
 ## Static site
@@ -187,3 +188,65 @@ services:
 List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-west-2 (Oregon). Sources: [AWS](https://aws.amazon.com/pricing/), [GitHub](https://docs.github.com/en/billing/reference/actions-runner-pricing), [Google Workspace](https://workspace.google.com/pricing), [Cloudflare](https://www.cloudflare.com/plans/).
 
 <!-- catalog:end -->
+
+## An environment's network
+
+[`env-vpc`](../modules/env-vpc/README.md) builds a network for an environment, from its `cidr` and
+`azs` in `jumpstart.yaml`. It is free, and nothing connects one environment's network to another's.
+In each availability zone it has:
+
+| Subnet | What runs there | From the internet | To the internet |
+| --- | --- | --- | --- |
+| Public | The load balancer, and containers | Only what a security group lets in: Cloudflare to the load balancer, and nothing to containers | Yes |
+| Private | Nothing by default. Containers in hub mode | No | No, or through the hub |
+| Data | Postgres and Redis | No | No |
+
+Containers run in the public subnets because private ones would need a NAT gateway, at about $33 a
+month each. They accept traffic only from the load balancer.
+
+Write a stack for each environment, `infra/envs/<env>/main.tf`, that signs in to the environment's
+account the way [`foundation/logs`](../starter/infra/foundation/logs/main.tf) signs in to the log
+account. This is dev, with its load balancer and its databases:
+
+```hcl
+locals {
+  env = "dev"
+}
+
+module "network" {
+  source           = "git::https://github.com/jumpstartsf/modules.git//modules/env-vpc?ref=v1"
+  network          = module.config.networks[local.env]
+  flow_logs_bucket = null # from growth: network_bucket, an output of foundation/logs
+  tags             = module.config.tags
+}
+
+module "platform" {
+  source   = "git::https://github.com/jumpstartsf/modules.git//modules/aws-ecs-platform?ref=v1"
+  platform = module.config.apps.platforms[local.env]
+  network = {
+    vpc_id            = module.network.vpc_id
+    vpc_cidr          = module.network.vpc_cidr
+    public_subnet_ids = module.network.public_subnet_ids
+  }
+  certificate_arn = "arn:aws:acm:..." # your certificate for *.dev.<your domain>
+  ingress_cidrs   = ["..."]           # Cloudflare's ranges: https://www.cloudflare.com/ips-v4
+  tags            = module.config.tags
+}
+
+module "postgres" {
+  source   = "git::https://github.com/jumpstartsf/modules.git//modules/aws-postgres?ref=v1"
+  for_each = { for k, d in module.config.apps.databases : k => d if d.env == local.env }
+  database = each.value
+  network  = { vpc_id = module.network.vpc_id, subnet_ids = module.network.data_subnet_ids }
+  tags     = module.config.tags
+}
+```
+
+Redis takes the same `network` as Postgres. A container service takes `task_subnet_ids`. The
+[tests](../tests/stacks/main.tf) put every module together, services included.
+
+A network's `cidr` can't change once it exists, so pick one that overlaps nothing you will want to
+connect. Adding a zone later is fine.
+
+With `network.mode: hub`, containers move to the private subnets and go out through a Transit Gateway
+you pass as `transit_gateway_id`. Jumpstart has no module for the hub itself yet.

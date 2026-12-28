@@ -130,9 +130,9 @@ To change the password, raise the module's `password_version` by one, apply,
 and redeploy the services that use it. The old password works until you raise
 it again.
 
-Like Postgres, Redis in AWS needs a network for each environment, which is still
-[planned](../modules/README.md#running-your-apps). The module is tested, but hasn't
-run in a real account yet.
+Like Postgres, Redis in AWS runs in [the environment's
+network](golden-paths.md#an-environments-network). The module is tested, but hasn't run in a real
+account yet.
 
 ## CI
 
