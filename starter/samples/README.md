@@ -21,8 +21,5 @@ and `DB_PASSWORD`, which Jumpstart sets in AWS and `.env.example` sets
 locally. `migrations/` holds plain SQL files, run once each, in name order,
 when the service starts.
 
-To let customers sign in to a Node service, add
-[Jumpstart's sign-in package](https://github.com/jumpstartsf/modules/tree/v1/packages/auth).
-
 License: placeholder. The terms for this sample code aren't settled yet; until
 they are, this repo's `LICENSE` applies.

@@ -362,15 +362,6 @@ golden_paths:
         grafana: { type: tunnel, tunnel: office, origin: "http://10.0.0.20:3000" }
     modules: [cf-tunnel]
 
-  sign_in:
-    name: Sign-in for your app
-    guide: ../packages/auth/README.md
-    summary: Your customers sign in with Google or a code by email, with companies, roles and invitations, inside your own Node or Workers app
-    usage: $0.10 per 1,000 emails on Amazon SES, or $0.35 on Cloudflare after the 3,000 a month in its $5 plan
-    setup:
-      - A Node 22.18+ app with its own Postgres database, or a Cloudflare Worker with D1
-      - A Google OAuth client, a way to send email (Amazon SES or Cloudflare) for your domain, or both
-
 # Common setups, added up for dev and prod together. foundation is what the
 # startup scale costs before any app.
 examples:

@@ -23,7 +23,6 @@ network module, which isn't built. Until it is, use them with a network of your 
 | [Redis cache or job queue](#redis-cache-or-job-queue) | $10 | $20 | `env-vpc` (not built yet), `aws-ecs-platform` |
 | [Static site](#static-site) | $0 | $0 | `cf-account`, `gh-org` |
 | [App on your own machine](#app-on-your-own-machine) | $0 | $0 | `cf-account` |
-| [Sign-in for your app](#sign-in-for-your-app) | $0, plus use | $0, plus use | A Node 22.18+ app with its own Postgres database, or a Cloudflare Worker with D1; A Google OAuth client, a way to send email (Amazon SES or Cloudflare) for your domain, or both |
 
 ## Common setups
 
@@ -155,19 +154,6 @@ services:
 - A machine of your own that is always on, or two so that one can restart
 
 [How to set it up](tunnels.md)
-
-## Sign-in for your app
-
-Your customers sign in with Google or a code by email, with companies, roles and invitations, inside your own Node or Workers app.
-
-**Cost a month:** $0, plus $0.10 per 1,000 emails on Amazon SES, or $0.35 on Cloudflare after the 3,000 a month in its $5 plan
-
-**Needs first:**
-
-- A Node 22.18+ app with its own Postgres database, or a Cloudflare Worker with D1
-- A Google OAuth client, a way to send email (Amazon SES or Cloudflare) for your domain, or both
-
-[How to set it up](../packages/auth/README.md)
 
 List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-west-2 (Oregon). Sources: [AWS](https://aws.amazon.com/pricing/), [GitHub](https://docs.github.com/en/billing/reference/actions-runner-pricing), [Google Workspace](https://workspace.google.com/pricing), [Cloudflare](https://www.cloudflare.com/plans/).
 

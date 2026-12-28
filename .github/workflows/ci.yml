@@ -1,6 +1,5 @@
 # Checks every change: format, validate, module tests, runner and SIEM tests, that
-# every module says what it costs and needs, the sign-in package on a real Postgres and on
-# Cloudflare's runtime, the template repo's build, a Trivy scan and a secret scan.
+# every module says what it costs and needs, the template repo's build, a Trivy scan and a secret scan.
 name: ci
 
 on:
@@ -35,33 +34,6 @@ jobs:
         echo "16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426  $PYTHONPATH" | sha256sum -c --quiet
         python3 -m unittest discover -s catalog
         python3 catalog/build.py --check
-
-  auth:
-    name: Sign-in package
-    runs-on: ubuntu-24.04   # its image has Postgres 16
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/auth
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22   # the oldest it supports
-          cache: npm
-          cache-dependency-path: packages/auth/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - name: Start Postgres
-        run: |
-          sudo systemctl start postgresql
-          sudo -u postgres createuser --superuser "$USER"
-      - run: npm test
-        env:
-          AUTH_TEST_DATABASE_URL: postgres:///postgres?host=/var/run/postgresql&user=runner
-      - run: npm pack --dry-run
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:

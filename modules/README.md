@@ -61,8 +61,6 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 `env-vpc`, a network for each environment, is planned. Until it's built, the modules that run
 containers and databases need a network of your own.
 
-Sign-in for your app's own customers is a package, not a module: [packages/auth](../packages/auth/README.md).
-
 ## Using one
 
 ```hcl
