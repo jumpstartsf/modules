@@ -20,6 +20,9 @@ import urllib.request
 import zipfile
 
 KEEP = 31 * 86400
+MAX = 5 * 10**9    # the volume never holds more than this
+ROOM = 12 * 10**8   # kept free for the next download, unpacked (the AWS provider is the largest)
+IN_USE = 2 * 86400   # a running job may still use one renewed since
 FREE = 5 * 2**30   # never fill the machine's disk: stop below this much free space
 
 
@@ -93,13 +96,14 @@ KINDS = {
 PLACES = ("providers/*/*/*/*/linux_*", "terraform/*", "node/*", "actions/*/*.tar.gz")
 
 
-def add(root, wanted, arch, get=fetch):
+def find(root, wanted, arch):
     kind, name = wanted.split("/", 1)
     make, place = KINDS[kind]
-    target = root / place(name, arch)
-    if target.exists():
-        os.utime(target)
-        return False
+    return make, name, root / place(name, arch)
+
+
+def add(root, wanted, arch, get=fetch):
+    make, name, target = find(root, wanted, arch)
     # Jobs see it only once it is whole: it is moved into place last.
     work = root / ".new"
     shutil.rmtree(work, ignore_errors=True)
@@ -109,31 +113,64 @@ def add(root, wanted, arch, get=fetch):
     (work / "new").rename(target)
     os.utime(target)
     shutil.rmtree(work)
-    return True
+
+
+def delete(root, target):
+    shutil.rmtree(target) if target.is_dir() else target.unlink()
+    print("delete", target.relative_to(root), flush=True)
 
 
 def prune(root, now):
     for target in [t for place in PLACES for t in root.glob(place)]:
         if now - target.stat().st_mtime > KEEP:
-            shutil.rmtree(target) if target.is_dir() else target.unlink()
-            print("delete", target.relative_to(root), flush=True)
+            delete(root, target)
+
+
+def size(path):
+    return sum(f.lstat().st_size for f in ([path] if path.is_file() else path.rglob("*")) if not f.is_dir())
+
+
+def make_room(root, now):
+    """Deletes what went unused longest until one more fits. False when it can't."""
+    left = size(root) + ROOM - MAX
+    # Node's age says when it was downloaded, not when a job last used it.
+    for target in sorted((t for place in PLACES if place != "node/*" for t in root.glob(place)), key=lambda t: t.stat().st_mtime):
+        if left <= 0 or now - target.stat().st_mtime < IN_USE:
+            break
+        left -= size(target)
+        delete(root, target)
+    return left <= 0
 
 
 def main():
-    root, failed = pathlib.Path(sys.argv[1]), 0
-    for wanted in os.environ["WANTED"].split():
+    sys.exit(fill(pathlib.Path(sys.argv[1]), os.environ["WANTED"].split(), os.environ["ARCH"]))
+
+
+def fill(root, used, arch, get=fetch):
+    """Returns 1 when some of it couldn't be kept."""
+    failed, missing = 0, []
+    shutil.rmtree(root / ".new", ignore_errors=True)   # from one that was stopped
+    for wanted in used:
+        target = find(root, wanted, arch)[2]
+        os.utime(target) if target.exists() else missing.append(wanted)
+    for wanted in missing:
         if shutil.disk_usage(root).free < FREE:
             print("Less than 5 GB of disk is free, so nothing more is kept.", flush=True)
             failed = 1
             break
+        if not make_room(root, time.time()):
+            print("The volume is full of what jobs used in the last two days, so nothing more is kept.", flush=True)
+            failed = 1
+            break
         try:
-            if add(root, wanted, os.environ["ARCH"]):
-                print("add", wanted, flush=True)
+            add(root, wanted, arch, get)
+            print("add", wanted, flush=True)
         except (OSError, KeyError, ValueError, StopIteration, tarfile.TarError, zipfile.BadZipFile) as e:
             print(f"skip {wanted}: {e!r}", flush=True)
             failed = 1
+    shutil.rmtree(root / ".new", ignore_errors=True)
     prune(root, time.time())
-    sys.exit(failed)
+    return failed
 
 
 if __name__ == "__main__":
