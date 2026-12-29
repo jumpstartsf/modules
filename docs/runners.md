@@ -58,13 +58,13 @@ pull request there, so your own machines never run their jobs.
 ### When none of your machines is free
 
 Jobs don't get stuck when your machines are off, asleep or busy. A job that has
-waited 5 minutes for one is moved to GitHub's runners, and jobs that already passed
-aren't repeated. Running a job again by hand also uses GitHub's runners.
+waited 5 minutes for one, or 1 minute when none is online, is moved to GitHub's runners,
+and jobs that already passed aren't repeated. Running a job again by hand also uses GitHub's runners.
 
 This needs `.github/workflows/runner-fallback.yml` from the starter in every repo
 whose jobs can run on your machines, and the
-[Jumpstart-sf Write app](monitoring.md#jumpstart-sf-write-optional) installed on those
-repos. Without them, jobs wait for a machine; cancel the run and choose
+[Jumpstart-sf app](monitoring.md#jumpstart-sf) installed on those repos, with the
+permissions it asks for. Without them, jobs wait for a machine; cancel the run and choose
 **Re-run failed jobs** to move it yourself.
 
 To use your machines from a workflow of your own:
