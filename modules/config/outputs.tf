@@ -160,6 +160,10 @@ output "existing_setup" {
     condition     = contains([true, false], local.existing_in)
     error_message = "existing_setup must be true or false."
   }
+  precondition {
+    condition     = contains([true, false], try(local.c.strict, local.d.strict))
+    error_message = "strict must be true or false."
+  }
 }
 
 output "jumpstart" {

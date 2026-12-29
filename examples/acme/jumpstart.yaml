@@ -5,6 +5,9 @@
 # single switches under features:.
 scale: growth
 
+# The tighter access rules (Jumpstart's docs/access-requests.md).
+strict: true
+
 client:
   name: Acme Corp
   prefix: acme              # 2-10 chars, lowercase, never changes

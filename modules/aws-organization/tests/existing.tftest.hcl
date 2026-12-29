@@ -71,6 +71,12 @@ run "new_client_starts_at_the_root" {
   }
 
   assert {
+    condition = alltrue([for t in aws_cloudformation_stack_set.ci : jsondecode(t.template_body).Resources.ApplyRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
+      "jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*",
+    ]]) && length(aws_cloudformation_stack_set.ci) > 0
+    error_message = "With strict, only the apply workflow can use an apply role."
+  }
+  assert {
     condition     = length(aws_organizations_organizational_unit.jumpstart) == 0 && aws_organizations_policy_attachment.baseline.target_id == "r-abcd" && !contains(aws_organizations_organization.this.aws_service_access_principals, "controltower.amazonaws.com")
     error_message = "A new client's guardrails cover the whole organization, and only what Jumpstart uses is on."
   }
@@ -133,10 +139,8 @@ run "takes_over_accounts_as_they_are" {
     condition = alltrue([for t in aws_cloudformation_stack_set.adopted : jsondecode(t.template_body).Resources.PlanRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
       "jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*",
       "jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*",
-      ]]) && alltrue([for t in aws_cloudformation_stack_set.adopted : jsondecode(t.template_body).Resources.ApplyRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
-      "jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*",
-    ]])
-    error_message = "Only the plan and drift workflows can use a plan role, and only the apply workflow an apply role."
+    ]]) && !strcontains(jsonencode(jsondecode(aws_cloudformation_stack_set.adopted["prod-workloads"].template_body).Resources.ApplyRole), "job_workflow_ref")
+    error_message = "Only the plan and drift workflows can use a plan role."
   }
 }
 

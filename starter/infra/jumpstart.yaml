@@ -8,6 +8,12 @@
 # docs/existing-setup.md). Leave it on once it's on.
 # existing_setup: true
 
+# The tighter access rules: small team defaults, one-day access to the most
+# sensitive accounts, locked release tags, and AWS admin roles that only
+# Jumpstart's apply workflow can use (Jumpstart's docs/access-requests.md,
+# "Strict access"). Keep it on.
+strict: true
+
 # free | startup | growth | enterprise: which paid AWS features run, such as
 # GuardDuty, the org trail, backups, standby databases and WAF. free keeps the
 # foundation at $0 in AWS costs. Change single switches under features:.
