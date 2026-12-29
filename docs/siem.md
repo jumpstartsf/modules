@@ -108,6 +108,17 @@ The setup scripts in [`modules/aws-siem/setup`](../modules/aws-siem/setup) store
 them encrypted in Parameter Store, in the log account, under `/jumpstart/siem/`.
 They never pass through Terraform. Deleting one disconnects that system.
 
+**You can check a script before you run it.** The app gives you two commands. The first
+downloads the script from one exact commit of this repo, which can't change later, and
+deletes the file if its checksum is wrong. The second runs it. Read the file in between,
+or follow the app's link to it. In AWS, `connect.sh` needs only `ssm:PutParameter` on
+`/jumpstart/siem/*` in the log account, so you don't have to be an administrator.
+
+**Cloudflare without a script:** in the log account's
+[Parameter Store](https://console.aws.amazon.com/systems-manager/parameters/create),
+create `/jumpstart/siem/cloudflare` as a SecureString with the value
+`{"token": "<the token>", "account_id": "<your Cloudflare account ID>"}`.
+
 To replace the GitHub App's key, generate a new one in the app's settings, upload
 the file to CloudShell in the log account, run `connect.sh github` with `--app-id`
 and `--key-file` in place of `--code`, then delete the old key.

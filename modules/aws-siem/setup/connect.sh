@@ -2,8 +2,9 @@
 # Connects one system to the SIEM: stores its read-only credential, encrypted,
 # in Parameter Store in the log account. Jumpstart's app gives you the command.
 #
-# Run it in AWS CloudShell, in the log account, as an administrator. Run it
-# again to replace a credential. Nothing is printed or sent anywhere else.
+# Run it in AWS CloudShell, in the log account. All it needs there is
+# ssm:PutParameter on /jumpstart/siem/*. Run it again to replace a credential.
+# Nothing is printed or sent anywhere else.
 #
 #   bash connect.sh github --account <log account> --region <region> --org <org> --code <code from GitHub>
 #   bash connect.sh github --account … --region … --org <org> --app-id <id> --key-file <file.pem>   (a new key)

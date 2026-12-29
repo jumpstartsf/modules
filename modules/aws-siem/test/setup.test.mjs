@@ -2,6 +2,7 @@
 // PATH that write down how they were called.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,13 +91,33 @@ test("google: trusts only the collector's role, and the command it prints works"
   assert.match(r.calls, /attribute\.aws_role\/aws-security-siem-collect-role --role=roles\/iam\.serviceAccountTokenCreator/);
   assert.match(r.out, /Client ID: +1234567890/);
   // The printed command's arguments, given to the script it names.
-  const args = /setup\/connect\.sh\) (.+)$/m.exec(r.out)[1].split(" ");
+  assert.match(r.out, /^curl -fsSLo connect\.sh https:\/\/raw\.githubusercontent\.com\/jumpstartsf\/modules\/v1\/modules\/aws-siem\/setup\/connect\.sh$/m);
+  const args = /^bash connect\.sh (.+)$/m.exec(r.out)[1].split(" ");
   const next = run("connect.sh", args, { aws });
   assert.equal(next.status, 0, next.out);
   assert.deepEqual(next.stored["/jumpstart/siem/google"].Value, {
     audience: "//iam.googleapis.com/projects/777/locations/global/workloadIdentityPools/jumpstart-siem/providers/aws-log-account",
     service_account: "jumpstart-siem@acme-tf.iam.gserviceaccount.com", admin: "terraform@acme.com",
   });
+});
+
+test("google: the last step downloads the exact connect.sh the app named, and drops any other", () => {
+  const ref = "a".repeat(40);
+  const gcloud = `case "$*" in *projectNumber*) echo 777;; *oauth2ClientId*) echo 1;; esac`;
+  const google = (...extra) => run("google-cloud.sh", [...base, "--admin", "a@acme.com", "--project", "acme-tf", ...extra], { gcloud });
+  const file = readFileSync(join(setup, "connect.sh"));
+  const sha = createHash("sha256").update(file).digest("hex");
+  const line = /^curl .+$/m.exec(google("--ref", ref, "--sha256", sha).out)[0];
+  assert.ok(line.includes(`/modules/${ref}/modules/aws-siem/setup/connect.sh`));
+  // The printed line, run where curl brings the right file, then another one.
+  for (const [from, kept] of [[join(setup, "connect.sh"), true], [join(setup, "google-cloud.sh"), false]]) {
+    const dir = mkdtempSync(join(tmpdir(), "siem-download-"));
+    writeFileSync(join(dir, "curl"), `#!/usr/bin/env bash\ncp "${from}" connect.sh\n`);
+    chmodSync(join(dir, "curl"), 0o755);
+    spawnSync("bash", ["-c", line], { cwd: dir, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+    assert.equal(existsSync(join(dir, "connect.sh")), kept);
+  }
+  for (const bad of [["--ref", ref], ["--sha256", sha], ["--ref", "v1", "--sha256", sha], ["--ref", ref, "--sha256", "x; rm"]]) assert.notEqual(google(...bad).status, 0);
 });
 
 test("google: without a project, lists them and stops", () => {
