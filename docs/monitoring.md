@@ -66,16 +66,16 @@ Its tokens last an hour.
 ### Jumpstart-sf Write (optional)
 
 Install it if you want Jumpstart to open pull requests in your repos: the changes you
-ask for, and managed upkeep, which fixes vulnerable libraries. Everything else works
+ask for, and managed upkeep, which fixes vulnerable libraries and images. Everything else works
 without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
 choose "Only select repositories", then the repo that holds `infra/`, any repo
-with a lock file, and any repo whose jobs run on your own machines.
+with a lock file or a Dockerfile, and any repo whose jobs run on your own machines.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
 | Contents | Write | Pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
-| Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md), and the ones that [fix a vulnerable library](dev-setup.md), with their labels |
+| Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md), and the ones that [fix a vulnerable library or image](dev-setup.md), with their labels |
 
 It can't change your workflows, where your credentials are used, and branch
 protection stops it from merging its own pull requests. Jumpstart asks GitHub for a
