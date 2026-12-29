@@ -8,8 +8,8 @@ credential.
 
 | Connection | What Jumpstart gets | Until you turn it on | Turn it off |
 | --- | --- | --- | --- |
-| [Jumpstart-sf](#the-jumpstart-github-apps) | Reads the infra repo, its workflow runs and the nightly report | Off: you install it | Uninstall the app |
-| [Jumpstart-sf Write](#jumpstart-sf-write-optional) | Opens the pull requests you ask for and the ones that fix vulnerable libraries, and moves waiting CI jobs to GitHub's runners | Off: you install it | Uninstall the app |
+| [Jumpstart-sf](#the-jumpstart-github-apps) | Reads the infra repo, its workflow runs and the nightly report, and moves waiting CI jobs to GitHub's runners | Off: you install it | Uninstall the app |
+| [Jumpstart-sf Write](#jumpstart-sf-write-optional) | Opens the pull requests you ask for and the ones that fix vulnerable libraries | Off: you install it | Uninstall the app |
 | [AWS monitoring](#aws-monitoring) | A live, read-only view of every account but people's [sandboxes](sandbox.md), and your alerts | Off | `monitoring.enabled: false` |
 | [Nightly report](#nightly-report) | A daily summary of your Google and Cloudflare settings, written by your own CI | Written in your repo; Jumpstart reads it only through the app | `jumpstart.mode: self-managed`, or uninstall the app |
 | [Engineer access](#engineer-access) | Temporary access for a Jumpstart engineer, approved by one of your admins | Off | `jumpstart.engineer_access: false` |
@@ -45,13 +45,14 @@ To switch to `managed` later, change the setting and install Jumpstart-sf.
 
 ## The Jumpstart GitHub Apps
 
-There are two, so that you can let Jumpstart read without letting it write.
+There are two, so that you can let Jumpstart read without letting it change your code.
 
 ### Jumpstart-sf
 
-For every client Jumpstart monitors. It only reads.
+For every client Jumpstart monitors. It reads, and can't change your code.
 [Install Jumpstart-sf](https://github.com/apps/jumpstart-sf/installations/new) and
-choose "Only select repositories", then the repo that holds `infra/`.
+choose "Only select repositories", then the repo that holds `infra/`, and any repo whose jobs
+run on your own machines.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
@@ -60,6 +61,8 @@ choose "Only select repositories", then the repo that holds `infra/`.
 | Pull requests | Read | Showing open pull requests |
 | Actions | Read | Showing apply runs and the nightly, sandbox and drift reports |
 | Checks | Read | Showing a pull request's plan and approval checks |
+| Deployments | Write | Only for [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free): a deployment record starts your `runner-fallback.yml`. It can't merge or change code, and starts no other workflow of Jumpstart's. If a workflow of your own runs `on: deployment`, have it check `github.event.deployment.task` |
+| Self-hosted runners (organization) | Read | Seeing that your machines are off, so that jobs don't wait for them |
 
 Its tokens last an hour.
 
@@ -69,13 +72,13 @@ Install it if you want Jumpstart to open pull requests in your repos: the change
 ask for, and managed upkeep, which fixes vulnerable libraries and images and moves you to
 [new releases of Jumpstart's code](updates.md). Everything else works
 without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
-choose "Only select repositories", then the repo that holds `infra/`, any repo
-with a lock file or a Dockerfile, and any repo whose jobs run on your own machines.
+choose "Only select repositories", then the repo that holds `infra/`, and any repo
+with a lock file or a Dockerfile.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
-| Contents | Write | Pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
+| Contents | Write | Pushing a branch for a pull request |
 | Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md), and the ones that [fix a vulnerable library or image](dev-setup.md), with their labels |
 | Workflows | Write | Only for the pull request that moves Jumpstart's workflows to [a new release](updates.md), because GitHub asks for it to change any file in `.github/workflows` |
 
