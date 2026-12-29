@@ -11,7 +11,7 @@ a general infrastructure skill or guide, this file wins.
 - The stacks under `foundation/` and `envs/` hold no values of your own. A
   hardcoded name, ID, domain or email in a stack is a bug.
 - The modules come from Jumpstart, and every stack names the same exact release
-  (`?ref=v1.39.0`). Jumpstart opens a pull request each week that moves them all,
+  (`?ref=vX.Y.Z`). Jumpstart opens a pull request each week that moves them all,
   and one right away for a security fix. Don't change them by hand.
 - `envs/<env>` builds everything `services`, `databases` and `caches` list for that
   environment: network, load balancer, certificate, containers, Postgres, Redis and

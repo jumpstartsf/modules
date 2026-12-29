@@ -30,8 +30,8 @@ jumpstart:
   you turn it on.
 - **`self-managed`** is the modules and workflows only. The plan fails if
   `monitoring` or `engineer_access` is on, the nightly report writes nothing, and
-  Jumpstart engineers stay suspended. Don't install the GitHub Apps. To choose when
-  you upgrade, pin a release tag or commit SHA instead of `v1`.
+  Jumpstart engineers stay suspended. Don't install the GitHub Apps. Your repo names exact releases, and
+  [you move them yourself](updates.md#by-yourself).
 
 Self-managed, and want to check for yourself?
 
