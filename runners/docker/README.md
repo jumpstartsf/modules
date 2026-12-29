@@ -124,9 +124,21 @@ The most a machine gives to CI is `max` times `cpu` and `memory_mb`. On Windows 
 containers share Docker Desktop's memory limit (Settings > Resources), half the machine's memory
 unless you changed it.
 
+## Terraform's providers
+
+The AWS provider alone is 800 MB unpacked, so jobs share one copy of each provider in a Docker
+volume, `jumpstart-providers`. There is nothing to set up. When a job is done, the controller sees
+which providers it used, and starts a small container (`terraform-providers`, 1 CPU) that downloads
+the ones not in the volume yet from Terraform's registry and checks them against its checksums. The
+next job takes them from there. A provider no job used for 30 days is deleted, and nothing is added
+when less than 5 GB of disk is free. To start over, stop the controller, wait for its jobs, run
+`docker volume rm jumpstart-providers` and start it again.
+
 ## Security
 
 - Each container runs one job, then is deleted.
+- Jobs can read the volume of Terraform's providers but never write to it, so no job can change what
+  another one runs.
 - A job has no root, no Docker, and none of the machine's files, and can't reach other jobs. It
   can reach the internet and your local network, as any program on the machine can.
 - Containers separate jobs less strictly than virtual machines do, so only run repos here whose

@@ -2,7 +2,7 @@
 # (README.md). Never runs a job itself.
 FROM docker:29-cli
 RUN apk add --no-cache openssl python3
-COPY onprem/bridge.py /app/bridge.py
+COPY onprem/bridge.py docker/providers.py /app/
 COPY docker/runner /app/runner
 # Root in this container only, because Docker's socket belongs to root.
 #trivy:ignore:DS-0002

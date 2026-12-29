@@ -57,6 +57,10 @@ RUNNER_VERSION = "2.339.1"
 GITHUB_API = "https://api.github.com"
 MACHINE = re.compile(r"[a-z][a-z0-9-]{0,19}")
 POOL = re.compile(r"[a-z][a-z0-9-]{1,19}")
+# A provider in a job's own files. Only names come from there, never a file.
+PROVIDER = re.compile(r"/registry\.terraform\.io/([a-z0-9-]{1,64}/[a-z0-9-]{1,64}/\d+\.\d+\.\d+)/linux_(amd64|arm64)$", re.M)
+KEEPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "providers.py")
+PROVIDERS_MAX = 40        # providers kept at once, the last used
 
 
 def log(msg):
@@ -170,16 +174,20 @@ class Docker:
     """This machine's Docker Engine, through the docker command.
 
     A job's container gets no Docker socket, no folder of the machine, no
-    root and no capabilities. Containers can't reach each other.
+    root and no capabilities. Containers can't reach each other. What they
+    share is a volume of Terraform's providers, which they can only read.
     """
 
     LABEL = "dev.jumpstart.runner"
     IMAGE = "jumpstart-runner"
     NETWORK = "jumpstart-runners"
+    VOLUME = "jumpstart-providers"
+    PROVIDERS = "/opt/terraform-providers"
 
-    def __init__(self, image_dir, machine=None, run=subprocess.run):
-        self.image_dir, self.machine, self._run = image_dir, machine, run
+    def __init__(self, image_dir, machine=None, run=subprocess.run, keeper=KEEPER):
+        self.image_dir, self.machine, self._run, self.keeper = image_dir, machine, run, keeper
         self._next_build = 0
+        self._used, self._kept, self._next_keep, self._retry_keep = {}, set(), 0, 0   # Terraform's providers
 
     def _docker(self, *args, env=None, timeout=120):
         r = self._run(["docker", *args], capture_output=True, text=True, timeout=timeout,
@@ -218,6 +226,31 @@ class Docker:
             log(f"keeping the old job image, trying again tomorrow: {e}")
             self._next_build = now + 86400
 
+    def keep_providers(self, now=None):
+        """Starts a container that adds the providers jobs used to the volume, when there is a new one or once a day."""
+        now = time.time() if now is None else now
+        used = sorted(self._used, key=self._used.get, reverse=True)[:PROVIDERS_MAX]
+        if not used or now < self._retry_keep or (set(used) <= self._kept and now < self._next_keep):
+            return
+        self._retry_keep = now + 60   # one at a time, and no loop when it can't start
+        with open(self.keeper) as f:
+            script = f.read()
+        self._docker("run", "-d", "--rm", "--init", "--name", "terraform-providers", "--network", self.NETWORK,
+                     "--cpus", "1", "--memory", "1g", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                     "--user", "root", "--mount", f"type=volume,src={self.VOLUME},dst={self.PROVIDERS}",
+                     "-e", "ARCH=" + used[0][1], "-e", "PROVIDERS=" + " ".join(name for name, _ in used),
+                     "--entrypoint", "python3", self.IMAGE, "-c", script, self.PROVIDERS)
+        log("keep Terraform's providers: " + ", ".join(name for name, _ in used))
+        self._kept, self._next_keep = set(used), now + 86400
+
+    def _note_providers(self, name):
+        """What the job in this container used, from the names of the files it made."""
+        try:
+            for found in PROVIDER.findall(self._docker("diff", name)):
+                self._used[found] = time.time()
+        except (OSError, subprocess.SubprocessError) as e:
+            log(f"couldn't see which providers {name} used: {e}")
+
     def vms(self):
         ids = self._docker("ps", "-aq", "--filter", f"label={self.LABEL}").split()
         out = []
@@ -239,11 +272,14 @@ class Docker:
         self._docker("run", "-d", "--init", "--name", name, "--label", self.LABEL, "--network", self.NETWORK,
                      "--cpus", str(pool["cpu"]), "--memory", f"{int(pool['memory_mb'])}m", "--pids-limit", "4096",
                      "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                     "--mount", f"type=volume,src={self.VOLUME},dst={self.PROVIDERS},readonly",
+                     "-e", "JUMPSTART_PROVIDERS=" + self.PROVIDERS,
                      "-e", "ACTIONS_RUNNER_INPUT_JITCONFIG",
                      pool.get("image") or self.IMAGE, "/home/runner/run.sh",
                      env={"ACTIONS_RUNNER_INPUT_JITCONFIG": jit})
 
     def delete_vm(self, name):
+        self._note_providers(name)
         self._docker("rm", "-f", "-v", name)
 
 
@@ -460,6 +496,8 @@ def main(argv=None):
                 if args.host == "docker":
                     host.prepare()
                 reconcile(pools, host, github, others)
+                if args.host == "docker":
+                    host.keep_providers()
             except failed as e:
                 log(f"pass failed, retrying: {e}")
                 if args.once:
