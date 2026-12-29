@@ -8,11 +8,12 @@
 # the Admin console, and a command for AWS CloudShell.
 #
 #   bash google-cloud.sh --account <log account> --region <region> --admin <admin email> [--project <project id>]
+#                        [--ref <commit> --sha256 <connect.sh's checksum>]
 set -euo pipefail
 
 die() { printf '\n\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-account="" region="" admin="" project="${GOOGLE_CLOUD_PROJECT:-}"
+account="" region="" admin="" project="${GOOGLE_CLOUD_PROJECT:-}" ref="" sha=""
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || die "$1 needs a value."
   case "$1" in
@@ -20,11 +21,17 @@ while [ $# -gt 0 ]; do
     --region) region="$2" ;;
     --admin) admin="$2" ;;
     --project) project="$2" ;;
+    --ref) ref="$2" ;;
+    --sha256) sha="$2" ;;
     *) die "Unknown argument: $1" ;;
   esac
   shift 2
 done
 [[ "$account" =~ ^[0-9]{12}$ ]] && [ -n "$region" ] && [ -n "$admin" ] || die "--account, --region and --admin are needed. Copy the command from Jumpstart's app."
+# The commit and checksum of connect.sh, which the last step runs in AWS. Jumpstart's app fills them in.
+if [ -n "$ref$sha" ]; then
+  [[ "$ref" =~ ^[0-9a-f]{40}$ && "$sha" =~ ^[0-9a-f]{64}$ ]] || die "--ref and --sha256 go together. Copy the command from Jumpstart's app."
+fi
 if [ -z "$project" ]; then
   echo "Your projects:" >&2
   gcloud projects list --format='value(projectId)' >&2
@@ -62,6 +69,9 @@ gcloud iam service-accounts add-iam-policy-binding "$sa" --project="$project" \
   --role=roles/iam.serviceAccountTokenCreator --condition=None > /dev/null
 
 client_id=$(gcloud iam service-accounts describe "$sa" --project="$project" --format='value(oauth2ClientId)')
+download="curl -fsSLo connect.sh https://raw.githubusercontent.com/jumpstartsf/modules/${ref:-v1}/modules/aws-siem/setup/connect.sh"
+# A file that isn't the one this was written with is deleted, so it can't be run.
+[ -z "$sha" ] || download="$download && echo \"$sha  connect.sh\" | sha256sum -c || rm -f connect.sh"
 say "Done. Two things left:"
 cat <<END
 
@@ -71,7 +81,11 @@ cat <<END
      Client ID:     $client_id
      OAuth scopes:  https://www.googleapis.com/auth/admin.reports.audit.readonly
 
-2. In AWS CloudShell, in account $account, run
+2. In AWS CloudShell, in account $account, download connect.sh
 
-bash <(curl -fsSL https://raw.githubusercontent.com/jumpstartsf/modules/v1/modules/aws-siem/setup/connect.sh) google --account $account --region $region --audience //iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/providers/$provider --service-account $sa --admin $admin
+$download
+
+   then run it
+
+bash connect.sh google --account $account --region $region --audience //iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/providers/$provider --service-account $sa --admin $admin
 END
