@@ -140,8 +140,9 @@ There is nothing to set up. When a job is done, the controller sees which of the
 starts a small container (`runner-cache`, 1 CPU) that downloads the ones not in the volume yet and
 checks them against their published checksums. An action has none, and is named by its commit. The
 next job takes them from there. One no job used for 30 days is deleted. Node is downloaded again
-every 30 days, so jobs get its new releases. Nothing is added when less than 5 GB of disk is free. To
-start over, stop the controller, wait for its jobs, run `docker volume rm jumpstart-cache` and start
+every 30 days, so jobs get its new releases. The volume never holds more
+than 5 GB: what went unused longest makes room. Nothing is added when less than 5 GB of disk is free.
+To start over, stop the controller, wait for its jobs, run `docker volume rm jumpstart-cache` and start
 it again.
 
 ## Security

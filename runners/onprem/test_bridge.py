@@ -392,7 +392,11 @@ class Cache(unittest.TestCase):
             return cache.fetch(url, file, sha256)
 
     def add(self, wanted):
-        return cache.add(self.root, wanted, "amd64", self.get)
+        cache.add(self.root, wanted, "amd64", self.get)
+
+    def fill(self, *used):
+        with unittest.mock.patch("builtins.print"):
+            return cache.fill(self.root, used, "amd64", self.get)
 
     def zipped(self, name):
         packed = io.BytesIO()
@@ -411,10 +415,12 @@ class Cache(unittest.TestCase):
 
     def test_one_is_added_once_and_deleted_when_unused(self):
         self.publish_provider()
-        self.assertTrue(self.add("provider/hashicorp/aws/6.75.0"))
+        self.assertEqual(self.fill("provider/hashicorp/aws/6.75.0"), 0)
         target = self.root / "providers/registry.terraform.io/hashicorp/aws/6.75.0/linux_amd64"
         self.assertEqual((target / "terraform-provider-aws").read_text(), "binary")
-        self.assertFalse(self.add("provider/hashicorp/aws/6.75.0"))
+        os.utime(target, (0, 0))
+        self.web = {}   # not downloaded again
+        self.assertEqual(self.fill("provider/hashicorp/aws/6.75.0"), 0)
         self.assertEqual([p.name for p in self.root.iterdir()], ["providers"])
         cache.prune(self.root, time.time())
         self.assertTrue(target.exists())
@@ -431,6 +437,25 @@ class Cache(unittest.TestCase):
         self.assertRaises(ValueError, self.add, "terraform/1.17.2")
         self.assertEqual([p.name for p in self.root.iterdir()], [".new"])
 
+    def test_what_went_unused_longest_makes_room(self):
+        sha = "a" * 40
+        old, older, running, node = (self.root / p for p in (
+            "terraform/1.2.0", "terraform/1.1.0", "terraform/1.3.0", "node/22.24.0"))
+        for target, days in ((old, 5), (older, 9), (running, 1), (node, 20)):
+            target.mkdir(parents=True)
+            (target / "file").write_bytes(b"x" * 40)
+            os.utime(target, (time.time() - days * 86400,) * 2)
+        self.web["https://codeload.github.com/actions/a/tar.gz/" + sha] = b"x" * 40
+        with unittest.mock.patch.multiple(cache, MAX=200, ROOM=50):
+            self.assertEqual(self.fill("action/actions/a/" + sha), 0)
+            self.assertEqual([t.exists() for t in (old, older, running, node)], [True, False, True, True])
+            self.assertLessEqual(cache.size(self.root), 200)
+        # Full of what may be in use: nothing goes, and nothing is added.
+        with unittest.mock.patch.multiple(cache, MAX=100, ROOM=50):
+            self.assertEqual(self.fill("terraform/1.3.0", "action/actions/b/" + sha), 1)
+            self.assertEqual([t.exists() for t in (old, running, node)], [False, True, True])
+            self.assertFalse((self.root / "actions/actions_b").exists())
+
     def test_terraform_node_and_actions(self):
         self.publish("https://releases.hashicorp.com/terraform/1.17.2/", "terraform_1.17.2_SHA256SUMS",
                      "terraform_1.17.2_linux_amd64.zip", self.zipped("terraform"))
@@ -441,7 +466,7 @@ class Cache(unittest.TestCase):
         sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
         self.web["https://codeload.github.com/actions/checkout/tar.gz/" + sha] = b"packed"
         for wanted in ("terraform/1.17.2", "node/22.24.0", "action/actions/checkout/" + sha):
-            self.assertTrue(self.add(wanted))
+            self.add(wanted)
         self.assertTrue(os.access(self.root / "terraform/1.17.2/terraform", os.X_OK))
         self.assertTrue((self.root / "node/22.24.0/x64/bin/node").exists())
         self.assertTrue((self.root / "node/22.24.0/x64.complete").exists())
