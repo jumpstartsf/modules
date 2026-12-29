@@ -17,7 +17,7 @@ run "existing_setup_keeps_settings" {
     error_message = "No sandbox accounts, no GuardDuty over the client's own accounts, and no nightly list of what was there before."
   }
   assert {
-    condition     = output.cloudflare.zone_security.ssl == null && output.cloudflare.zone_security.dnssec == null && output.cloudflare.zone_security.min_tls_version == "1.2"
+    condition     = output.cloudflare.zone_security.ssl == null && output.cloudflare.zone_security.dnssec == null && output.cloudflare.zone_security.hsts == null && output.cloudflare.zone_security.min_tls_version == "1.2"
     error_message = "Zone settings stay as they are, except the ones the config sets."
   }
   assert {

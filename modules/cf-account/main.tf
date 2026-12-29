@@ -57,16 +57,18 @@ resource "cloudflare_zone_setting" "this" {
 }
 
 # Browsers remember HSTS for max_age. Turn it on after a week of clean HTTPS.
+# Off is a value too: Cloudflare's provider leaves a setting as it is when its
+# resource goes away, so HSTS would stay on.
 resource "cloudflare_zone_setting" "hsts" {
-  count      = local.zs.hsts == true ? 1 : 0
+  count      = local.zs.hsts == null ? 0 : 1
   zone_id    = cloudflare_zone.this.id
   setting_id = "security_header"
   value = {
     strict_transport_security = {
-      enabled            = true
-      include_subdomains = true
-      max_age            = 31536000
-      nosniff            = true
+      enabled            = local.zs.hsts
+      include_subdomains = local.zs.hsts
+      max_age            = local.zs.hsts ? 31536000 : 0
+      nosniff            = local.zs.hsts
       preload            = false
     }
   }
