@@ -1,12 +1,12 @@
 # Labels a pull request "High Priority" and "Security" when it fixes a High or
-# Critical vulnerability in a library, whether Dependabot or a person opened it.
+# Critical vulnerability in a library, whoever opened it.
 # Jumpstart's app shows each one as an alert until it's merged. Copy it to any
 # other repo that has a lock file.
 name: security label
 
 on:
   pull_request:
-    paths:               # the files Dependabot changes to fix a library
+    paths:               # the files that change to fix a library
       - "**/package-lock.json"
       - "**/pnpm-lock.yaml"
       - "**/yarn.lock"
