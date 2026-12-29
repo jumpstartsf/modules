@@ -68,10 +68,13 @@ Its tokens last an hour.
 
 ### Jumpstart-sf Write (optional)
 
-Install it if you want Jumpstart to open pull requests in your repos: the changes you
-ask for, and managed upkeep, which fixes vulnerable libraries and images and moves you to
-[new releases of Jumpstart's code](updates.md). Everything else works
-without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
+It only opens pull requests. Install it if you want one of the features that need them:
+
+- [Managed upkeep](updates.md), which fixes vulnerable libraries and images and moves you to new
+  releases of Jumpstart's code.
+- Turning [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md) on or off from Jumpstart's app.
+
+Everything else works without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
 choose "Only select repositories", then the repo that holds `infra/`, and any repo
 with a lock file or a Dockerfile.
 
