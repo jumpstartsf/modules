@@ -28,7 +28,7 @@ scans, pull requests' plans, module tests, and any builds and tests of your own 
   and nightly jobs would wait for a machine to wake.
 - Public repos never run here.
 
-**When every machine is off, asleep or busy,** a job waits 5 minutes and then runs on GitHub's
+**When every machine is off, asleep or busy,** a job waits up to 5 minutes and then runs on GitHub's
 runners instead ([how](../../docs/runners.md#when-none-of-your-machines-is-free)). To skip the
 wait when the machines will be off for days, set `ci.runners.onprem.connected: false` and
 merge.

@@ -1,22 +1,27 @@
 # Moves jobs to GitHub's runners when none of your own machines takes them
-# within 5 minutes (Jumpstart's docs/runners.md). Copy it to every private repo
+# (Jumpstart's docs/runners.md). Copy it to every private repo
 # whose jobs can run on your machines. Without machines of your own, it never
 # runs.
 name: runner fallback
 
 on:
+  # How Jumpstart starts it. The app that makes this record can't change code.
+  deployment:
+  # The same, from Jumpstart-sf Write.
   repository_dispatch:
     types: [jumpstart-runner-fallback]
 
 permissions: {}
 
 concurrency:
-  group: runner-fallback-${{ github.event.client_payload.run_id }}
+  group: runner-fallback-${{ github.event.client_payload.run_id || github.event.deployment.id }}
 
 jobs:
   fallback:
+    # Your own deployments are none of its business.
+    if: github.event_name != 'deployment' || github.event.deployment.task == 'jumpstart-runner-fallback'
     permissions:
       actions: write
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/runner-fallback.yml@v1
     with:
-      run_id: ${{ github.event.client_payload.run_id }}
+      run_id: ${{ github.event.client_payload.run_id || github.event.deployment.payload.run_id }}
