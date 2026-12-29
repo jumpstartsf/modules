@@ -41,7 +41,7 @@ RUN version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)
       github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
 FROM ghcr.io/j178/prek:0.6.2 AS prek
-FROM amazon/aws-cli:2.44.6 AS aws
+FROM amazon/aws-cli:2.44.8 AS aws
 # Not needed in a terminal: tab completion and help examples.
 RUN rm -r /usr/local/aws-cli/v2/current/bin/aws_completer \
           /usr/local/aws-cli/v2/current/dist/aws_completer \
