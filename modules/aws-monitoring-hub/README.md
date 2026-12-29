@@ -12,6 +12,7 @@ One place to watch [several AWS organizations](../../docs/monitoring.md#the-moni
 | --- | --- | --- |
 | Encryption key for alerts | $1.00 | $1 a key |
 | Alerts from other organizations | By use | About $1 per million |
+| Key that signs as a GitHub App | $0 | Off by default, then $1 a month |
 
 List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-west-2 (Oregon).
 

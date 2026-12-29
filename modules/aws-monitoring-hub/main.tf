@@ -13,6 +13,7 @@
 #   aws-security-monitoring-console-role  signs in without a stored key
 #   aws-security-monitoring-console-rule  forwards every client event
 #   aws-security-monitoring-console-sns   to the API
+#   aws-security-monitoring-github-kms    signs as a GitHub App for the API
 #
 # Only the organizations in monitoring_hub.clients can connect.
 
@@ -275,6 +276,58 @@ resource "aws_iam_role_policy" "console" {
       Effect   = "Allow"
       Action   = "sts:AssumeRole"
       Resource = concat([aws_iam_role.reader.arn], try(["arn:aws:iam::*:role/${var.hub.siem_search_role}"], []))
+    }]
+  })
+}
+
+# The key of the GitHub App that the API opens pull requests with. The API asks
+# KMS to sign and never sees the key, so nobody can copy it from there. The app's
+# key is imported by hand, never through Terraform, whose state would keep it.
+resource "aws_kms_external_key" "github" {
+  count       = try(local.console.github_key, false) ? 1 : 0
+  description = "Signs as the GitHub App that Jumpstart's API opens pull requests with."
+  key_spec    = "RSA_2048"
+  key_usage   = "SIGN_VERIFY"
+  tags        = var.tags
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "Account"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${local.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "OnlyTheApiSigns"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "kms:Sign"
+        Resource  = "*"
+        Condition = { StringNotEquals = { "aws:PrincipalArn" = aws_iam_role.console[0].arn } }
+      },
+    ]
+  })
+}
+
+resource "aws_kms_alias" "github" {
+  count         = length(aws_kms_external_key.github)
+  name          = var.hub.github_key
+  target_key_id = aws_kms_external_key.github[0].id
+}
+
+resource "aws_iam_role_policy" "console_github" {
+  count = length(aws_kms_external_key.github)
+  name  = "sign-as-github-app"
+  role  = aws_iam_role.console[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "kms:Sign"
+      Resource  = aws_kms_external_key.github[0].arn
+      Condition = { StringEquals = { "kms:SigningAlgorithm" = "RSASSA_PKCS1_V1_5_SHA_256" } }
     }]
   })
 }

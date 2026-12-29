@@ -182,6 +182,7 @@ modules:
     cost:
       - { item: Encryption key for alerts, month: 1, price: $1 a key, covers: [aws_kms_key] }
       - { item: Alerts from other organizations, price: About $1 per million, covers: [aws_cloudwatch_event_bus] }
+      - { item: Key that signs as a GitHub App, month: 0, price: "Off by default, then $1 a month", covers: [aws_kms_external_key] }
     needs:
       aws-organization: the account that holds the hub
 

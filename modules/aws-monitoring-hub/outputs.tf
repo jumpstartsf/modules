@@ -34,6 +34,7 @@ output "console" {
     reader_role_arn = aws_iam_role.reader.arn
     topic_arn       = one(aws_sns_topic.console[*].arn)
     issuer          = local.console.issuer
+    github_key_arn  = one(aws_kms_alias.github[*].arn)
     audience        = local.console.audience
     region          = data.aws_region.current.region
   }

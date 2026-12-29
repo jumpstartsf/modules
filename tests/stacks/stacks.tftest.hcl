@@ -324,6 +324,10 @@ run "monitoring_hub_applies" {
     condition     = output.monitoring_console.issuer == "https://console.jumpstart.example/api/public/oidc" && output.monitoring_console.topic_arn != null
     error_message = "With the console on, the hub has a role the console's OIDC tokens sign in to."
   }
+  assert {
+    condition     = output.monitoring_console.github_key_arn != null
+    error_message = "With github_app_key, the hub has a key that signs as the API's GitHub App."
+  }
 }
 
 # Its own state: in a shared one the switch from RDS to Aurora would plan to
