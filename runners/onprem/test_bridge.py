@@ -3,15 +3,24 @@
   python3 -m unittest test_bridge.py
 """
 import argparse
+import hashlib
 import io
 import itertools
 import json
+import pathlib
 import subprocess
+import sys
+import tempfile
+import time
 import unittest
 import urllib.error
+import zipfile
 from datetime import datetime, timezone
 
 import bridge
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "docker"))
+import providers
 
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc).timestamp()
 
@@ -180,7 +189,7 @@ class FakeEngine:
     """The docker command: containers by name, and every call it got."""
 
     def __init__(self, containers=(), image_age=0, build_fails=False, engine_id="engine-1"):
-        self.engine_id = engine_id
+        self.engine_id, self.diff = engine_id, ""
         self.containers = {c["Name"].lstrip("/"): c for c in containers}
         self.image_age, self.build_fails, self.calls, self.envs = image_age, build_fails, [], []
 
@@ -201,6 +210,8 @@ class FakeEngine:
             out = at(self.image_age)
         elif args[0] == "build" and self.build_fails:
             code = 1
+        elif args[0] == "diff":
+            out = self.diff
         elif args[0] == "rm":
             self.containers.pop(args[-1])
         return subprocess.CompletedProcess(argv, code, out, "no network")
@@ -216,7 +227,7 @@ def container(name, seconds_ago, status="running", code=0):
 class DockerHost(unittest.TestCase):
     def host(self, *containers, machine="desktop", **kw):
         engine = FakeEngine(containers, **kw)
-        return bridge.Docker("/app/runner", machine, run=engine), engine
+        return bridge.Docker("/app/runner", machine, run=engine, keeper="../docker/providers.py"), engine
 
     def test_a_job_container_is_locked_down(self):
         host, engine = self.host()
@@ -227,8 +238,11 @@ class DockerHost(unittest.TestCase):
         for flag in ("--cap-drop ALL", "--security-opt no-new-privileges", "--memory 3072m", "--cpus 2",
                      "--network jumpstart-runners", "jumpstart-runner /home/runner/run.sh"):
             self.assertIn(flag, line)
-        for never in ("-v", "--volume", "--mount", "--privileged", "docker.sock"):
+        for never in ("-v", "--volume", "--privileged", "docker.sock"):
             self.assertNotIn(never, line.replace("--device", ""))
+        # Terraform's providers are all it shares with other jobs, and it can't write there.
+        self.assertEqual([run[i + 1] for i, a in enumerate(run) if a == "--mount"],
+                         ["type=volume,src=jumpstart-providers,dst=/opt/terraform-providers,readonly"])
         # The single-use config is in the environment, not on the command line.
         self.assertNotIn("jit-", line)
         env = engine.envs[engine.calls.index(run)]
@@ -295,6 +309,26 @@ class DockerHost(unittest.TestCase):
         bridge.drain(host, g)
         self.assertEqual((sorted(engine.containers), g.deleted), (["jumpstart-pc-bbbbbbbb", "jumpstart-pc-cccccccc"], [1]))
 
+    def test_providers_a_job_used_are_kept_for_the_next(self):
+        host, engine = self.host(container("jumpstart-pc-aaaaaaaa", 40, "exited"))
+        engine.diff = "\n".join([
+            "A /home/runner/_work/jumpstart/jumpstart/infra/logs/.terraform/providers/registry.terraform.io/hashicorp/aws/6.75.0/linux_amd64",
+            "A /home/runner/.terraform.d/plugin-cache/registry.terraform.io/hashicorp/aws/6.75.0/linux_amd64",
+            "A /tmp/registry.terraform.io/hashicorp/aws/6.75.0/linux_amd64/terraform-provider-aws",
+            "A /tmp/registry.terraform.io/hashicorp/$(id)/1.0.0/linux_amd64",
+            "A /tmp/elsewhere.example/hashicorp/aws/6.75.0/linux_amd64"])
+        host.keep_providers(now=NOW)
+        self.assertEqual(engine.named("run"), [])
+        host.delete_vm("jumpstart-pc-aaaaaaaa")
+        for later in (0, 5, 3600):
+            host.keep_providers(now=NOW + later)
+        run, = engine.named("run")
+        self.assertIn("PROVIDERS=hashicorp/aws/6.75.0", run)
+        self.assertIn("ARCH=amd64", run)
+        self.assertIn("type=volume,src=jumpstart-providers,dst=/opt/terraform-providers", run)
+        host.keep_providers(now=NOW + 90000)   # once a day, so one still in use isn't deleted
+        self.assertEqual(len(engine.named("run")), 2)
+
     def test_image_is_built_when_missing_or_old(self):
         for age, builds in ((None, 1), (3600, 0), (bridge.IMAGE_AGE + 60, 1)):
             host, engine = self.host(image_age=age)
@@ -308,6 +342,45 @@ class DockerHost(unittest.TestCase):
         self.assertEqual(len(engine.named("build")), 1)
         host, _ = self.host(image_age=None, build_fails=True)
         self.assertRaises(OSError, host.prepare, now=NOW)
+
+
+class Providers(unittest.TestCase):
+    """What fills the volume of Terraform's providers (../docker/providers.py)."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name)
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as z:
+            z.writestr("terraform-provider-aws", "binary")
+        self.zip = packed.getvalue()
+
+    def add(self, sha=None, url="https://releases.example/aws.zip"):
+        def opener(asked, timeout):
+            self.assertEqual(asked, "https://registry.terraform.io/v1/providers/hashicorp/aws/6.75.0/download/linux/amd64")
+            return io.BytesIO(json.dumps({"download_url": url, "shasum": sha or hashlib.sha256(self.zip).hexdigest()}).encode())
+
+        def download(asked, file):
+            file.write(self.zip)
+            return hashlib.sha256(self.zip).hexdigest()
+        return providers.add(self.root, "hashicorp/aws/6.75.0", "amd64", opener, download)
+
+    def test_a_provider_is_added_once_and_deleted_when_unused(self):
+        self.assertTrue(self.add())
+        target = self.root / "registry.terraform.io/hashicorp/aws/6.75.0/linux_amd64"
+        self.assertEqual((target / "terraform-provider-aws").read_text(), "binary")
+        self.assertFalse(self.add())
+        self.assertEqual([p.name for p in self.root.iterdir()], ["registry.terraform.io"])
+        providers.prune(self.root, time.time())
+        self.assertTrue(target.exists())
+        providers.prune(self.root, time.time() + providers.KEEP + 60)
+        self.assertFalse(target.exists())
+
+    def test_a_download_that_does_not_match_is_never_seen_by_jobs(self):
+        self.assertRaises(ValueError, self.add, sha="0" * 64)
+        self.assertRaises(ValueError, self.add, url="http://releases.example/aws.zip")
+        self.assertFalse((self.root / "registry.terraform.io").exists())
 
 
 class DockerFlags(unittest.TestCase):
