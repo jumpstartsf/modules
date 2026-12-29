@@ -1,0 +1,8 @@
+# A copy of the plan workflow, with no tag or branch.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [admin] }
+github: { org: test, repos: { app: {} } }
+ci:
+  repo: app
+  plan_workflows: [test/workflows/.github/workflows/terraform-plan.yml]

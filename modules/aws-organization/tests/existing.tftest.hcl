@@ -129,6 +129,13 @@ run "takes_over_accounts_as_they_are" {
     condition     = contains(keys(jsondecode(aws_cloudformation_stack_set.adopted["prod-workloads"].template_body).Resources), "GitHubOidc") && !contains(keys(jsondecode(aws_cloudformation_stack_set.adopted["staging-workloads"].template_body).Resources), "GitHubOidc") && strcontains(aws_cloudformation_stack_set.adopted["staging-workloads"].template_body, ":oidc-provider/token.actions.githubusercontent.com")
     error_message = "With github_oidc: true, the roles trust the identity provider that was there."
   }
+  assert {
+    condition = alltrue([for t in aws_cloudformation_stack_set.adopted : jsondecode(t.template_body).Resources.PlanRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
+      "jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*",
+      "jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*",
+    ]]) && !strcontains(jsonencode(jsondecode(aws_cloudformation_stack_set.adopted["prod-workloads"].template_body).Resources.ApplyRole), "job_workflow_ref")
+    error_message = "Only the plan and drift workflows can use a plan role."
+  }
 }
 
 run "an_account_must_be_in_the_organization" {

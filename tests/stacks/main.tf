@@ -280,6 +280,10 @@ output "state_bucket" {
   value = module.bootstrap.state_bucket
 }
 
+output "plan_workflows" {
+  value = module.bootstrap.plan_workflows
+}
+
 output "trusted_subjects" {
   value = module.bootstrap.trusted_subjects
 }

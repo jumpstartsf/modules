@@ -1,7 +1,8 @@
 # ---- Member-account CI roles --------------------------------------------------
 # Lets GitHub Actions sign in to every member account with OIDC, with no stored
 # keys. Each account gets two roles, named by its scope:
-#   aws-<scope>-terraform-plan-role   read-only, for pull requests and main
+#   aws-<scope>-terraform-plan-role   read-only, for pull requests and main,
+#                                     and only from ci.plan_workflows
 #   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
 #                                     a release environment's own (infra-prod)
 # Accounts added later get them automatically. An account the client already had
@@ -36,7 +37,12 @@ locals {
       Condition = {
         StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
         # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-        StringLike = { "${local.github_oidc}:sub" = subjects }
+        # A plan runs on pull requests, which can change their own workflow
+        # files, so its role also names the workflows it trusts.
+        StringLike = merge(
+          { "${local.github_oidc}:sub" = subjects },
+          endswith(key, "/plan") ? { "${local.github_oidc}:job_workflow_ref" = var.ci.plan_workflows } : {},
+        )
       }
     }]
   } }

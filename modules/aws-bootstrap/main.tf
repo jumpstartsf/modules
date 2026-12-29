@@ -117,7 +117,12 @@ locals {
         Condition = {
           StringEquals = { "${local.github}:aud" = "sts.amazonaws.com" }
           # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-          StringLike = { "${local.github}:sub" = subjects }
+          # A plan runs on pull requests, which can change their own workflow
+          # files, so its role also names the workflows it trusts.
+          StringLike = merge(
+            { "${local.github}:sub" = subjects },
+            role == "plan" ? { "${local.github}:job_workflow_ref" = var.ci.plan_workflows } : {},
+          )
         }
       }]
   }) }

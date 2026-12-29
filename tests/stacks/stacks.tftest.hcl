@@ -233,6 +233,10 @@ run "acme_applies" {
     error_message = "The plan role trusts pull requests."
   }
   assert {
+    condition     = length(output.plan_workflows) == 2 && alltrue([for w in output.plan_workflows : can(regex("^jumpstartsf/reusable-workflows/\\.github/workflows/(terraform-plan|drift-report)\\.yml@refs/tags/v\\*$", w))])
+    error_message = "The plan role trusts only the plan and drift workflows, at a release tag."
+  }
+  assert {
     condition     = alltrue([for k, v in output.scp_bytes : v < 5120])
     error_message = "Every SCP must stay under the 5,120-byte AWS limit."
   }
