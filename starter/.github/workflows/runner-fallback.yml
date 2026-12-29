@@ -7,21 +7,18 @@ name: runner fallback
 on:
   # How Jumpstart starts it. The app that makes this record can't change code.
   deployment:
-  # The same, from Jumpstart-sf Write.
-  repository_dispatch:
-    types: [jumpstart-runner-fallback]
 
 permissions: {}
 
 concurrency:
-  group: runner-fallback-${{ github.event.client_payload.run_id || github.event.deployment.id }}
+  group: runner-fallback-${{ github.event.deployment.payload.run_id || github.event.deployment.id }}
 
 jobs:
   fallback:
     # Your own deployments are none of its business.
-    if: github.event_name != 'deployment' || github.event.deployment.task == 'jumpstart-runner-fallback'
+    if: github.event.deployment.task == 'jumpstart-runner-fallback'
     permissions:
       actions: write
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/runner-fallback.yml@v1
     with:
-      run_id: ${{ github.event.client_payload.run_id || github.event.deployment.payload.run_id }}
+      run_id: ${{ github.event.deployment.payload.run_id }}
