@@ -1,0 +1,24 @@
+name: Bug report
+description: Something doesn't work the way the docs say
+labels: [bug]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Module and version
+      placeholder: aws-postgres, v1.42.1
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what you got instead. Include the error, without account IDs, emails or secrets.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Settings that show it
+      description: The smallest part of your jumpstart.yaml that causes it.
+      render: yaml

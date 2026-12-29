@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/jumpstartsf/modules/security
+    about: Please report security problems privately, never in an issue.
+  - name: Talk to us
+    url: https://app.sundeepbath.com/#talk
+    about: Questions about Jumpstart, or help setting it up.

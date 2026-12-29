@@ -1,11 +1,18 @@
-# Starter
+<img src="https://raw.githubusercontent.com/jumpstartsf/modules/main/.github/assets/logo.svg" width="56" alt="">
 
-A repo for a company on [Jumpstart](https://github.com/jumpstartsf/modules): its AWS, GitHub,
-Google and Cloudflare setup as code, a dev container, and sample services in Node, Python, Go
-and Rust, and a web app for Cloudflare. Press **Use this template** to get your own copy.
+# Jumpstart starter
 
-Nothing runs in a new copy. The workflows are in `.github.off/`, where GitHub ignores them,
-until [you turn them on](#set-up-your-cloud).
+**Your company's AWS, GitHub, Google and Cloudflare setup, as one repo.**
+
+[Website](https://app.sundeepbath.com) · [Modules](https://github.com/jumpstartsf/modules) · [Guides](https://github.com/jumpstartsf/modules/blob/main/docs/README.md) · [Talk to us](https://app.sundeepbath.com/#talk)
+
+Press **Use this template** to get your own copy: your setup as code, a dev container, and sample
+services in Node, Python, Go and Rust, plus a web app for Cloudflare.
+
+Nothing runs in a new copy. The workflows wait in `.github.off/`, where GitHub ignores them, until
+[you turn them on](#set-up-your-cloud).
+
+## What's inside
 
 | Folder | What it holds |
 | --- | --- |
@@ -16,7 +23,7 @@ until [you turn them on](#set-up-your-cloud).
 
 ## Write code
 
-This needs Docker, and no cloud account.
+You need Docker, and no cloud account.
 
 1. Copy the sample in your language: `cp -R samples/node services/api`. For another language
    than Node, change `1-node` in `.devcontainer/Dockerfile` too.
