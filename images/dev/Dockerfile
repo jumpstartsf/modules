@@ -60,7 +60,9 @@ RUN set -eu; \
 # ---- base --------------------------------------------------------------------
 FROM debian:trixie-slim AS base
 LABEL org.opencontainers.image.source=https://github.com/jumpstartsf/modules \
-      org.opencontainers.image.description="Jumpstart dev container images" \
+      org.opencontainers.image.title="Jumpstart dev images" \
+      org.opencontainers.image.description="Ready-made dev container images: Git, secret scanning, Terraform, the GitHub and AWS CLIs, and Node, Python, Go or Rust" \
+      org.opencontainers.image.documentation=https://github.com/jumpstartsf/modules/blob/main/images/dev/README.md \
       org.opencontainers.image.licenses=Elastic-2.0
 
 # Git and what its commands and editors need. libatomic1 is for Node. No sudo,

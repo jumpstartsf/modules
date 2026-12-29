@@ -159,7 +159,9 @@ jobs:
           docker logout ghcr.io
 
   # Moves the tags people use, such as dev:1-node, and adds a dated one that
-  # never moves.
+  # never moves. GitHub's package page takes its description from an annotation
+  # on the tag, not from the image's labels, and only OCI images can carry one,
+  # so each image is changed to that format first. Its layers stay the same.
   publish:
     needs: push
     if: ${{ !cancelled() && needs.push.result == 'success' }}
@@ -176,11 +178,19 @@ jobs:
           TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
           RUN: ${{ github.run_number }}
+          DESCRIPTION: "Ready-made dev container images: Git, secret scanning, Terraform, the GitHub and AWS CLIs, and Node, Python, Go or Rust"
         run: |
           docker login ghcr.io --username "$ACTOR" --password-stdin <<< "$TOKEN"
           for target in $TARGETS; do
             tag="$MAJOR"; [ "$target" = base ] || tag="$MAJOR-$target"
+            for arch in amd64 arm64; do
+              image="docker://$IMAGE:build-$BUILD-$target-$arch"
+              skopeo copy --quiet --retry-times 3 --format oci "$image" "$image"
+            done
             docker buildx imagetools create \
+              --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+              --annotation "index:org.opencontainers.image.source=https://github.com/jumpstartsf/modules" \
+              --annotation "index:org.opencontainers.image.licenses=Elastic-2.0" \
               --tag "$IMAGE:$tag" --tag "$IMAGE:$tag-$(date -u +%Y%m%d)-$RUN" \
               "$IMAGE:build-$BUILD-$target-amd64" "$IMAGE:build-$BUILD-$target-arm64"
             echo "- \`$IMAGE:$tag\`" >> "$GITHUB_STEP_SUMMARY"
