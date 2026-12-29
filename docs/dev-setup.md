@@ -156,14 +156,19 @@ the app without the dev container, and scans the packages it ships.
 - **System packages come from the base image.** `main` is rebuilt every day until the
   base image has the fix. If it still hasn't when the days run out, the build installs
   the fixed package itself, warns, and lists it in the run's summary, so work doesn't
-  stop. Until the base image catches up, that image isn't only what the Dockerfile
-  says. To never allow that, pass `patch_system_packages: never` to `container-build`.
-- **Libraries come as a pull request.** Every 6 hours, `security-fix.yml` scans the
-  lock files on `main` and works out the update. Jumpstart opens it as a pull request
-  labeled `High Priority` and `Security`, which is an alert in the app until you merge
-  it. A library that no update fixes is an alert too. This needs the
+  stop. The same run works out the change to your Dockerfile, which Jumpstart opens as a
+  pull request, so the code matches the image again once you merge it. To never have the
+  build patch an image, pass `patch_system_packages: never` to `container-build`. You
+  still get the pull request.
+- **Libraries come as a pull request too.** A build of `main` that finds a new one works
+  out the update right away, and `security-fix.yml` looks at every lock file on `main`
+  every 6 hours.
+- **These pull requests open within 5 minutes,** labeled `High Priority` and `Security`,
+  and are an alert in the app until you merge them. Jumpstart opens none when an open
+  one already fixes the same vulnerabilities in that file, whoever opened it. What no
+  change fixes is an alert too. This needs the
   [Jumpstart-sf Write app](monitoring.md#jumpstart-sf-write-optional) on the repo.
-  Without it, the run's summary lists the updates.
+  Without it, the run's summary lists the changes.
 - **Every day,** `image-rescan.yml` looks for new ones in container images. It rebuilds `main`
   when a system package has the fix, and fails with the library's name when a
   lock file needs changing.
