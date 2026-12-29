@@ -5,6 +5,9 @@
 #   feat!: or BREAKING CHANGE:  major release
 #   anything else               patch release
 #
+# A pull request titled "fix(security): ..." tells managed upkeep to offer the
+# release to clients right away, labeled Security, not with the weekly update.
+#
 # Add [skip release] to a commit message to hold it back.
 #
 # Each release also updates the template repo, jumpstartsf/starter, from starter/
@@ -59,12 +62,15 @@ jobs:
 
       - env:
           TOKEN: ${{ steps.app.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
           APP: ${{ steps.app.outputs.app-slug }}
         run: |
           set -euo pipefail
           commit=$(git rev-parse HEAD)
           new="$RUNNER_TEMP/new" repo="$RUNNER_TEMP/starter"
-          template/build.sh "$new"
+          version=$(git ls-remote --tags origin | awk -v head="$commit" '$1 == head { sub("refs/tags/", "", $2); print $2 }' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          workflows=$(gh api repos/jumpstartsf/reusable-workflows/releases/latest --jq .tag_name)
+          template/build.sh "$new" "$version" "$workflows"
           git clone --quiet --depth 1 "https://x-access-token:$TOKEN@github.com/jumpstartsf/starter.git" "$repo"
           mv "$repo/.git" "$new/.git"
           cd "$new"

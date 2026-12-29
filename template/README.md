@@ -50,9 +50,12 @@ Google sign-in for AWS and Cloudflare also takes a few steps in their own consol
 
 ## Updates
 
-Your copy is yours, and nothing here changes it later. It does call Jumpstart's modules and
-workflows at `v1`, so their fixes reach you by themselves. To choose when, pin a
-[release](https://github.com/jumpstartsf/modules/releases) instead.
+Your copy is yours, and nothing here changes it later. It calls Jumpstart's modules and
+workflows at an exact release, which nobody can change under you. With
+[managed upkeep](https://github.com/jumpstartsf/modules/blob/main/docs/updates.md), a pull
+request moves them to the newest one each week. By yourself, change the `?ref=` and `@` versions
+to a newer [modules](https://github.com/jumpstartsf/modules/releases) and
+[workflows](https://github.com/jumpstartsf/reusable-workflows/releases) release.
 
 This template is published from
 [`starter/`](https://github.com/jumpstartsf/modules/tree/main/starter) with every release of the

@@ -10,8 +10,9 @@ a general infrastructure skill or guide, this file wins.
   grants, environments, CIDRs, plan tiers and cost switches all live there.
 - The stacks under `foundation/` and `envs/` hold no values of your own. A
   hardcoded name, ID, domain or email in a stack is a bug.
-- The modules come from Jumpstart. Stacks here use `?ref=v1` and get fixes on
-  their next plan. Only a new major version (`v2`) needs a change here.
+- The modules come from Jumpstart, and every stack names the same exact release
+  (`?ref=v1.39.0`). Jumpstart opens a pull request each week that moves them all,
+  and one right away for a security fix. Don't change them by hand.
 - `envs/<env>` builds everything `services`, `databases` and `caches` list for that
   environment: network, load balancer, certificate, containers, Postgres, Redis and
   each service's address in Cloudflare. Its `main.tf` is the same in every
@@ -86,8 +87,8 @@ its `modules/README.md` for every module.
 ## CI
 
 - The steps of every workflow live in Jumpstart's `reusable-workflows`
-  repo, called `@v1`, so fixes arrive on their own. Here, change only the inputs
-  in `.github/workflows/*.yml`.
+  repo, called at an exact release that the same weekly pull request moves. Here,
+  change only the inputs in `.github/workflows/*.yml`.
 - A stack that reaches a member account gets a provider for that account
   like the one in `foundation/logs/main.tf`: it signs in as that account's
   CI role when `ci_role` is set. Never pass credentials between providers.

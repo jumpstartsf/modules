@@ -1,8 +1,11 @@
-# Proposes updates to the actions this repo uses. Jumpstart's workflows update
-# by themselves within v1; Dependabot proposes the next major version.
+# Proposes updates to the actions this repo uses.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    # Jumpstart opens its own pull request each week for its workflows and
+    # modules. Without Jumpstart-sf Write on this repo, delete these two lines.
+    ignore:
+      - dependency-name: "jumpstartsf/*"

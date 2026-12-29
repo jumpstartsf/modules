@@ -74,6 +74,7 @@ module "config" {
 | [Golden paths](docs/golden-paths.md) | Services, databases and sites you can turn on, with what each costs and needs first |
 | [Web apps on Cloudflare](docs/cloudflare-apps.md) | Where to start with a new app: what it costs, its limits, and when to move to a bigger plan or to AWS |
 | [Dev setup](docs/dev-setup.md) | From a fresh laptop to a first pull request |
+| [New releases](docs/updates.md) | How new releases of these modules and the CI workflows reach your repo |
 | [Bringing an existing setup](docs/existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
 | [Releases](docs/releases.md) | Shipping to dev and production, rolling back, and hotfixes |
 | [Access requests](docs/access-requests.md) | Asking for, approving and ending temporary access |
@@ -106,10 +107,11 @@ The CI workflows are in
 
 ## Versions
 
-Use `?ref=v1` to get fixes and new features on your next plan. Breaking changes come out as a
-new major version, so they don't reach you until you choose them. To choose when you upgrade, pin a release such as
-`?ref=v1.3.0`. Every version is on the
-[releases page](https://github.com/jumpstartsf/modules/releases).
+Pin an exact release, such as `?ref=v1.39.0`. A release never changes, so nothing runs in your
+accounts that you haven't merged. [Managed upkeep](docs/updates.md) opens a pull request each week
+that moves you to the newest one, and right away for a security fix. `?ref=v1` works too: it takes every
+new release on your next plan, without asking. Breaking changes come out as a new major version, which
+you choose. Every version is on the [releases page](https://github.com/jumpstartsf/modules/releases).
 
 Found a vulnerability? [Report it privately](SECURITY.md).
 

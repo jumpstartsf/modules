@@ -4,9 +4,8 @@
 # (GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID and GITHUB_APP_PEM_FILE).
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
-# every 1.x release on the next plan. Your settings come from
-# ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref= names the
+# release this runs. Your settings come from ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
