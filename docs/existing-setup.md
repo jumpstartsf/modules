@@ -108,9 +108,9 @@ pays for.
   [known providers and modules](https://github.com/jumpstartsf/reusable-workflows/blob/main/docs/workflows.md#terraform-planyml).
   Pass the others you use, such as `datadog/datadog`, as `extra_providers` and
   `extra_module_sources` in `infra-plan.yml`, `infra-nightly.yml` and `release.yml`.
-- **Running copies of the workflows?** The roles CI plans with accept only
-  Jumpstart's plan and drift workflows, at a release tag. List your copies under
-  `ci: { plan_workflows: [...] }` instead, before you switch to them.
+- **Running copies of the workflows?** CI's roles accept only Jumpstart's plan, drift
+  and apply workflows, at a release tag. List your copies under `ci: { plan_workflows:
+  [...], apply_workflows: [...] }` instead, before you switch to them.
 - **Use a new repo for the infrastructure code**, such as `infra`. The repos
   under `github.repos` get Jumpstart's rulesets, so list the others when their
   teams are ready.

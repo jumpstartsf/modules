@@ -133,8 +133,10 @@ run "takes_over_accounts_as_they_are" {
     condition = alltrue([for t in aws_cloudformation_stack_set.adopted : jsondecode(t.template_body).Resources.PlanRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
       "jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*",
       "jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*",
-    ]]) && !strcontains(jsonencode(jsondecode(aws_cloudformation_stack_set.adopted["prod-workloads"].template_body).Resources.ApplyRole), "job_workflow_ref")
-    error_message = "Only the plan and drift workflows can use a plan role."
+      ]]) && alltrue([for t in aws_cloudformation_stack_set.adopted : jsondecode(t.template_body).Resources.ApplyRole.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"] == [
+      "jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*",
+    ]])
+    error_message = "Only the plan and drift workflows can use a plan role, and only the apply workflow an apply role."
   }
 }
 

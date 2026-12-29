@@ -4,7 +4,8 @@
 #   aws-<scope>-terraform-plan-role   read-only, for pull requests and main,
 #                                     and only from ci.plan_workflows
 #   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
-#                                     a release environment's own (infra-prod)
+#                                     a release environment's own (infra-prod),
+#                                     and only from ci.apply_workflows
 # Accounts added later get them automatically. An account the client already had
 # gets the same roles from a StackSet of its own (adopted.tf).
 
@@ -37,12 +38,13 @@ locals {
       Condition = {
         StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
         # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-        # A plan runs on pull requests, which can change their own workflow
-        # files, so its role also names the workflows it trusts.
-        StringLike = merge(
-          { "${local.github_oidc}:sub" = subjects },
-          endswith(key, "/plan") ? { "${local.github_oidc}:job_workflow_ref" = var.ci.plan_workflows } : {},
-        )
+        # Each role also names the workflows it trusts, whichever run calls
+        # them: a pull request can change its own workflow files, and other jobs
+        # run in the infra environment.
+        StringLike = {
+          "${local.github_oidc}:sub"              = subjects
+          "${local.github_oidc}:job_workflow_ref" = endswith(key, "/plan") ? var.ci.plan_workflows : var.ci.apply_workflows
+        }
       }
     }]
   } }

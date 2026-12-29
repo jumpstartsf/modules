@@ -43,7 +43,8 @@ while you change over.
      `github.repos`. GitHub refuses the rule for an app that isn't on the repo.
 3. **Switch over.** When that apply is green, open one pull request that removes
    `moving_from_free` and passes `infra` in every workflow job that passes
-   `environment: ""` (`infra-prod` in the release job). Check that `infra-apply.yml` and
+   `environment: ""` (`infra-prod` in the release job, `access` in the access workflows,
+   where `ACCESS_AGENT_APP_KEY` goes). Check that `infra-apply.yml` and
    `infra-nightly.yml` name the write keys the way the
    [starter's](../starter/.github/workflows/infra-apply.yml) do, then merge it. If a job
    for `main` still passes `""`, its apply stops before AWS stops trusting it.

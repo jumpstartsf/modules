@@ -24,9 +24,13 @@ run "acme_github" {
     account_ids = { dev-workloads = "111111111111", prod-workloads = "222222222222" }
   }
 
-  # Acme has no release app yet, so the plan warns that anyone can tag a release.
-  expect_failures = [check.release_tags_guarded]
-
+  # Acme has no release app yet, so only owners can tag a release.
+  assert {
+    condition = alltrue([for n in ["app"] :
+      github_repository_ruleset.tag_owners[n].rules[0].creation && jsonencode([for a in github_repository_ruleset.tag_owners[n].bypass_actors : a.actor_type]) == jsonencode(["OrganizationAdmin"])
+    ]) && !github_repository_ruleset.tags["app"].rules[0].creation && length(github_repository_ruleset.tags["app"].bypass_actors) == 0
+    error_message = "Without a release app, only organization owners create release tags, and not even they move or delete one."
+  }
   assert {
     condition     = jsonencode([for login, m in github_membership.this : login if m.role == "admin"]) == jsonencode(["leechen"])
     error_message = "Only the admin team owns the org."
@@ -59,6 +63,22 @@ run "acme_github" {
       for c in github_repository_ruleset.default_branch["app"].rules[0].required_status_checks[0].required_check : c.integration_id
     ])) == jsonencode([15368])
     error_message = "Required checks count only when GitHub Actions reports them."
+  }
+}
+
+run "open_tags_warn" {
+  command = plan
+  variables {
+    github = merge(run.acme.github, {
+      release_tags_unguarded = true
+      repos                  = { for n, r in run.acme.github.repos : n => merge(r, { tag_creation = "anyone" }) }
+    })
+  }
+  expect_failures = [check.release_tags_guarded]
+
+  assert {
+    condition     = length(github_repository_ruleset.tag_owners) == 0 && !github_repository_ruleset.tags["app"].rules[0].creation
+    error_message = "With restrict_creation: false, anyone with write access creates release tags."
   }
 }
 
