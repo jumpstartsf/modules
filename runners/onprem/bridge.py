@@ -57,10 +57,20 @@ RUNNER_VERSION = "2.339.1"
 GITHUB_API = "https://api.github.com"
 MACHINE = re.compile(r"[a-z][a-z0-9-]{0,19}")
 POOL = re.compile(r"[a-z][a-z0-9-]{1,19}")
-# A provider in a job's own files. Only names come from there, never a file.
-PROVIDER = re.compile(r"/registry\.terraform\.io/([a-z0-9-]{1,64}/[a-z0-9-]{1,64}/\d+\.\d+\.\d+)/linux_(amd64|arm64)$", re.M)
-KEEPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "providers.py")
-PROVIDERS_MAX = 40        # providers kept at once, the last used
+# What a job used, from the paths it made. Only names come from there, never a file.
+USED = re.compile(r"""/(?:
+    registry\.terraform\.io/(?P<provider>[a-z0-9-]{1,64}/[a-z0-9-]{1,64}/\d+\.\d+\.\d+)/linux_(?:amd64|arm64)
+  | _work/_actions/(?P<action>[A-Za-z0-9-]{1,39}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/[0-9a-f]{40})
+  | _work/_tool/node/(?P<node>\d+\.\d+\.\d+)/[a-z0-9]+\.complete
+  | _work/\.jumpstart/terraform-(?P<terraform>\d+\.\d+\.\d+)
+)$""", re.M | re.X)
+KEPT_MAX = {"provider": 40, "action": 60, "node": 5, "terraform": 5}   # of each, the last used in a day
+KEEPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache.py")
+# Links Node to where setup-node looks first. After 30 days a job downloads it
+# again, so a workflow that asks for "22" doesn't stay on an old release.
+START = """mkdir -p _work/_tool/node
+find {cache}/node -mindepth 1 -maxdepth 1 -mtime -30 -exec ln -s -t _work/_tool/node {{}} + 2> /dev/null
+exec ./run.sh"""
 
 
 def log(msg):
@@ -175,19 +185,19 @@ class Docker:
 
     A job's container gets no Docker socket, no folder of the machine, no
     root and no capabilities. Containers can't reach each other. What they
-    share is a volume of Terraform's providers, which they can only read.
+    share is a volume of public tools (../docker/cache.py), which they can only read.
     """
 
     LABEL = "dev.jumpstart.runner"
     IMAGE = "jumpstart-runner"
     NETWORK = "jumpstart-runners"
-    VOLUME = "jumpstart-providers"
-    PROVIDERS = "/opt/terraform-providers"
+    VOLUME = "jumpstart-cache"
+    CACHE = "/opt/jumpstart-cache"
 
     def __init__(self, image_dir, machine=None, run=subprocess.run, keeper=KEEPER):
         self.image_dir, self.machine, self._run, self.keeper = image_dir, machine, run, keeper
         self._next_build = 0
-        self._used, self._kept, self._next_keep, self._retry_keep = {}, set(), 0, 0   # Terraform's providers
+        self._used, self._kept, self._next_keep, self._retry_keep = {}, set(), 0, 0   # what jobs share
 
     def _docker(self, *args, env=None, timeout=120):
         r = self._run(["docker", *args], capture_output=True, text=True, timeout=timeout,
@@ -226,30 +236,33 @@ class Docker:
             log(f"keeping the old job image, trying again tomorrow: {e}")
             self._next_build = now + 86400
 
-    def keep_providers(self, now=None):
-        """Starts a container that adds the providers jobs used to the volume, when there is a new one or once a day."""
+    def keep(self, now=None):
+        """Starts a container that adds what jobs used since the last time, when some of it is new or once a day."""
         now = time.time() if now is None else now
-        used = sorted(self._used, key=self._used.get, reverse=True)[:PROVIDERS_MAX]
+        used = []
+        for kind, most in KEPT_MAX.items():
+            used += sorted((u for u in self._used if u.startswith(kind + "/")), key=self._used.get, reverse=True)[:most]
         if not used or now < self._retry_keep or (set(used) <= self._kept and now < self._next_keep):
             return
         self._retry_keep = now + 60   # one at a time, and no loop when it can't start
         with open(self.keeper) as f:
             script = f.read()
-        self._docker("run", "-d", "--rm", "--init", "--name", "terraform-providers", "--network", self.NETWORK,
+        arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(os.uname().machine, "amd64")
+        self._docker("run", "-d", "--rm", "--init", "--name", "runner-cache", "--network", self.NETWORK,
                      "--cpus", "1", "--memory", "1g", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-                     "--user", "root", "--mount", f"type=volume,src={self.VOLUME},dst={self.PROVIDERS}",
-                     "-e", "ARCH=" + used[0][1], "-e", "PROVIDERS=" + " ".join(name for name, _ in used),
-                     "--entrypoint", "python3", self.IMAGE, "-c", script, self.PROVIDERS)
-        log("keep Terraform's providers: " + ", ".join(name for name, _ in used))
-        self._kept, self._next_keep = set(used), now + 86400
+                     "--user", "root", "--mount", f"type=volume,src={self.VOLUME},dst={self.CACHE}",
+                     "-e", "ARCH=" + arch, "-e", "WANTED=" + " ".join(used),
+                     "--entrypoint", "python3", self.IMAGE, "-c", script, self.CACHE)
+        log("keep for the next jobs: " + ", ".join(sorted(set(used) - self._kept) or ["nothing new"]))
+        self._kept, self._used, self._next_keep = self._kept | set(used), {}, now + 86400
 
-    def _note_providers(self, name):
+    def _note(self, name):
         """What the job in this container used, from the names of the files it made."""
         try:
-            for found in PROVIDER.findall(self._docker("diff", name)):
-                self._used[found] = time.time()
+            for m in USED.finditer(self._docker("diff", name)):
+                self._used[f"{m.lastgroup}/{m[m.lastgroup]}"] = time.time()
         except (OSError, subprocess.SubprocessError) as e:
-            log(f"couldn't see which providers {name} used: {e}")
+            log(f"couldn't see what {name} used: {e}")
 
     def vms(self):
         ids = self._docker("ps", "-aq", "--filter", f"label={self.LABEL}").split()
@@ -272,14 +285,15 @@ class Docker:
         self._docker("run", "-d", "--init", "--name", name, "--label", self.LABEL, "--network", self.NETWORK,
                      "--cpus", str(pool["cpu"]), "--memory", f"{int(pool['memory_mb'])}m", "--pids-limit", "4096",
                      "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-                     "--mount", f"type=volume,src={self.VOLUME},dst={self.PROVIDERS},readonly",
-                     "-e", "JUMPSTART_PROVIDERS=" + self.PROVIDERS,
+                     "--mount", f"type=volume,src={self.VOLUME},dst={self.CACHE},readonly",
+                     "-e", f"JUMPSTART_PROVIDERS={self.CACHE}/providers", "-e", f"JUMPSTART_TERRAFORM={self.CACHE}/terraform",
+                     "-e", f"ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE={self.CACHE}/actions",
                      "-e", "ACTIONS_RUNNER_INPUT_JITCONFIG",
-                     pool.get("image") or self.IMAGE, "/home/runner/run.sh",
+                     "--workdir", "/home/runner", pool.get("image") or self.IMAGE, "sh", "-c", START.format(cache=self.CACHE),
                      env={"ACTIONS_RUNNER_INPUT_JITCONFIG": jit})
 
     def delete_vm(self, name):
-        self._note_providers(name)
+        self._note(name)
         self._docker("rm", "-f", "-v", name)
 
 
@@ -497,7 +511,7 @@ def main(argv=None):
                     host.prepare()
                 reconcile(pools, host, github, others)
                 if args.host == "docker":
-                    host.keep_providers()
+                    host.keep()
             except failed as e:
                 log(f"pass failed, retrying: {e}")
                 if args.once:
