@@ -158,13 +158,16 @@ the app without the dev container, and scans the packages it ships.
   the fixed package itself, warns, and lists it in the run's summary, so work doesn't
   stop. Until the base image catches up, that image isn't only what the Dockerfile
   says. To never allow that, pass `patch_system_packages: never` to `container-build`.
-- **Libraries come as a pull request.** Dependabot opens it when a lock file has a
-  vulnerable library, and `security-label.yml` labels it `High Priority` and
-  `Security`. It is an alert in the app until you merge it.
+- **Libraries come as a pull request.** Every 6 hours, `security-fix.yml` scans the
+  lock files on `main` and works out the update. Jumpstart opens it as a pull request
+  labeled `High Priority` and `Security`, which is an alert in the app until you merge
+  it. A library that no update fixes is an alert too. This needs the
+  [Jumpstart-sf Write app](monitoring.md#jumpstart-sf-write-optional) on the repo.
+  Without it, the run's summary lists the updates.
 - **Every day,** `image-rescan.yml` looks for new ones in container images. It rebuilds `main`
   when a system package has the fix, and fails with the library's name when a
   lock file needs changing.
 
-Dependabot security updates are on in every repo made after `org_settings` in
+As a second source, Dependabot security updates are on in every repo made after `org_settings` in
 `jumpstart.yaml` first applied. In an older repo, turn on **Dependabot security
 updates** under Settings > Advanced Security.

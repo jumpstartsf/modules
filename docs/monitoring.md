@@ -9,7 +9,7 @@ credential.
 | Connection | What Jumpstart gets | Until you turn it on | Turn it off |
 | --- | --- | --- | --- |
 | [Jumpstart-sf](#the-jumpstart-github-apps) | Reads the infra repo, its workflow runs and the nightly report | Off: you install it | Uninstall the app |
-| [Jumpstart-sf Write](#jumpstart-sf-write-optional) | Opens the pull requests you ask for, and moves waiting CI jobs to GitHub's runners | Off: you install it | Uninstall the app |
+| [Jumpstart-sf Write](#jumpstart-sf-write-optional) | Opens the pull requests you ask for and the ones that fix vulnerable libraries, and moves waiting CI jobs to GitHub's runners | Off: you install it | Uninstall the app |
 | [AWS monitoring](#aws-monitoring) | A live, read-only view of every account but people's [sandboxes](sandbox.md), and your alerts | Off | `monitoring.enabled: false` |
 | [Nightly report](#nightly-report) | A daily summary of your Google and Cloudflare settings, written by your own CI | Written in your repo; Jumpstart reads it only through the app | `jumpstart.mode: self-managed`, or uninstall the app |
 | [Engineer access](#engineer-access) | Temporary access for a Jumpstart engineer, approved by one of your admins | Off | `jumpstart.engineer_access: false` |
@@ -65,16 +65,17 @@ Its tokens last an hour.
 
 ### Jumpstart-sf Write (optional)
 
-Install it only if you want Jumpstart to make changes you ask for. Everything else
-works without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
-choose "Only select repositories", then the repo that holds `infra/` and any repo
-whose jobs run on your own machines.
+Install it if you want Jumpstart to open pull requests in your repos: the changes you
+ask for, and managed upkeep, which fixes vulnerable libraries. Everything else works
+without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
+choose "Only select repositories", then the repo that holds `infra/`, any repo
+with a lock file, and any repo whose jobs run on your own machines.
 
 | Permission | Access | Used for |
 | --- | --- | --- |
 | Metadata | Read | Required by GitHub |
 | Contents | Write | Pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
-| Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md) |
+| Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md), and the ones that [fix a vulnerable library](dev-setup.md), with their labels |
 
 It can't change your workflows, where your credentials are used, and branch
 protection stops it from merging its own pull requests. Jumpstart asks GitHub for a

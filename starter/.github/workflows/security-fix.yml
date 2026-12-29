@@ -1,0 +1,21 @@
+# Every 6 hours, looks for High and Critical vulnerabilities in the libraries of
+# main's lock files and works out the update that fixes them. If Jumpstart looks
+# after this repo, it opens the pull request within 15 minutes, labeled
+# "High Priority" and "Security", through the Jumpstart-sf Write app. Its alert in
+# the app stays until you merge it. If not, the run's summary lists the updates.
+#
+# It only reads the repo. To have a fix sooner, run it by hand. Copy it to any
+# other repo that has a lock file. To stop these pull requests, delete it.
+name: security fix
+
+on:
+  schedule:
+    - cron: "37 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fix:
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/security-fix.yml@v1
