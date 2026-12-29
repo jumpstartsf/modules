@@ -808,6 +808,7 @@ locals {
     console_role  = "aws-security-monitoring-console-role"
     console_rule  = "aws-security-monitoring-console-rule"
     console_topic = "aws-security-monitoring-console-sns"
+    github_key    = "alias/aws-security-monitoring-github-kms"
     # The role the console may assume in a client with the SIEM (docs/siem.md).
     siem_search_role = "aws-security-jumpstart-siem-search-role"
     # The roles the reader role may assume in every client account.
@@ -867,6 +868,7 @@ locals {
       issuer     = trimsuffix(tostring(local.monitoring_console_in.issuer), "/")
       audience   = tostring(local.monitoring_console_in.audience)
       ingest_url = try(tostring(local.monitoring_console_in.ingest_url), null)
+      github_key = local.monitoring_console_in.github_app_key
     } : null
   }) : null
   monitoring_console_in = merge(local.d.monitoring_hub.console, try(local.c.monitoring_hub.console, {}))
@@ -905,6 +907,7 @@ locals {
       !local.monitoring_console_in.enabled ? [] : concat(
         can(regex("^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$", try(tostring(local.monitoring_console_in.issuer), ""))) ? [] : ["monitoring_hub.console.issuer must be an https URL, like https://console.example.com/api/public/oidc"],
         try(local.monitoring_console_in.ingest_url, null) == null || can(regex("^https://", try(tostring(local.monitoring_console_in.ingest_url), ""))) ? [] : ["monitoring_hub.console.ingest_url must be an https URL"],
+        can(regex("^[0-9]{1,3}$", tostring(local.monitoring_console_in.github_app_key))) ? [] : ["monitoring_hub.console.github_app_key must be a number: 0 for none, 1 for the first key"],
       ),
       flatten([for k, c in local.monitoring_hub_in.clients : concat(
         can(regex("^o-[a-z0-9]{10,32}$", try(c.org_id, ""))) ? [] : ["monitoring_hub.clients.${k}: org_id must look like o-abcd123456"],

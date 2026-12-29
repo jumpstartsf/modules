@@ -1121,6 +1121,10 @@ run "monitoring_hub_console" {
     condition     = output.monitoring_hub.console_role == "aws-security-monitoring-console-role" && output.monitoring_hub.console_topic == "aws-security-monitoring-console-sns"
     error_message = "Console names follow aws-<env>-<name>-<type>."
   }
+  assert {
+    condition     = output.monitoring_hub.console.github_key == 1 && output.monitoring_hub.github_key == "alias/aws-security-monitoring-github-kms"
+    error_message = "github_app_key makes the key the API signs with as its GitHub App."
+  }
 }
 
 run "primary_sink_only_by_default" {
