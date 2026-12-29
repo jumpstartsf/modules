@@ -414,6 +414,14 @@ run "immutable_oidc_subjects" {
   }
 }
 
+run "rejects_plan_workflow_without_a_tag" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-plan-workflows.yaml"
+  }
+  expect_failures = [output.client]
+}
+
 run "releases_on_github_free" {
   command = plan
   variables {

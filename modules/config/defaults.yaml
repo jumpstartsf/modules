@@ -488,6 +488,12 @@ ci:
   # repo with immutable subjects (GitHub's default for new repos) uses
   # "repo:<org>@<org id>/<repo>@<repo id>".
   oidc_subject_prefix: null
+  # The only workflows that can sign in with AWS's read-only plan roles: a pull
+  # request can change its own workflow files, but not these. They have to run
+  # at a release tag (@v1, @v1.4.0). If you run copies of your own, list those.
+  plan_workflows:
+    - jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*
+    - jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*
   # Checks every pull request to the infra repo must pass. "access / approval"
   # checks access grants, and "secrets / scan" looks for secrets. For other
   # repos, use github.repos.<repo>.required_checks.

@@ -15,6 +15,11 @@ output "oidc_provider_arn" {
   value = aws_iam_openid_connect_provider.github.arn
 }
 
+output "plan_workflows" {
+  description = "The workflows the plan role accepts, read back from its trust policy."
+  value       = jsondecode(aws_iam_role.plan.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"]
+}
+
 output "trusted_subjects" {
   description = "GitHub OIDC subjects each CI role accepts, read back from the trust policies."
   value = {

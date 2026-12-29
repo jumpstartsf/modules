@@ -84,6 +84,8 @@ locals {
       "${local.ci_sub}:pull_request",
       "${local.ci_sub}:ref:refs/heads/main",
     ]
+    # The plan roles also trust only these workflows, whichever run calls them.
+    plan_workflows = local.ci_settings.plan_workflows
     apply_subjects = local.ci_repo == null ? [] : concat(local.ci_main_subjects, flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
     # Every account has a plan and an apply role, named by its scope. The
     # management account's come from aws-bootstrap.
@@ -1566,6 +1568,9 @@ locals {
   bad_github = concat(
     local.ci_repo == null || contains(keys(local.github.repos), coalesce(try(local.ci_settings.repo, null), "-"))
     ? [] : ["ci.repo ${try(local.ci_settings.repo, "")} must be listed under github.repos, so its rules and required checks are managed"],
+    try(length(local.ci_settings.plan_workflows) > 0, false) ? [] : ["ci.plan_workflows must list at least one workflow, or nothing can plan"],
+    [for w in try(tolist(local.ci_settings.plan_workflows), []) : "ci.plan_workflows: ${w} must name one workflow at a tag or branch, like acme/workflows/.github/workflows/terraform-plan.yml@refs/tags/v*"
+    if !can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(tags|heads)/[^*?]+\\*?$", w))],
     local.github.moving_from_free && local.github.plan == "free" ? ["moving_from_free goes with the plan you move to: set plan: team or enterprise too"] : [],
     [for name, r in local.github.repos : "${name}: visibility must be private, public or internal" if !contains(["private", "public", "internal"], try(r.visibility, "private"))],
     flatten([for name, r in local.github.repos : [
