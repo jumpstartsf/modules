@@ -106,6 +106,12 @@ resource "aws_iam_openid_connect_provider" "github" {
 }
 
 locals {
+  # The apply role's is empty until strict is on.
+  trusted_workflows = {
+    plan    = var.ci.plan_workflows
+    apply   = var.ci.apply_workflows
+    release = var.ci.release_workflows
+  }
   trust = { for role, subjects in {
     plan    = var.ci.plan_subjects
     apply   = var.ci.apply_subjects
@@ -119,13 +125,13 @@ locals {
         Condition = {
           StringEquals = { "${local.github}:aud" = "sts.amazonaws.com" }
           # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-          # Each role also names the workflows it trusts, whichever run calls
-          # them: a pull request can change its own workflow files, and other
-          # jobs run in the infra environment.
-          StringLike = {
-            "${local.github}:sub"              = subjects
-            "${local.github}:job_workflow_ref" = role == "plan" ? var.ci.plan_workflows : var.ci.apply_workflows
-          }
+          # A role also names the workflows it trusts, whichever run calls them:
+          # a pull request can change its own workflow files, and other jobs run
+          # in the infra environment.
+          StringLike = merge(
+            { "${local.github}:sub" = subjects },
+            { for workflows in [local.trusted_workflows[role]] : "${local.github}:job_workflow_ref" => workflows if length(workflows) > 0 },
+          )
         }
       }]
   }) }

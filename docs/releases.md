@@ -147,12 +147,15 @@ A hotfix gives up only the second one: it goes to prod without running in dev.
   and scanned clean.
 - Prod runs only images that dev ran, and only infrastructure code that applied
   cleanly to dev.
-- Only the release app can create release tags, or an organization owner until
-  `github.release_app_id` is set, and nobody can move or delete one.
-- Prod's accounts trust only Jumpstart's apply workflow, running on a release tag. Admins
-  can't bypass that.
-- A release can't touch the rest of your cloud. In the management account it signs in as
-  `aws-mgmt-terraform-release-role`, which reaches only its own environments' state.
+- Only the release app can create release tags, once `github.release_app_id` is set,
+  and nobody can move or delete one. Until then, only organization owners can, with
+  [`strict`](access-requests.md#strict-access).
+- Prod's accounts trust only workflows running on a release tag. Admins can't bypass
+  that. With `strict`, applying infrastructure there also takes Jumpstart's own apply
+  workflow.
+- With `strict`, a release can't touch the rest of your cloud. In the management account
+  it signs in as `aws-mgmt-terraform-release-role`, which reaches only its own
+  environments' state.
 - Your workflows hold no AWS keys and no account IDs. CI signs in with GitHub's own
   identity, and the github stack tells each environment which account it uses.
 
@@ -191,7 +194,9 @@ For each repo that deploys services:
 1. Create a GitHub App for releases with **Contents: read and write**, install it on
    that repo only, and generate a private key.
 2. Set `github.release_app_id` (the numeric app ID) in `jumpstart.yaml`, so only this
-   app can create release tags. Until then, only organization owners can, by hand.
+   app can create release tags. Until then, organization owners create them by hand, or
+   without `strict` anyone with write access can, and the plan warns
+   `release_tags_guarded`.
    Install the app first: GitHub refuses the rule for an app that isn't on the repo.
    The app may tag only in repos that deploy a service from release tags or set
    `auto_release`. If your infrastructure repo has neither, install the app on every

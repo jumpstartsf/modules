@@ -10,6 +10,10 @@ locals {
   existing_setup = local.existing_in == true
   existing       = { for k, v in local.d.existing : k => v if local.existing_setup }
 
+  # The tighter access rules (docs/access-requests.md, "Strict access").
+  strict = try(local.c.strict, local.d.strict) == true
+  tight  = { for k, v in local.d.strict_settings : k => v if local.strict }
+
   # ---- merge ---------------------------------------------------------------
 
   client = merge(local.d.client, local.c.client, {
@@ -21,7 +25,10 @@ locals {
     # Set a role to null to remove it.
     admin_roles = { for k, v in merge(local.d.identity.admin_roles, try(local.c.identity.admin_roles, {})) : k => v if v != null }
   })
-  access       = merge(local.d.access, try(local.c.access, {}))
+  access = merge(
+    { for team, a in local.d.access : team => merge(a, try(local.tight.access[team], {})) },
+    try(local.c.access, {}),
+  )
   environments = try(local.c.environments, local.d.environments)
   network      = merge(local.d.network, try(local.preset.network, {}), try(local.c.network, {}))
   tags         = merge(local.d.tags, try(local.c.tags, {}), { org = local.prefix })
@@ -89,10 +96,13 @@ locals {
     ]
     # The plan roles also trust only these workflows, whichever run calls them.
     plan_workflows = local.ci_settings.plan_workflows
-    # The apply and release roles, too.
-    apply_workflows  = local.ci_settings.apply_workflows
-    apply_subjects   = local.ci_main_subjects
-    release_subjects = distinct(flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
+    # The apply roles too, with strict or a list of the client's own. Without,
+    # they accept every job of those environments, and releases sign in to the
+    # management account with its apply role.
+    apply_workflows   = local.strict || can(local.c.ci.apply_workflows) ? local.ci_settings.apply_workflows : []
+    apply_subjects    = concat(local.ci_main_subjects, local.strict ? [] : local.ci_all_release_subjects)
+    release_workflows = local.ci_settings.apply_workflows
+    release_subjects  = local.ci_all_release_subjects
     # State keys end in the environment (envs/prod, services/api/prod).
     release_state_keys = [for e in local.release_envs : "*/${e}/*"]
     # Every account has a plan and an apply role, named by its scope. The
@@ -131,6 +141,7 @@ locals {
     local.trust_environments ? ["${local.ci_sub}:environment:${local.ci_settings.environment}"] : [],
     local.trust_refs ? ["${local.ci_sub}:ref:refs/heads/main"] : [],
   )
+  ci_all_release_subjects = distinct(flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
   ci_release_subjects = { for e in local.release_envs : e => local.ci_repo == null ? [] : concat(
     local.trust_environments ? ["${local.ci_sub}:environment:${local.ci_settings.environment}-${e}"] : [],
     local.trust_refs ? [for p in local.github.tag_ruleset.patterns : "${local.ci_sub}:ref:refs/tags/${p}"] : [],
@@ -1109,7 +1120,7 @@ locals {
     # Who can create its release tags: anyone who can push, the apps in
     # tag_app_ids, or organization owners.
     tag_creation = (
-      !coalesce(local.github.tag_ruleset.restrict_creation, local.github.release_app_id != null || contains(local.tag_deploy_repos, name)) ? "anyone"
+      !coalesce(local.github.tag_ruleset.restrict_creation, local.github.release_app_id != null || (local.strict && contains(local.tag_deploy_repos, name))) ? "anyone"
       : local.github.release_app_id != null || length(local.github.tag_ruleset.bypass_app_ids) > 0 ? "apps"
       : "owners"
     )
@@ -1425,7 +1436,7 @@ locals {
   # What can be granted, who approves it and for how long. The first rule that
   # matches wins.
 
-  access_policy = [for i, r in try(local.c.access_policy, local.d.access_policy) : {
+  access_policy = [for i, r in try(local.c.access_policy, concat(try(local.tight.access_policy, []), local.d.access_policy)) : {
     index     = i
     system    = tostring(r.system)
     scope     = tostring(r.scope)

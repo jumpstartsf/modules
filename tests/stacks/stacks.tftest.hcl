@@ -237,7 +237,7 @@ run "acme_applies" {
     error_message = "The plan role trusts only the plan and drift workflows, at a release tag."
   }
   assert {
-    condition     = output.apply_workflows == tolist(["jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*"])
+    condition     = jsonencode(distinct(values(output.apply_workflows))) == jsonencode([["jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*"]])
     error_message = "The apply and release roles trust only the apply workflow, at a release tag."
   }
   assert {
@@ -348,7 +348,7 @@ run "lean_applies" {
     error_message = "The lean setup builds an Aurora Serverless database and the web service in each env."
   }
   assert {
-    condition     = join(",", output.trusted_subjects.apply) == "repo:test/app:ref:refs/heads/main" && join(",", output.trusted_subjects.release) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci_apply_subjects["prod"]) == "repo:test/app:ref:refs/tags/v*"
+    condition     = join(",", output.trusted_subjects.apply) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && length(output.apply_workflows.apply) == 0 && length(output.apply_workflows.release) == 1 && join(",", output.trusted_subjects.release) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci_apply_subjects["prod"]) == "repo:test/app:ref:refs/tags/v*"
     error_message = "On GitHub Free the apply roles trust main, and prod's only release tags."
   }
 }

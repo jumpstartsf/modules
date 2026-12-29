@@ -26,10 +26,11 @@ output "plan_workflows" {
 }
 
 output "apply_workflows" {
-  description = "The workflows the apply and release roles accept, read back from their trust policies."
-  value = distinct(flatten([for r in concat([aws_iam_role.apply], aws_iam_role.release) :
-    jsondecode(r.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"]
-  ]))
+  description = "The workflows the apply and release roles accept, read back from their trust policies. Empty for the apply role until strict is on."
+  value = {
+    apply   = try(jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"], [])
+    release = flatten([for r in aws_iam_role.release : jsondecode(r.assume_role_policy).Statement[0].Condition.StringLike["token.actions.githubusercontent.com:job_workflow_ref"]])
+  }
 }
 
 output "trusted_subjects" {
