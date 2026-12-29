@@ -24,6 +24,9 @@ pull requests that move you forward:
 - **Need changes of your own?** Push to its branch. Jumpstart then leaves it to you. If you close it,
   it comes back only with a newer release.
 
+Fixes for vulnerabilities in your own libraries and container images come as separate pull requests,
+within minutes of the build that finds one. [Dev setup](dev-setup.md#ci) explains those.
+
 A repo on `v1`, which takes every new release by itself, gets the exact release with its first update.
 
 ## By yourself
