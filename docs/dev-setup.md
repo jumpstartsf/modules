@@ -153,8 +153,11 @@ the app without the dev container, and scans the packages it ships.
 - **On `main`,** a High or Critical that a change added stops the deploy. One
   published later is a warning for 2 days (Critical) or 7 days (High) first, so
   it doesn't stop work the day it appears.
-- **System packages patch themselves.** The build installs the fixed version on
-  top of the image, then tests and scans it. Nobody has to do anything.
+- **System packages come from the base image.** `main` is rebuilt every day until the
+  base image has the fix. If it still hasn't when the days run out, the build installs
+  the fixed package itself, warns, and lists it in the run's summary, so work doesn't
+  stop. Until the base image catches up, that image isn't only what the Dockerfile
+  says. To never allow that, pass `patch_system_packages: never` to `container-build`.
 - **Libraries come as a pull request.** Dependabot opens it when a lock file has a
   vulnerable library, and `security-label.yml` labels it `High Priority` and
   `Security`. It is an alert in the app until you merge it.

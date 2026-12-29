@@ -8,7 +8,8 @@
 #                 image and scan it, and report "api ready", a required check.
 #                 The scan fails only on what the pull request adds.
 #   push to main  build the image once, test and scan it, and deploy it to dev.
-#                 The build patches vulnerable system packages itself.
+#                 If the base image has a vulnerable system package past its
+#                 days, the build installs the fix itself and warns.
 #   release tag   deploy to prod the exact image dev ran for that commit
 #                 (docs/releases.md in Jumpstart's modules).
 #   hotfix tag    when the hotfix changed this service, build, test and scan it
