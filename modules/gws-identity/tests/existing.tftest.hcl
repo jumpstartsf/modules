@@ -37,6 +37,10 @@ run "keeps_profiles" {
     condition     = jsonencode([for s in googleworkspace_user.this["raj@oldco.example"].custom_schemas : s.schema_name]) == jsonencode(["HRIS", "jumpstart"])
     error_message = "What other tools keep in a profile stays, next to the GitHub username."
   }
+  assert {
+    condition     = alltrue([for g in googleworkspace_group_members.this : length(g.members) > 0])
+    error_message = "A group that nobody in the config is in keeps the members it has."
+  }
 }
 
 # A pull request can't sign in to Google.
