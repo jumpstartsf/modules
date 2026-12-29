@@ -1,5 +1,6 @@
 # Checks every change: format, validate, module tests, runner and SIEM tests, that
 # every module says what it costs and needs, the template repo's build, a Trivy scan and a secret scan.
+# On main it runs only what the pull request's run of the same files didn't.
 name: ci
 
 on:
@@ -18,7 +19,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    permissions: { contents: read, pull-requests: read, actions: read }
+    uses: jumpstartsf/reusable-workflows/.github/workflows/ci-scope.yml@v1
+
   modules:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.tested != 'true' }}
     uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1
     with:
       exclude: starter
