@@ -67,8 +67,8 @@ run "acme_example_is_valid" {
     error_message = "People groups hold active members of the team only."
   }
   assert {
-    condition     = join(",", output.google.groups["cf-shared-admin"].members) == "kim@acme.com,lee@acme.com"
-    error_message = "Cloudflare access groups come from the access matrix."
+    condition     = join(",", output.google.groups["cf-shared-admin"].members) == "lee@acme.com" && join(",", output.google.groups["cf-shared-readonly"].members) == "kim@acme.com"
+    error_message = "Cloudflare access groups come from the access matrix, where only admins change things."
   }
   assert {
     condition     = output.google.groups["aws-dev-developer"].email == "aws-dev-developer@acme.com" && output.google.groups["aws-dev-developer"].kind == "access"
@@ -103,7 +103,7 @@ run "acme_example_is_valid" {
 
   # Cloudflare
   assert {
-    condition     = join(",", output.cloudflare.members["kim@acme.com"]) == "Administrator" && !contains(keys(output.cloudflare.members), "ana@acme.com")
+    condition     = join(",", output.cloudflare.members["kim@acme.com"]) == "Administrator Read Only" && join(",", output.cloudflare.members["lee@acme.com"]) == "Administrator" && !contains(keys(output.cloudflare.members), "ana@acme.com")
     error_message = "Dashboard members are the people whose Cloudflare role has account roles."
   }
   assert {
@@ -125,6 +125,12 @@ run "acme_example_is_valid" {
       if c.system == "aws" && c.scope == "prod" && c.role == "readonly"
     ]) == "admin/30"
     error_message = "scope: protected matches protected environments for any role."
+  }
+  assert {
+    condition = join(",", distinct([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}" if c.system == "aws" && contains(["mgmt", "security"], c.scope) && c.role != "admin"
+    ])) == "admin/1"
+    error_message = "The organization's and security's accounts: team-admin approves any role, one day at most."
   }
   assert {
     condition = one([
@@ -341,8 +347,8 @@ run "releases_from_main_and_tags" {
     error_message = "dev and main's apply environment take main only; prod's apply environment takes release tags only."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod" && output.releases.infra_environments == { prod = "infra-prod" }
-    error_message = "The management account's apply role (it holds all state) trusts main's and prod's apply environments."
+    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra" && join(",", output.ci.release_subjects) == "repo:acme/app:environment:infra-prod" && join(",", output.ci.release_state_keys) == "*/prod/*" && output.releases.infra_environments == { prod = "infra-prod" }
+    error_message = "The management account's apply role trusts main's environment only. A release gets a role for prod's state."
   }
   assert {
     condition     = join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:acme/app:environment:infra-prod" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:acme/app:environment:infra" && join(",", output.ci.stacksets["security"].apply_subjects) == "repo:acme/app:environment:infra"
@@ -365,8 +371,8 @@ run "releases_from_main_and_tags" {
     error_message = "Each service's PR gate is a required check on its repo."
   }
   assert {
-    condition     = output.github.release_tags_unguarded && !output.github.tag_ruleset.restrict_creation
-    error_message = "Without a release app, tag creation stays open and the plan warns."
+    condition     = !output.github.release_tags_unguarded && output.github.repos["app"].tag_creation == "owners"
+    error_message = "Without a release app, only organization owners create release tags."
   }
 }
 
@@ -377,7 +383,7 @@ run "release_app_guards_tags" {
   }
 
   assert {
-    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.repos["web"].tag_app_ids) == "[12345]" && !output.github.release_tags_unguarded
+    condition     = output.github.repos["web"].tag_creation == "apps" && jsonencode(output.github.repos["web"].tag_app_ids) == "[12345]" && !output.github.release_tags_unguarded
     error_message = "Once release_app_id is set, only that app creates release tags."
   }
   assert {
@@ -385,8 +391,8 @@ run "release_app_guards_tags" {
     error_message = "releases.source_env picks the source; other main envs keep the usual registry."
   }
   assert {
-    condition     = jsonencode(keys(output.github.repos["web"].environments)) == jsonencode(["dev", "infra", "infra-prod", "prod", "qa", "release"])
-    error_message = "The ci repo gets the apply environment, one per environment its services deploy to, and the release environment."
+    condition     = jsonencode(keys(output.github.repos["web"].environments)) == jsonencode(["access", "dev", "infra", "infra-prod", "prod", "qa", "release"])
+    error_message = "The ci repo gets the apply environment, the access app's, one per environment its services deploy to, and the release environment."
   }
   assert {
     condition     = jsonencode(output.github.repos["web"].required_checks) == jsonencode(["access / approval", "secrets / scan", "api ready", "worker ready"])
@@ -405,7 +411,7 @@ run "immutable_oidc_subjects" {
     error_message = "With immutable subjects, the CI roles trust the repo's ID-based subject."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main,repo:test@111/app@222:ref:refs/tags/v*"
+    condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test@111/app@222:ref:refs/tags/v*"
     error_message = "Apply trusts main and release tags under the ID-based subject."
   }
   assert {
@@ -418,6 +424,14 @@ run "rejects_plan_workflow_without_a_tag" {
   command = plan
   variables {
     config_file = "tests/fixtures/bad-plan-workflows.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_apply_workflow_without_a_tag" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/bad-apply-workflows.yaml"
   }
   expect_failures = [output.client]
 }
@@ -441,8 +455,8 @@ run "releases_on_github_free" {
     error_message = "Free has no environments on private repos."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:test/app:ref:refs/heads/main"
-    error_message = "Without environments, prod's apply role trusts release tags and the rest trust main."
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test/app:ref:refs/tags/v*" && output.github.release_tags_unguarded && join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:test/app:ref:refs/heads/main"
+    error_message = "Without environments, prod's apply role trusts release tags and the rest trust main. GitHub can't guard a private repo's tags there, and the plan says so."
   }
 }
 
@@ -453,11 +467,11 @@ run "moving_from_github_free" {
   }
 
   assert {
-    condition = jsonencode(output.ci.apply_subjects) == jsonencode([
-      "repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main",
-      "repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*",
+    condition = jsonencode([output.ci.apply_subjects, output.ci.release_subjects]) == jsonencode([
+      ["repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main"],
+      ["repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*"],
     ])
-    error_message = "During the move, the apply role trusts both the environments and what it trusted on Free."
+    error_message = "During the move, the apply and release roles trust both the environments and what it trusted on Free."
   }
   assert {
     condition     = jsonencode(output.ci.stacksets["prod"].apply_subjects) == jsonencode(["repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*"]) && jsonencode(output.ci.stacksets["dev"].apply_subjects) == jsonencode(["repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main"])
@@ -468,7 +482,7 @@ run "moving_from_github_free" {
     error_message = "During the move, services deploy with and without their environments."
   }
   assert {
-    condition     = jsonencode(keys(output.github.repos["app"].environments)) == jsonencode(["dev", "infra", "infra-prod", "prod", "release"])
+    condition     = jsonencode(keys(output.github.repos["app"].environments)) == jsonencode(["access", "dev", "infra", "infra-prod", "prod", "release"])
     error_message = "The environments exist from the start of the move, so the workflows can switch to them."
   }
 }
@@ -544,7 +558,7 @@ run "lean_setup_is_valid" {
     error_message = "The lean setup keeps prod's guardrails."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*"
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test/app:ref:refs/tags/v*"
     error_message = "GitHub Free has no environments on private repos, so apply trusts main, and release tags for prod."
   }
   assert {
@@ -576,7 +590,7 @@ run "defaults_use_separate_vpcs" {
     error_message = "Without the hub there is no shared-network account and no permission set for it."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod"
+    condition     = join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra" && join(",", output.ci.release_subjects) == "repo:acme/app:environment:infra-prod"
     error_message = "On Team, the management account's apply role trusts only the apply environments: infra (main) and infra-prod (release tags)."
   }
   assert {
@@ -1426,7 +1440,7 @@ run "auto_release" {
     error_message = "A repo without auto_release gets no release environment."
   }
   assert {
-    condition     = output.github.tag_ruleset.restrict_creation && jsonencode(output.github.repos["workflows"].tag_app_ids) == "[12345]" && length(output.github.repos["docs"].tag_app_ids) == 0
+    condition     = output.github.repos["workflows"].tag_creation == "apps" && output.github.repos["docs"].tag_creation == "apps" && jsonencode(output.github.repos["workflows"].tag_app_ids) == "[12345]" && length(output.github.repos["docs"].tag_app_ids) == 0
     error_message = "With release_app_id set, only the release app creates or moves v* tags, and only in the repo it is installed on."
   }
 }

@@ -22,10 +22,10 @@ Every job in Jumpstart's workflows has a class, and you choose where each class 
 
 | Class | Jobs | Needs |
 | --- | --- | --- |
-| `light` | access checks, reports, release tagging | a few minutes, no Docker |
+| `light` | access checks, reports without Google sign-in | a few minutes, no Docker |
 | `check` | secret scan, the stack list | as `light`; holds no credentials |
 | `plan` | plans on pull requests, module tests | no Docker; read-only access |
-| `terraform` | applies, nightly plans | up to an hour, write access |
+| `terraform` | nightly plans and drift reports without Google sign-in | up to an hour, read-only access |
 | `docker` | image and Terraform scans, ECS deploys | Docker |
 | `build` | container builds and tests | Docker, more CPU |
 
@@ -39,6 +39,11 @@ ci:
   runners:
     classes: { build: ubuntu-latest-8-core }
 ```
+
+Jobs that can change things run on GitHub's runners, whatever you set here: applies,
+releases, the sandbox cleanup, the access pull requests, and nightly jobs that sign in to
+Google. Anyone who can push to a repo can edit the variables that hold these labels. To
+run one of those on a machine of your own, name it in the workflow's `runner` input.
 
 Public repos always use GitHub's runners, which are free for them. Anyone can open a
 pull request there, so your own machines never run their jobs.

@@ -1,8 +1,9 @@
-# The required check "access / approval": each access grant a pull request adds
-# or changes needs approval from the people access_policy names, never the
-# person getting access. Pull requests with no grants pass at once. Keep it
-# running on every pull request, because a required check that never reports
-# blocks the merge.
+# The required check "access / approval": everything a pull request changes that
+# can give someone access needs approval from the right people, never the person
+# getting it. For a grant, that is who access_policy names. For anything else,
+# such as a new person or team, a stack's code or a workflow, it is an admin.
+# Other pull requests pass at once. Keep it running on every pull request,
+# because a required check that never reports blocks the merge.
 name: access
 
 on:

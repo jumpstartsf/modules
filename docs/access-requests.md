@@ -13,6 +13,28 @@ Use a grant when someone needs to:
 - run a one-off database or billing task
 - administer GitHub, Cloudflare or Google for a day
 
+## Changes that need an admin
+
+The `access / approval` check also covers standing access. An admin has to approve
+a pull request that:
+
+- adds or reactivates a person, adds them to a team or changes their GitHub account
+- changes any setting that can give access, such as `access`, `access_policy`, `aws`,
+  `github` or `cloudflare`
+- changes a stack's code in `infra/`, or anything in `.github/`
+
+It never counts the approval of someone who gets access by the change, unless every
+admin does. Taking access away needs nobody's approval there, and neither does a
+change to `services`, `databases`, `caches`, `sites`, `tunnels`, `golden_paths`,
+`network` or `tags`. Your branch rules still ask for one review.
+
+An admin is an active person in one of the `github.owners` teams. If you are the only
+one, GitHub doesn't let you approve your own pull request, so submit a review of the
+latest commit that says `approve access`.
+
+Teams start with little: only `admin` can change things in Cloudflare, and `ops` reads.
+To give ops an internal app, list `teams: [ops]` on it.
+
 ## A grant line
 
 ```yaml
@@ -36,7 +58,7 @@ reason.
 
 1. Sign in to the access portal and pick what you need. The portal opens an
    issue in your infra repo.
-2. Claude turns the issue into a pull request that adds one grant line, and
+2. A workflow turns the issue into a pull request that adds one grant line, and
    comments with the link. If it can't, the comment says why. You can also open
    the pull request yourself.
 3. The `access / approval` check passes once enough people from the approving
@@ -69,6 +91,9 @@ The defaults, in order:
 | aws | mgmt | admin | admin | 1 |
 | aws | * | admin | admin | 7 |
 | aws | protected | * | admin | 30 |
+| aws | mgmt | * | admin | 1 |
+| aws | security | * | admin | 1 |
+| aws | shared | * | admin | 1 |
 | aws | * | * | ops, admin | 30 |
 | github | org | owner | admin | 1 |
 | github | * | admin | admin | 7 |
@@ -86,10 +111,13 @@ The defaults, in order:
   resets it, and a dismissed approval stops counting.
 - **Every grant is checked again before it's applied.** One that reached `main`
   without the right approval stops the apply.
-- **Claude can only propose.** It can open a pull request on this one repo, and
-  nothing changes until the right people approve it.
-- **Only admins can change the checks.** `CODEOWNERS` gives `/.github/` to
-  `team-admin`.
+- **The app that opens the pull request can only propose.** It works on this one repo,
+  and nothing changes until the right people approve. A script reads the request, with no
+  AI model, and only on `main` can a workflow use the app's key.
+- **Only admins can change the checks and the stacks.** `CODEOWNERS` gives `/.github/`
+  and the code in `/infra/` to `team-admin`.
+- **Old runs can't bring access back.** Running an old apply again stops when `infra/`
+  has changed since.
 
 ## Good to know
 
@@ -105,5 +133,8 @@ The defaults, in order:
 You need the starter's `infra-access.yml`, `access-request.yml` and
 `infra-access-cleanup.yml` workflows, the access portal, and the
 `access / approval` required check, which the github stack adds. Each workflow lists
-the variables and secrets it needs at the top. Jumpstart's onboarding covers all
+the variables and secrets it needs at the top. Save `ACCESS_AGENT_APP_KEY` in the
+`access` environment, which the github stack creates and only `main` can use. On GitHub
+Free, save it as a repository secret and pass `environment: ""`. When an admin leaves,
+make a new key for the app and delete the old one. Jumpstart's onboarding covers all
 of it.

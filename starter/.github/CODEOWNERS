@@ -1,8 +1,12 @@
-# Who must approve a change. infra/ changes your cloud accounts, so ops or
-# admin approve it. Workflows decide what CI checks and applies, so only admin
-# does. On private repos this needs GitHub Team or above.
-/infra/    @<github org>/team-ops @<github org>/team-admin
-/.github/  @<github org>/team-admin
+# Who must approve a change. A stack's code runs with admin credentials, and
+# workflows decide what CI checks and applies, so only admin approves those.
+# Ops can approve jumpstart.yaml too, where the check "access / approval" asks
+# for an admin when a change gives someone access. On private repos this needs
+# GitHub Team or above.
+/infra/                 @<github org>/team-admin
+/infra/jumpstart.yaml   @<github org>/team-ops @<github org>/team-admin
+/infra/**/*.md          @<github org>/team-ops @<github org>/team-admin
+/.github/               @<github org>/team-admin
 
 # A release deploys to production, so admin approves it.
 /release.yaml  @<github org>/team-admin

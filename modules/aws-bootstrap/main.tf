@@ -90,7 +90,8 @@ resource "aws_s3_bucket_policy" "state" {
 
 # ---- GitHub OIDC and CI roles ----------------------------------------------
 # CI signs in with GitHub OIDC, so no keys are stored. The plan role only
-# reads; the apply role changes the organization.
+# reads, the apply role changes the organization, and the release role reaches
+# only its environments' state.
 
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://${local.github}"
@@ -106,8 +107,9 @@ resource "aws_iam_openid_connect_provider" "github" {
 
 locals {
   trust = { for role, subjects in {
-    plan  = var.ci.plan_subjects
-    apply = var.ci.apply_subjects
+    plan    = var.ci.plan_subjects
+    apply   = var.ci.apply_subjects
+    release = var.ci.release_subjects
     } : role => jsonencode({
       Version = "2012-10-17"
       Statement = [{
@@ -117,12 +119,13 @@ locals {
         Condition = {
           StringEquals = { "${local.github}:aud" = "sts.amazonaws.com" }
           # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-          # A plan runs on pull requests, which can change their own workflow
-          # files, so its role also names the workflows it trusts.
-          StringLike = merge(
-            { "${local.github}:sub" = subjects },
-            role == "plan" ? { "${local.github}:job_workflow_ref" = var.ci.plan_workflows } : {},
-          )
+          # Each role also names the workflows it trusts, whichever run calls
+          # them: a pull request can change its own workflow files, and other
+          # jobs run in the infra environment.
+          StringLike = {
+            "${local.github}:sub"              = subjects
+            "${local.github}:job_workflow_ref" = role == "plan" ? var.ci.plan_workflows : var.ci.apply_workflows
+          }
         }
       }]
   }) }
@@ -185,4 +188,50 @@ resource "aws_iam_role" "apply" {
 resource "aws_iam_role_policy_attachment" "apply_admin" {
   role       = aws_iam_role.apply.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+# A release applies only its own environments' stacks, in their own accounts.
+# In this account it needs their state, and reads which accounts there are.
+resource "aws_iam_role" "release" {
+  count                = length(var.ci.release_subjects) > 0 ? 1 : 0
+  name                 = var.ci.release_role
+  description          = "Terraform apply of a release from GitHub Actions: its environments' state only."
+  assume_role_policy   = local.trust.release
+  max_session_duration = 3600
+  tags                 = var.tags
+}
+
+resource "aws_iam_role_policy" "release_state" {
+  count = length(aws_iam_role.release)
+  name  = "terraform-release-state"
+  role  = aws_iam_role.release[0].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "FindState"
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = local.bucket_arn
+      },
+      {
+        Sid      = "OwnState"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject"]
+        Resource = [for k in var.ci.release_state_keys : "${local.bucket_arn}/${k}"]
+      },
+      {
+        Sid      = "OwnLocks"
+        Effect   = "Allow"
+        Action   = "s3:DeleteObject"
+        Resource = [for k in var.ci.release_state_keys : "${local.bucket_arn}/${k}.tflock"]
+      },
+      {
+        Sid      = "ReadAccounts"
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "${local.bucket_arn}/aws-org/mgmt/terraform.tfstate"
+      },
+    ]
+  })
 }
