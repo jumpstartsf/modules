@@ -1,4 +1,5 @@
-# Every day, looks for new vulnerabilities in the images main last built. When
+# Every day, looks for new vulnerabilities in the images main last built, except
+# ones it built in the last 24 hours, which that build scanned. When
 # a rebuild fixes one, it starts a build, which deploys to dev like any other.
 # When a library needs a new version in a service's lock file, this run fails
 # and names it, and when main stops deploying without it. Does nothing until a
