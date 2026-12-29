@@ -32,8 +32,31 @@ An admin is an active person in one of the `github.owners` teams. If you are the
 one, GitHub doesn't let you approve your own pull request, so submit a review of the
 latest commit that says `approve access`.
 
-Teams start with little: only `admin` can change things in Cloudflare, and `ops` reads.
-To give ops an internal app, list `teams: [ops]` on it.
+## Strict access
+
+New setups start with `strict: true` in `jumpstart.yaml`:
+
+| | With `strict` | Without |
+| --- | --- | --- |
+| Any grant on the `mgmt`, `security` or `shared` accounts | An admin approves it, for one day | Up to 30 days, and ops can approve roles other than `admin` |
+| `ops` in Cloudflare | Reads. Admin through a grant | Admin |
+| Who creates a release tag when there is no release app | Organization owners | Anyone with write access |
+| What can use the AWS roles that apply changes | Only Jumpstart's apply workflow | Any job of the `infra` environment |
+| What a release signs in to the management account as | A role that reaches only its environments' state | The role that manages the organization |
+
+What you set yourself in `jumpstart.yaml` always wins. To give ops an internal app,
+list `teams: [ops]` on it.
+
+A setup from before `strict` keeps working as it was until you turn it on. Check three
+things first, so nothing is locked out:
+
+1. The `prod` job of `infra-apply.yml` passes
+   `role_name: aws-mgmt-terraform-release-role`, as the
+   [starter's](../starter/.github/workflows/infra-apply.yml) does. The role is there
+   once the bootstrap stack has applied.
+2. Your apply jobs call Jumpstart's `terraform-apply.yml` at a release, such as `@v1`.
+   If you run a copy, list it under `ci.apply_workflows`.
+3. No open grant on those accounts lasts longer than a day.
 
 ## A grant line
 
@@ -83,7 +106,8 @@ replaces the default one as a whole.
 | `approvals` | How many of them must approve. Default 1 |
 | `max_days` | How far ahead `expires` may be |
 
-The defaults, in order:
+The defaults, in order. With [`strict`](#strict-access), three rules come first: any
+role in `mgmt`, `security` or `shared` takes an admin and lasts one day.
 
 | system | scope | role | approvers | max_days |
 | --- | --- | --- | --- | --- |
@@ -91,9 +115,6 @@ The defaults, in order:
 | aws | mgmt | admin | admin | 1 |
 | aws | * | admin | admin | 7 |
 | aws | protected | * | admin | 30 |
-| aws | mgmt | * | admin | 1 |
-| aws | security | * | admin | 1 |
-| aws | shared | * | admin | 1 |
 | aws | * | * | ops, admin | 30 |
 | github | org | owner | admin | 1 |
 | github | * | admin | admin | 7 |

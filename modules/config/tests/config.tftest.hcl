@@ -130,7 +130,7 @@ run "acme_example_is_valid" {
     condition = join(",", distinct([
       for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}" if c.system == "aws" && contains(["mgmt", "security"], c.scope) && c.role != "admin"
     ])) == "admin/1"
-    error_message = "The organization's and security's accounts: team-admin approves any role, one day at most."
+    error_message = "With strict, team-admin approves any role in the organization's and security's accounts, one day at most."
   }
   assert {
     condition = one([
@@ -153,6 +153,49 @@ run "acme_example_is_valid" {
   assert {
     condition     = output.access.logins["kimlee"] == "kim@acme.com"
     error_message = "GitHub logins map back to people."
+  }
+}
+
+# A setup from before the tighter rules gets nothing taken away by an update.
+run "without_strict_an_update_takes_nothing_away" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/not-strict.yaml"
+  }
+
+  assert {
+    condition     = length(output.ci.apply_workflows) == 0 && join(",", output.ci.apply_subjects) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod"
+    error_message = "The apply roles trust what they always did: any job of the apply environments, a release's too."
+  }
+  assert {
+    condition     = length(output.ci.release_workflows) == 1 && join(",", output.ci.release_subjects) == "repo:acme/app:environment:infra-prod"
+    error_message = "The release role is there to switch to, and accepts only the apply workflow."
+  }
+  assert {
+    condition     = output.github.repos["app"].tag_creation == "anyone" && output.github.release_tags_unguarded
+    error_message = "Without a release app, tag creation stays open and the plan warns."
+  }
+  assert {
+    condition     = join(",", output.google.groups["cf-shared-admin"].members) == "kim@acme.com,lee@acme.com"
+    error_message = "ops keep Cloudflare admin."
+  }
+  assert {
+    condition = one([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}" if c.system == "aws" && c.scope == "security" && c.role == "audit"
+    ]) == "ops+admin/30"
+    error_message = "Grants keep the approvers and length they had."
+  }
+}
+
+run "own_apply_workflows" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/own-apply-workflows.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.ci.apply_workflows) == "test/workflows/.github/workflows/terraform-apply.yml@refs/tags/v*" && join(",", output.ci.release_workflows) == join(",", output.ci.apply_workflows)
+    error_message = "A client's own list counts without strict too."
   }
 }
 
@@ -411,7 +454,7 @@ run "immutable_oidc_subjects" {
     error_message = "With immutable subjects, the CI roles trust the repo's ID-based subject."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test@111/app@222:ref:refs/tags/v*"
+    condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main,repo:test@111/app@222:ref:refs/tags/v*"
     error_message = "Apply trusts main and release tags under the ID-based subject."
   }
   assert {
@@ -455,7 +498,7 @@ run "releases_on_github_free" {
     error_message = "Free has no environments on private repos."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test/app:ref:refs/tags/v*" && output.github.release_tags_unguarded && join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:test/app:ref:refs/heads/main"
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && join(",", output.ci.release_subjects) == "repo:test/app:ref:refs/tags/v*" && output.github.release_tags_unguarded && join(",", output.ci.stacksets["prod"].apply_subjects) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci.stacksets["dev"].apply_subjects) == "repo:test/app:ref:refs/heads/main"
     error_message = "Without environments, prod's apply role trusts release tags and the rest trust main. GitHub can't guard a private repo's tags there, and the plan says so."
   }
 }
@@ -468,7 +511,7 @@ run "moving_from_github_free" {
 
   assert {
     condition = jsonencode([output.ci.apply_subjects, output.ci.release_subjects]) == jsonencode([
-      ["repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main"],
+      ["repo:test/app:environment:infra", "repo:test/app:ref:refs/heads/main", "repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*"],
       ["repo:test/app:environment:infra-prod", "repo:test/app:ref:refs/tags/v*"],
     ])
     error_message = "During the move, the apply and release roles trust both the environments and what it trusted on Free."
@@ -558,7 +601,7 @@ run "lean_setup_is_valid" {
     error_message = "The lean setup keeps prod's guardrails."
   }
   assert {
-    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main" && join(",", output.ci.release_subjects) == "repo:test/app:ref:refs/tags/v*"
+    condition     = join(",", output.ci.apply_subjects) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*"
     error_message = "GitHub Free has no environments on private repos, so apply trusts main, and release tags for prod."
   }
   assert {

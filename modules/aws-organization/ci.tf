@@ -5,7 +5,8 @@
 #                                     and only from ci.plan_workflows
 #   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
 #                                     a release environment's own (infra-prod),
-#                                     and only from ci.apply_workflows
+#                                     and with strict only from
+#                                     ci.apply_workflows
 # Accounts added later get them automatically. An account the client already had
 # gets the same roles from a StackSet of its own (adopted.tf).
 
@@ -38,13 +39,13 @@ locals {
       Condition = {
         StringEquals = { "${local.github_oidc}:aud" = "sts.amazonaws.com" }
         # Like, not Equals: release subjects end in a pattern (refs/tags/v*).
-        # Each role also names the workflows it trusts, whichever run calls
-        # them: a pull request can change its own workflow files, and other jobs
-        # run in the infra environment.
-        StringLike = {
-          "${local.github_oidc}:sub"              = subjects
-          "${local.github_oidc}:job_workflow_ref" = endswith(key, "/plan") ? var.ci.plan_workflows : var.ci.apply_workflows
-        }
+        # A role also names the workflows it trusts, whichever run calls them: a
+        # pull request can change its own workflow files, and other jobs run in
+        # the infra environment. The apply roles do once strict is on.
+        StringLike = merge(
+          { "${local.github_oidc}:sub" = subjects },
+          { for workflows in [endswith(key, "/plan") ? var.ci.plan_workflows : var.ci.apply_workflows] : "${local.github_oidc}:job_workflow_ref" => workflows if length(workflows) > 0 },
+        )
       }
     }]
   } }

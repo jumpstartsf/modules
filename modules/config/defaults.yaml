@@ -7,6 +7,11 @@
 # here. Leave it on: turning it off later moves accounts and changes settings.
 existing_setup: false
 
+# The tighter access rules new setups start with (docs/access-requests.md,
+# "Strict access"). Off by default, so an update never takes away access that a
+# setup from before them relies on. The starter turns it on.
+strict: false
+
 client:
   regions:
     primary: us-west-2
@@ -52,7 +57,7 @@ access:
   ops:
     aws: { dev: admin, prod: readonly, security: audit }
     github: maintain
-    cloudflare: readonly   # admin through a grant, a few days at a time
+    cloudflare: admin
   admin:
     aws: { dev: admin, prod: readonly, shared: admin, security: admin }
     github: admin
@@ -72,9 +77,6 @@ access_policy:
   - { system: aws,        scope: mgmt,      role: admin,       approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: "*",       role: admin,       approvers: [admin],      max_days: 7 }
   - { system: aws,        scope: protected, role: "*",         approvers: [admin],      max_days: 30 }
-  - { system: aws,        scope: mgmt,      role: "*",         approvers: [admin],      max_days: 1 }
-  - { system: aws,        scope: security,  role: "*",         approvers: [admin],      max_days: 1 }
-  - { system: aws,        scope: shared,    role: "*",         approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: "*",       role: "*",         approvers: [ops, admin], max_days: 30 }
   - { system: github,     scope: org,       role: owner,       approvers: [admin],      max_days: 1 }
   - { system: github,     scope: "*",       role: admin,       approvers: [admin],      max_days: 7 }
@@ -464,6 +466,18 @@ scales:
     org: { extra_ous: [Suspended, Sandbox, PolicyStaging], backup_account: true }
     network: { mode: hub }
 
+# What strict: true changes from the defaults. Anything you set in jumpstart.yaml
+# wins.
+strict_settings:
+  # Added to a team's access.
+  access:
+    ops: { cloudflare: readonly }  # admin through a grant, a few days at a time
+  # Rules that come before access_policy's own, unless you wrote your own list.
+  access_policy:
+    - { system: aws,        scope: mgmt,      role: "*",         approvers: [admin],      max_days: 1 }
+    - { system: aws,        scope: security,  role: "*",         approvers: [admin],      max_days: 1 }
+    - { system: aws,        scope: shared,    role: "*",         approvers: [admin],      max_days: 1 }
+
 # What existing_setup: true changes from the defaults. null leaves the setting as
 # it is in your account. Anything you set in jumpstart.yaml wins.
 existing:
@@ -502,8 +516,9 @@ ci:
   plan_workflows:
     - jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*
     - jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*
-  # The only workflow that can sign in with the apply and release roles, which
-  # change things. No other job of the infra environment can.
+  # The only workflow that can sign in with the apply roles, which change
+  # things, once strict is on or you list your own. No other job of the infra
+  # environment can. A release's own role always asks for it.
   apply_workflows:
     - jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*
   # Checks every pull request to the infra repo must pass. "access / approval"
@@ -607,10 +622,10 @@ github:
     block_force_push: true
     block_deletion: true
     required_checks: []
-  # Nobody can move or delete a release tag. Only the release app
-  # (release_app_id) can create one, in the repos that make releases. Without
-  # it, only organization owners can, in the repos where a release tag deploys
-  # something. bypass_app_ids
+  # Nobody can move or delete a release tag. Once release_app_id is set, only
+  # that app can create one, in the repos that make releases. Without it, and
+  # with strict on, only organization owners can, in the repos where a release
+  # tag deploys something. bypass_app_ids
   # lists other apps that may create, move and delete them in every repo, and
   # GitHub refuses one that isn't installed on all of them.
   tag_ruleset:
