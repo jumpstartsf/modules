@@ -66,7 +66,8 @@ Its tokens last an hour.
 ### Jumpstart-sf Write (optional)
 
 Install it if you want Jumpstart to open pull requests in your repos: the changes you
-ask for, and managed upkeep, which fixes vulnerable libraries and images. Everything else works
+ask for, and managed upkeep, which fixes vulnerable libraries and images and moves you to
+[new releases of Jumpstart's code](updates.md). Everything else works
 without it. [Install Jumpstart-sf Write](https://github.com/apps/jumpstart-sf-write/installations/new),
 choose "Only select repositories", then the repo that holds `infra/`, any repo
 with a lock file or a Dockerfile, and any repo whose jobs run on your own machines.
@@ -76,10 +77,12 @@ with a lock file or a Dockerfile, and any repo whose jobs run on your own machin
 | Metadata | Read | Required by GitHub |
 | Contents | Write | Pushing a branch for a pull request, and [moving waiting jobs to GitHub's runners](runners.md#when-none-of-your-machines-is-free) |
 | Pull requests | Write | Opening the pull requests you ask for, such as [SOC 2 enforcement](soc2.md) or the [SIEM](siem.md), and the ones that [fix a vulnerable library or image](dev-setup.md), with their labels |
+| Workflows | Write | Only for the pull request that moves Jumpstart's workflows to [a new release](updates.md), because GitHub asks for it to change any file in `.github/workflows` |
 
-It can't change your workflows, where your credentials are used, and branch
-protection stops it from merging its own pull requests. Jumpstart asks GitHub for a
-new token for each change, for that one repo and only the permissions it needs.
+Branch protection stops it from merging its own pull requests, and its pull requests
+can't sign in to AWS from a workflow that isn't Jumpstart's. Jumpstart asks GitHub for a
+new token for each change, for that one repo and only the permissions it needs. The app's
+key is in AWS KMS, which signs for Jumpstart's API and never gives the key out.
 
 ## AWS monitoring
 

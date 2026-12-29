@@ -5,9 +5,8 @@
 # TF_VAR_google_idp_client_secret.
 #   terraform init -backend-config=backend.hcl
 #
-# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref=v1 takes
-# every 1.x release on the next plan. Your settings come from
-# ../../jumpstart.yaml.
+# JUMPSTART_OWNER is the GitHub owner of Jumpstart's modules. ?ref= names the
+# release this runs. Your settings come from ../../jumpstart.yaml.
 
 terraform {
   required_version = ">= 1.10"
