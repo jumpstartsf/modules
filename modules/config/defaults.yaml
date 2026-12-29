@@ -317,8 +317,9 @@ monitoring_hub:
     audience: sts.amazonaws.com
     ingest_url: null               # https://<console host>/api/public/ingest/sns; null: no push
     # A KMS key that signs as a GitHub App, $1 a month. The API can use it, and
-    # nobody can read it. It is made empty: import the app's key into it.
-    github_app_key: false
+    # nobody can read it. 0: none. 1 makes an empty one, to import the app's key
+    # into. A KMS key takes one key ever, so to replace it, raise the number.
+    github_app_key: 0
 
 # ---- SIEM ----------------------------------------------------------------------
 # Security alerts and person search across your systems (docs/siem.md). Used

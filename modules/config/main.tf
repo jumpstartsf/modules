@@ -907,7 +907,7 @@ locals {
       !local.monitoring_console_in.enabled ? [] : concat(
         can(regex("^https://[a-z0-9.-]+(/[A-Za-z0-9._/-]*)?$", try(tostring(local.monitoring_console_in.issuer), ""))) ? [] : ["monitoring_hub.console.issuer must be an https URL, like https://console.example.com/api/public/oidc"],
         try(local.monitoring_console_in.ingest_url, null) == null || can(regex("^https://", try(tostring(local.monitoring_console_in.ingest_url), ""))) ? [] : ["monitoring_hub.console.ingest_url must be an https URL"],
-        contains([true, false], local.monitoring_console_in.github_app_key) ? [] : ["monitoring_hub.console.github_app_key must be true or false"],
+        can(regex("^[0-9]{1,3}$", tostring(local.monitoring_console_in.github_app_key))) ? [] : ["monitoring_hub.console.github_app_key must be a number: 0 for none, 1 for the first key"],
       ),
       flatten([for k, c in local.monitoring_hub_in.clients : concat(
         can(regex("^o-[a-z0-9]{10,32}$", try(c.org_id, ""))) ? [] : ["monitoring_hub.clients.${k}: org_id must look like o-abcd123456"],

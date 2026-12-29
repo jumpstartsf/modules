@@ -29,4 +29,4 @@ monitoring_hub:
     enabled: true
     issuer: https://console.jumpstart.example/api/public/oidc/
     ingest_url: https://console.jumpstart.example/api/public/ingest/sns
-    github_app_key: true
+    github_app_key: 1

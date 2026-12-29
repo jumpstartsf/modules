@@ -283,8 +283,13 @@ resource "aws_iam_role_policy" "console" {
 # The key of the GitHub App that the API opens pull requests with. The API asks
 # KMS to sign and never sees the key, so nobody can copy it from there. The app's
 # key is imported by hand, never through Terraform, whose state would keep it.
+# A KMS key takes one key ever, so each new one gets a KMS key of its own.
+locals {
+  github_keys = toset([for n in [tostring(try(local.console.github_key, 0))] : n if n != "0"])
+}
+
 resource "aws_kms_external_key" "github" {
-  count       = try(local.console.github_key, false) ? 1 : 0
+  for_each    = local.github_keys
   description = "Signs as the GitHub App that Jumpstart's API opens pull requests with."
   key_spec    = "RSA_2048"
   key_usage   = "SIGN_VERIFY"
@@ -312,13 +317,13 @@ resource "aws_kms_external_key" "github" {
 }
 
 resource "aws_kms_alias" "github" {
-  count         = length(aws_kms_external_key.github)
+  count         = length(local.github_keys)
   name          = var.hub.github_key
-  target_key_id = aws_kms_external_key.github[0].id
+  target_key_id = one(values(aws_kms_external_key.github)[*].id)
 }
 
 resource "aws_iam_role_policy" "console_github" {
-  count = length(aws_kms_external_key.github)
+  count = length(local.github_keys)
   name  = "sign-as-github-app"
   role  = aws_iam_role.console[0].id
   policy = jsonencode({
@@ -326,7 +331,7 @@ resource "aws_iam_role_policy" "console_github" {
     Statement = [{
       Effect    = "Allow"
       Action    = "kms:Sign"
-      Resource  = aws_kms_external_key.github[0].arn
+      Resource  = values(aws_kms_external_key.github)[*].arn
       Condition = { StringEquals = { "kms:SigningAlgorithm" = "RSASSA_PKCS1_V1_5_SHA_256" } }
     }]
   })
