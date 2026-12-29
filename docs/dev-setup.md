@@ -153,13 +153,13 @@ the app without the dev container, and scans the packages it ships.
 - **On `main`,** a High or Critical that a change added stops the deploy. One
   published later is a warning for 2 days (Critical) or 7 days (High) first, so
   it doesn't stop work the day it appears.
-- **System packages come from the base image.** `main` is rebuilt every day until the
-  base image has the fix. If it still hasn't when the days run out, the build installs
-  the fixed package itself, warns, and lists it in the run's summary, so work doesn't
-  stop. The same run works out the change to your Dockerfile, which Jumpstart opens as a
-  pull request, so the code matches the image again once you merge it. To never have the
-  build patch an image, pass `patch_system_packages: never` to `container-build`. You
-  still get the pull request.
+- **System packages come from the base image.** When a build of `main` finds one with a
+  fix, it builds again without the layer cache. If the image still needs the fix, the same
+  run works out a change to your Dockerfile and tries it, and Jumpstart opens that as a
+  pull request. If you haven't merged it when the days run out, the build installs the
+  fixed package itself, warns, and lists it in the run's summary, so work doesn't stop. To
+  never have the build patch an image, pass `patch_system_packages: never` to
+  `container-build`. You still get the pull request.
 - **Libraries come as a pull request too.** A build of `main` that finds a new one works
   out the update right away, and `security-fix.yml` looks at every lock file on `main`
   every 6 hours.
@@ -169,7 +169,8 @@ the app without the dev container, and scans the packages it ships.
   change fixes is an alert too. This needs the
   [Jumpstart-sf Write app](monitoring.md#jumpstart-sf-write-optional) on the repo.
   Without it, the run's summary lists the changes.
-- **Every day,** `image-rescan.yml` looks for new ones in container images. It rebuilds `main`
+- **Every day,** `image-rescan.yml` looks for new ones in each image that `main` hasn't built
+  in the last 24 hours. It rebuilds `main`
   when a system package has the fix, and fails with the library's name when a
   lock file needs changing.
 
