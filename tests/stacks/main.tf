@@ -284,6 +284,10 @@ output "plan_workflows" {
   value = module.bootstrap.plan_workflows
 }
 
+output "apply_workflows" {
+  value = module.bootstrap.apply_workflows
+}
+
 output "trusted_subjects" {
   value = module.bootstrap.trusted_subjects
 }

@@ -52,7 +52,7 @@ access:
   ops:
     aws: { dev: admin, prod: readonly, security: audit }
     github: maintain
-    cloudflare: admin
+    cloudflare: readonly   # admin through a grant, a few days at a time
   admin:
     aws: { dev: admin, prod: readonly, shared: admin, security: admin }
     github: admin
@@ -72,6 +72,9 @@ access_policy:
   - { system: aws,        scope: mgmt,      role: admin,       approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: "*",       role: admin,       approvers: [admin],      max_days: 7 }
   - { system: aws,        scope: protected, role: "*",         approvers: [admin],      max_days: 30 }
+  - { system: aws,        scope: mgmt,      role: "*",         approvers: [admin],      max_days: 1 }
+  - { system: aws,        scope: security,  role: "*",         approvers: [admin],      max_days: 1 }
+  - { system: aws,        scope: shared,    role: "*",         approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: "*",       role: "*",         approvers: [ops, admin], max_days: 30 }
   - { system: github,     scope: org,       role: owner,       approvers: [admin],      max_days: 1 }
   - { system: github,     scope: "*",       role: admin,       approvers: [admin],      max_days: 7 }
@@ -499,6 +502,10 @@ ci:
   plan_workflows:
     - jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*
     - jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*
+  # The only workflow that can sign in with the apply and release roles, which
+  # change things. No other job of the infra environment can.
+  apply_workflows:
+    - jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*
   # Checks every pull request to the infra repo must pass. "access / approval"
   # checks access grants, and "secrets / scan" looks for secrets. For other
   # repos, use github.repos.<repo>.required_checks.
@@ -506,12 +513,15 @@ ci:
   # Where CI jobs run (docs/runners.md). Jobs come in classes:
   #   light      short scripts: access checks, releases, reports
   #   check      secret scans; runs with light unless it has its own label
-  #   terraform  applies and nightly plans
+  #   terraform  nightly plans and drift reports without Google sign-in, and
+  #              plan's jobs when plan has no label of its own
   #   plan       pull requests' plans and module tests; runs with terraform
   #              unless it has its own label
   #   docker     image scans and deploys
   #   build      image builds, native arm64
-  # A class with no label runs on GitHub's runners. If none of your own
+  # A class with no label runs on GitHub's runners. So does every job that can
+  # write or sign in as more than a reader, such as applies, whatever is set
+  # here, unless its workflow's runner input names a machine. If none of your own
   # machines takes a job within 5 minutes, it moves to GitHub's. Public repos
   # never use your machines.
   runners:
@@ -534,7 +544,7 @@ ci:
       image: aws/codebuild/amazonlinux-aarch64-lambda-standard:nodejs20
       log_retention_days: 30
     onprem:
-      # Class -> pool, for example { terraform: linux, docker: linux }.
+      # Class -> pool, for example { plan: linux, docker: linux }.
       classes: {}
       # name -> { os: macos | linux, runtime: tart | vetu | docker, image, cpu,
       # memory_mb, disk_gb, idle, max, worker_labels }.
@@ -597,13 +607,15 @@ github:
     block_force_push: true
     block_deletion: true
     required_checks: []
-  # Nobody can move or delete a release tag. Once release_app_id is set, only
-  # that app can create one, in the repos that make releases. bypass_app_ids
+  # Nobody can move or delete a release tag. Only the release app
+  # (release_app_id) can create one, in the repos that make releases. Without
+  # it, only organization owners can, in the repos where a release tag deploys
+  # something. bypass_app_ids
   # lists other apps that may create, move and delete them in every repo, and
   # GitHub refuses one that isn't installed on all of them.
   tag_ruleset:
     patterns: ["v*"]
-    restrict_creation: null        # null: true once release_app_id is set
+    restrict_creation: null        # null: as above. false lets anyone with write access release
     bypass_app_ids: []
   release_app_id: null             # the GitHub App the release workflow tags with (its numeric app ID)
 

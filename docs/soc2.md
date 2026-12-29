@@ -190,7 +190,7 @@ Nobody should sign off on their own access alone. If your admin team is one pers
 in the pull request, which records the exception.
 
 It uses the same GitHub App as `infra-access-cleanup.yml` (`ACCESS_AGENT_CLIENT_ID` and
-`ACCESS_AGENT_APP_KEY`).
+`ACCESS_AGENT_APP_KEY`, in the `access` environment).
 
 ## GuardDuty
 

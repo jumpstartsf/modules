@@ -141,11 +141,11 @@ check "two_factor_required" {
   }
 }
 
-# Without a release app, anyone with write access can release.
+# Tag creation is unlocked, or GitHub Free can't lock it.
 check "release_tags_guarded" {
   assert {
     condition     = !local.gh.release_tags_unguarded
-    error_message = "Anyone with write access can create a release tag, and a release tag deploys to production. Create the release GitHub App and set github.release_app_id (docs/releases.md)."
+    error_message = "Anyone with write access can create a release tag, and a release tag deploys to production. On GitHub Free, only a public repo can be protected; otherwise remove github.tag_ruleset.restrict_creation: false (docs/releases.md)."
   }
 }
 
@@ -414,7 +414,7 @@ resource "github_repository_ruleset" "default_branch" {
 }
 
 # Release tags can't be moved or deleted, and only the apps that may release
-# can create one.
+# can create one. Without such an app, only organization owners can (tag_owners).
 resource "github_repository_ruleset" "tags" {
   for_each    = length(local.tags.patterns) > 0 ? local.ruled_repos : {}
   name        = "gh-${each.key}-release-tags-ruleset"
@@ -430,7 +430,7 @@ resource "github_repository_ruleset" "tags" {
   }
 
   rules {
-    creation         = try(local.tags.restrict_creation, false)
+    creation         = each.value.tag_creation == "apps"
     update           = true
     deletion         = true
     non_fast_forward = true
@@ -443,6 +443,32 @@ resource "github_repository_ruleset" "tags" {
       actor_type  = "Integration"
       bypass_mode = "always"
     }
+  }
+}
+
+# A ruleset of its own, so owners can create a release tag but still not move
+# or delete one.
+resource "github_repository_ruleset" "tag_owners" {
+  for_each    = length(local.tags.patterns) > 0 ? { for n, r in local.ruled_repos : n => r if r.tag_creation == "owners" } : {}
+  name        = "gh-${each.key}-release-tag-creation-ruleset"
+  repository  = github_repository.this[each.key].name
+  target      = "tag"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = [for p in local.tags.patterns : "refs/tags/${p}"]
+      exclude = []
+    }
+  }
+
+  rules {
+    creation = true
+  }
+
+  bypass_actors {
+    actor_type  = "OrganizationAdmin"
+    bypass_mode = "always"
   }
 }
 

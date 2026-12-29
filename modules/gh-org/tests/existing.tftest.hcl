@@ -33,7 +33,6 @@ run "keeps_what_was_there" {
     github      = run.config.github
     account_ids = {}
   }
-  expect_failures = [check.release_tags_guarded]
 
   assert {
     condition     = length(github_organization_settings.this) == 0
@@ -67,7 +66,6 @@ run "org_settings_change_only_what_they_name" {
     github      = merge(run.config.github, { manage_org_settings = true, org_settings = merge(run.config.github.org_settings, { base_permission = "read" }) })
     account_ids = {}
   }
-  expect_failures = [check.release_tags_guarded]
 
   assert {
     condition     = github_organization_settings.this[0].default_repository_permission == "read" && github_organization_settings.this[0].members_can_create_public_repositories

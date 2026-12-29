@@ -221,8 +221,8 @@ run "acme_applies" {
     error_message = "The state bucket is named aws-mgmt-tfstate-<account id>-s3."
   }
   assert {
-    condition     = join(",", output.trusted_subjects.apply) == "repo:acme/app:environment:infra,repo:acme/app:environment:infra-prod"
-    error_message = "The management account's apply role (it holds all state) trusts only the apply environments of the code repo."
+    condition     = join(",", output.trusted_subjects.apply) == "repo:acme/app:environment:infra" && join(",", output.trusted_subjects.release) == "repo:acme/app:environment:infra-prod"
+    error_message = "The management account's apply role (it holds all state) trusts only main's apply environment. A release has a role of its own."
   }
   assert {
     condition     = join(",", output.ci_apply_subjects["prod"]) == "repo:acme/app:environment:infra-prod" && join(",", output.ci_apply_subjects["dev"]) == "repo:acme/app:environment:infra"
@@ -235,6 +235,10 @@ run "acme_applies" {
   assert {
     condition     = length(output.plan_workflows) == 2 && alltrue([for w in output.plan_workflows : can(regex("^jumpstartsf/reusable-workflows/\\.github/workflows/(terraform-plan|drift-report)\\.yml@refs/tags/v\\*$", w))])
     error_message = "The plan role trusts only the plan and drift workflows, at a release tag."
+  }
+  assert {
+    condition     = output.apply_workflows == tolist(["jumpstartsf/reusable-workflows/.github/workflows/terraform-apply.yml@refs/tags/v*"])
+    error_message = "The apply and release roles trust only the apply workflow, at a release tag."
   }
   assert {
     condition     = alltrue([for k, v in output.scp_bytes : v < 5120])
@@ -344,7 +348,7 @@ run "lean_applies" {
     error_message = "The lean setup builds an Aurora Serverless database and the web service in each env."
   }
   assert {
-    condition     = join(",", output.trusted_subjects.apply) == "repo:test/app:ref:refs/heads/main,repo:test/app:ref:refs/tags/v*" && join(",", output.ci_apply_subjects["prod"]) == "repo:test/app:ref:refs/tags/v*"
+    condition     = join(",", output.trusted_subjects.apply) == "repo:test/app:ref:refs/heads/main" && join(",", output.trusted_subjects.release) == "repo:test/app:ref:refs/tags/v*" && join(",", output.ci_apply_subjects["prod"]) == "repo:test/app:ref:refs/tags/v*"
     error_message = "On GitHub Free the apply roles trust main, and prod's only release tags."
   }
 }

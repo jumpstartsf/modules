@@ -74,6 +74,9 @@ locals {
     environment = local.ci_settings.environment
     plan_role   = "aws-mgmt-terraform-plan-role"
     apply_role  = "aws-mgmt-terraform-apply-role"
+    # What a release signs in to the management account as. It reaches only its
+    # own environments' state, never the organization.
+    release_role = "aws-mgmt-terraform-release-role"
     # Each environment that deploys from release tags applies its infra from a
     # GitHub environment of its own.
     release_environments = { for e in local.release_envs : e => "${local.ci_settings.environment}-${e}" }
@@ -86,7 +89,12 @@ locals {
     ]
     # The plan roles also trust only these workflows, whichever run calls them.
     plan_workflows = local.ci_settings.plan_workflows
-    apply_subjects = local.ci_repo == null ? [] : concat(local.ci_main_subjects, flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
+    # The apply and release roles, too.
+    apply_workflows  = local.ci_settings.apply_workflows
+    apply_subjects   = local.ci_main_subjects
+    release_subjects = distinct(flatten([for e in local.release_envs : local.ci_release_subjects[e]]))
+    # State keys end in the environment (envs/prod, services/api/prod).
+    release_state_keys = [for e in local.release_envs : "*/${e}/*"]
     # Every account has a plan and an apply role, named by its scope. The
     # management account's come from aws-bootstrap.
     accounts = { for k, a in local.accounts : k => {
@@ -1030,6 +1038,9 @@ locals {
     for s in values(local.deployed) : s.repo == name && anytrue([for e in s.envs : contains(local.release_envs, e)])
   ])]
 
+  # The repos where a release tag deploys something.
+  tag_deploy_repos = distinct(concat(local.releasing_repos, length(local.release_envs) > 0 && try(local.ci_settings.repo, null) != null ? [local.ci_settings.repo] : []))
+
   # Each GitHub environment's variables: the account and region it works in.
   region_variables = { AWS_REGION = local.client.regions.primary }
   mgmt_account     = one([for k, a in local.accounts : k if a.scope == "mgmt"])
@@ -1043,7 +1054,8 @@ locals {
     account_variables = { AWS_ACCOUNT_ID = local.mgmt_account }
   }
   # GitHub environments per repo. On the infra repo: infra, and infra-<env> for
-  # each environment that deploys from release tags. On a service's repo: each
+  # each environment that deploys from release tags, and access, for the key of
+  # the app that opens access pull requests. On a service's repo: each
   # environment it deploys to, and release, for the release app's key. Each
   # accepts main only, or release tags only. None on GitHub Free's private
   # repos.
@@ -1052,6 +1064,7 @@ locals {
       name == try(local.ci_settings.repo, null) ? merge(
         { (local.ci_settings.environment) = merge(local.infra_environment, { branches = ["main"], tags = [] }) },
         { for e, ge in local.ci.release_environments : ge => merge(local.infra_environment, { branches = [], tags = local.github.tag_ruleset.patterns }) },
+        { access = { branches = ["main"], tags = [], variables = {}, account_variables = {} } },
       ) : {},
       contains(local.releasing_repos, name) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
       { for env in distinct(flatten([for s in values(local.deployed) : s.envs if s.repo == name])) : env => (
@@ -1093,6 +1106,13 @@ locals {
       [for n in sort(keys(local.deployed)) : "${n} ready" if local.service_repo[n] == name],
     ))
     environments = local.github_environments[name]
+    # Who can create its release tags: anyone who can push, the apps in
+    # tag_app_ids, or organization owners.
+    tag_creation = (
+      !coalesce(local.github.tag_ruleset.restrict_creation, local.github.release_app_id != null || contains(local.tag_deploy_repos, name)) ? "anyone"
+      : local.github.release_app_id != null || length(local.github.tag_ruleset.bypass_app_ids) > 0 ? "apps"
+      : "owners"
+    )
     # The apps that may create, move and delete its release tags. GitHub accepts
     # only apps that are installed on the repo.
     tag_app_ids = distinct(concat(
@@ -1122,14 +1142,12 @@ locals {
   github_out = merge(local.github, {
     existing      = local.existing_setup
     billing_email = replace(local.github.billing_email, "{domain}", local.client.domain)
-    # Once the release app is set, only it creates release tags.
-    tag_ruleset = merge(local.github.tag_ruleset, {
-      restrict_creation = (local.github.tag_ruleset.restrict_creation == null
-        ? local.github.release_app_id != null
-      : local.github.tag_ruleset.restrict_creation)
-    })
-    # Without a release app, anyone with write access can release.
-    release_tags_unguarded = length(local.release_envs) > 0 && local.github.release_app_id == null
+    # Whether anyone with write access can release: tag creation is unlocked, or
+    # it is a private repo on GitHub Free, which has no rules there.
+    release_tags_unguarded = length(local.release_envs) > 0 && anytrue([
+      for name, r in local.github_repos : r.tag_creation == "anyone" || (local.github.plan == "free" && r.visibility != "public")
+      if contains(local.tag_deploy_repos, name)
+    ])
     # With SOC 2 enforced, the org must require two-factor authentication.
     soc2_enforced = local.soc2_mode == "enforced"
     teams = { for slug, t in local.github_teams : slug => merge(t, {
@@ -1573,6 +1591,9 @@ locals {
     ? [] : ["ci.repo ${try(local.ci_settings.repo, "")} must be listed under github.repos, so its rules and required checks are managed"],
     try(length(local.ci_settings.plan_workflows) > 0, false) ? [] : ["ci.plan_workflows must list at least one workflow, or nothing can plan"],
     [for w in try(tolist(local.ci_settings.plan_workflows), []) : "ci.plan_workflows: ${w} must name one workflow at a tag or branch, like acme/workflows/.github/workflows/terraform-plan.yml@refs/tags/v*"
+    if !can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(tags|heads)/[^*?]+\\*?$", w))],
+    try(length(local.ci_settings.apply_workflows) > 0, false) ? [] : ["ci.apply_workflows must list at least one workflow, or nothing can apply"],
+    [for w in try(tolist(local.ci_settings.apply_workflows), []) : "ci.apply_workflows: ${w} must name one workflow at a tag or branch, like acme/workflows/.github/workflows/terraform-apply.yml@refs/tags/v*"
     if !can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(tags|heads)/[^*?]+\\*?$", w))],
     local.github.moving_from_free && local.github.plan == "free" ? ["moving_from_free goes with the plan you move to: set plan: team or enterprise too"] : [],
     [for name, r in local.github.repos : "${name}: visibility must be private, public or internal" if !contains(["private", "public", "internal"], try(r.visibility, "private"))],
