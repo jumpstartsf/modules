@@ -70,7 +70,9 @@ release.
   and branch rules.
 - **Cloudflare:** domains and their DNS records, Pages, Workers, storage, tunnels,
   Access and members.
-- **Google:** users and groups in your domain.
+- **Google:** users and groups in your domain. Someone added by hand to one of
+  Jumpstart's groups counts as a change instead, also in a group that should be
+  empty.
 
 What AWS or another service makes for itself is left out: default networks,
 service roles, log groups under `/aws/`, and what a CloudFormation stack made

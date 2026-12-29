@@ -191,6 +191,63 @@ run "existing_zone_keeps_its_settings" {
   }
 }
 
+run "zone" {
+  module {
+    source = "../../modules/config"
+  }
+  variables {
+    config_file = "fixtures/saml.yaml"
+  }
+}
+
+run "hsts_off_is_turned_off" {
+  command = plan
+  module {
+    source = "../../modules/cf-account"
+  }
+  variables {
+    cloudflare = run.zone.cloudflare
+    domain     = "test.example"
+  }
+
+  assert {
+    condition     = !cloudflare_zone_setting.hsts[0].value.strict_transport_security.enabled
+    error_message = "hsts: false turns it off. Without the resource, Cloudflare keeps whatever was set last."
+  }
+}
+
+run "hsts_on" {
+  command = plan
+  module {
+    source = "../../modules/cf-account"
+  }
+  variables {
+    cloudflare = merge(run.zone.cloudflare, { zone_security = merge(run.zone.cloudflare.zone_security, { hsts = true }) })
+    domain     = "test.example"
+  }
+
+  assert {
+    condition     = cloudflare_zone_setting.hsts[0].value.strict_transport_security.enabled && cloudflare_zone_setting.hsts[0].value.strict_transport_security.max_age == 31536000
+    error_message = "hsts: true turns it on for a year."
+  }
+}
+
+run "hsts_left_alone" {
+  command = plan
+  module {
+    source = "../../modules/cf-account"
+  }
+  variables {
+    cloudflare = merge(run.zone.cloudflare, { zone_security = merge(run.zone.cloudflare.zone_security, { hsts = null }) })
+    domain     = "test.example"
+  }
+
+  assert {
+    condition     = length(cloudflare_zone_setting.hsts) == 0
+    error_message = "A domain that was there first keeps its own setting."
+  }
+}
+
 run "apps_on_workers" {
   command = apply
   variables {

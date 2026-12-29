@@ -33,8 +33,8 @@ run "acme_google" {
     error_message = "Engineers are developers in dev."
   }
   assert {
-    condition     = !contains(keys(googleworkspace_group_members.this), "aws-prod-admin")
-    error_message = "A lapsed grant leaves nobody holding prod admin."
+    condition     = length(googleworkspace_group_members.this["aws-prod-admin"].members) == 0
+    error_message = "A lapsed grant leaves nobody holding prod admin, and whoever is added by hand is removed."
   }
   assert {
     condition     = alltrue([for s in googleworkspace_group_settings.this : !s.allow_external_members && s.who_can_join == "INVITED_CAN_JOIN"])

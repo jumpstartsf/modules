@@ -481,6 +481,7 @@ existing:
     always_use_https: null
     automatic_https_rewrites: null
     dnssec: null
+    hsts: null
     bot_fight_mode: null
 
 # CI/CD on GitHub Actions. It signs in to AWS with GitHub OIDC, so there are no
@@ -640,7 +641,7 @@ cloudflare:
     always_use_https: true
     automatic_https_rewrites: true
     dnssec: true
-    hsts: false                    # turn on after a week of clean traffic
+    hsts: false                    # turn on after a week of clean traffic; browsers that saw it keep to HTTPS for a year, even once it's off
     bot_fight_mode: true
 
 tags:

@@ -130,9 +130,11 @@ resource "googleworkspace_group_settings" "this" {
   }
 }
 
-# Members added by hand are removed on the next apply.
+# Members added by hand are removed on the next apply, also from a group that
+# should have none, such as admin in production. In an existing setup, a group
+# with nobody in jumpstart.yaml is left alone.
 resource "googleworkspace_group_members" "this" {
-  for_each = { for k, g in var.google.groups : k => g if length(g.members) > 0 }
+  for_each = { for k, g in var.google.groups : k => g if length(g.members) > 0 || !try(var.google.existing, false) }
   group_id = googleworkspace_group.this[each.key].id
 
   dynamic "members" {
