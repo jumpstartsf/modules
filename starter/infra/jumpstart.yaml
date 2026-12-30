@@ -46,6 +46,12 @@ client:
   prefix: <prefix>          # 2-10 chars, lowercase, never changes
   domain: <client domain>
 
+# Plain names on the AWS sign-in page, like Prod-View-Data (Jumpstart's
+# docs/access-requests.md, "Sign-in names"). Changing this later signs everyone
+# out of AWS once.
+aws:
+  friendly_sign_in: true
+
 identity:
   provider: google-workspace   # or cloud-identity-free: $0, no Gmail
   customer_id: <Workspace customer ID>

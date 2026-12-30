@@ -63,3 +63,18 @@ run "only_deploys_add_images" {
     error_message = "Terraform keeps managing the registry, and others can't."
   }
 }
+
+run "friendly_admins_manage_the_registry" {
+  command = apply
+  variables {
+    service  = merge(run.config.apps.services["dev/api"], { database = null, cache = null, admin_permission_set = "Dev-Admin" })
+    platform = merge(var.platform, { deploy_infra_role_arn = "arn:aws:iam::111111111111:role/mock" })
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_ecr_repository_policy.this.policy).Statement : contains(s.Condition.ArnNotLike["aws:PrincipalArn"], "arn:aws:iam::111111111111:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_Dev-Admin_*") if s.Effect == "Deny" && contains(flatten([s.Action]), "ecr:SetRepositoryPolicy")
+    ])
+    error_message = "The environment's admins manage the registry under their friendly name too."
+  }
+}

@@ -67,7 +67,14 @@ run "acme_example_is_valid" {
   }
   assert {
     condition     = !contains(output.aws.permission_sets["aws-prod-readonly-ps"].policies, "ReadOnlyAccess")
-    error_message = "Standing access to production shows no files, tables or logs."
+    error_message = "Read-only access to production shows no files, tables or logs."
+  }
+  assert {
+    condition = (
+      join(",", output.aws.groups["aws-prod-data"].members) == "lee@acme.com" && !contains(output.aws.groups["aws-prod-readonly"].members, "lee@acme.com")
+      && contains(output.aws.groups["aws-prod-readonly"].members, "ana@acme.com") && output.aws.permission_sets["aws-prod-data-ps"].deny_secrets
+    )
+    error_message = "Only the admin team always sees production's files, tables and logs, and never its secrets."
   }
   assert {
     condition = one([
@@ -688,6 +695,47 @@ run "rejects_standing_prod_admin" {
   command = plan
   variables {
     config_file = "tests/fixtures/standing-prod-admin.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_standing_prod_data_outside_the_admin_team" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/standing-prod-data.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "friendly_sign_in_names" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/friendly-sign-in.yaml"
+  }
+  assert {
+    condition = length(setsubtract([
+      "Prod-View-Settings", "Prod-View-Data", "Prod-Temporary-Admin", "EuProd-Temporary-Admin", "Dev-Admin", "Dev-Developer", "Dev-Customer-support",
+      "Security-Admin", "Security-Audit", "Management-View", "Management-Billing", "Management-Temporary-Admin", "Sandbox-Developer",
+    ], keys(output.aws.permission_sets))) == 0 && length([for n in keys(output.aws.permission_sets) : n if startswith(n, "aws-")]) == 0
+    error_message = "The AWS sign-in page shows what each choice is: ${join(", ", keys(output.aws.permission_sets))}."
+  }
+  assert {
+    condition = (
+      output.aws.assignments["aws-prod-data/prod-workloads"].permission_set == "Prod-View-Data" && contains(keys(output.google.groups), "aws-prod-data")
+      && output.aws.sandbox.permission_set == "Sandbox-Developer" && output.apps.services["prod/api"].admin_permission_set == "Prod-Temporary-Admin"
+    )
+    error_message = "Groups keep their names, and everything that names a permission set follows."
+  }
+  assert {
+    condition     = jsonencode(output.monitoring_hub.reader_permission_sets) == jsonencode(["Security-Admin"])
+    error_message = "monitoring_hub finds a permission set by its technical name too."
+  }
+}
+
+run "rejects_shared_sign_in_names" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/friendly-sign-in-shared.yaml"
   }
   expect_failures = [output.client]
 }

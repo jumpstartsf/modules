@@ -9,7 +9,8 @@ Use one to try a new AWS service, test a Terraform change by hand, or build a
 throwaway demo. What works goes to dev through a pull request.
 
 A sandbox is called `<prefix>-sandbox-<name>`, and only its owner can sign in to
-it. It's in the AWS access portal next to dev, as `aws-sandbox-developer-ps`,
+it. It's in the AWS access portal next to dev, as `Sandbox-Developer`
+(`aws-sandbox-developer-ps` without [friendly names](access-requests.md#sign-in-names)),
 with the same rights engineers have in dev. Your organization's guardrails
 apply, allowed regions included.
 

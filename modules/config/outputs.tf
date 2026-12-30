@@ -24,7 +24,7 @@ output "client" {
   }
   precondition {
     condition     = length(local.standing_protected_access) == 0
-    error_message = "Protected environments only take readonly in the access matrix; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
+    error_message = "Protected environments only take readonly in the access matrix, and data for the teams in github.owners; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
   }
   precondition {
     condition     = length(local.standing_mgmt_access) == 0
@@ -60,7 +60,15 @@ output "client" {
   }
   precondition {
     condition     = length(local.long_permission_sets) == 0
-    error_message = "Permission set names (aws-<env>-<role>-ps) must be 32 characters or fewer; shorten the environment or role name: ${join(", ", local.long_permission_sets)}."
+    error_message = "Permission set names (aws-<env>-<role>-ps, or <Env>-<display> with aws.friendly_sign_in) must be 32 characters or fewer; shorten the environment, the role or its display name: ${join(", ", local.long_permission_sets)}."
+  }
+  precondition {
+    condition     = length(local.shared_names) == 0
+    error_message = "With aws.friendly_sign_in, every AWS sign-in name must be different. Change a role's display name under aws.roles: ${join(", ", local.shared_names)}."
+  }
+  precondition {
+    condition     = contains([true, false], local.aws_settings.friendly_sign_in)
+    error_message = "aws.friendly_sign_in must be true or false."
   }
   precondition {
     condition     = contains(["free", "team", "enterprise"], local.github.plan)

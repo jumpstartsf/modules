@@ -1,0 +1,6 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+aws:
+  friendly_sign_in: true
+  roles:
+    data: { display: View-Settings, policies: [ReadOnlyAccess], session: PT4H }

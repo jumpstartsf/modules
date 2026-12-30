@@ -36,13 +36,14 @@ latest commit that says `approve access`.
 
 | Role | Sees | In production |
 | --- | --- | --- |
-| `readonly` | Every setting, metric and alarm. No files, tables, logs or secrets | Always, for engineers, ops and admins |
-| `data` | Also files, tables and logs, which can hold customer data. No secrets | With a grant that an admin approves, for up to 7 days |
+| `readonly` | Every setting, metric and alarm. No files, tables, logs or secrets | Always, for engineers and ops |
+| `data` | Also files, tables and logs, which can hold customer data. No secrets | Always, for admins. Others with a grant that an admin approves, for up to 7 days |
 | `audit` | Settings, files and logs. No secrets. For the security account, where the audit logs are | No |
 | `view` | What `readonly` sees, and the bill | No |
 
 `developer` and `admin` can read everything in the accounts they are for. To let a team
-read more or less, change the role's `policies` under `aws.roles`.
+read more or less, change the role's `policies` under `aws.roles`. To make admins ask for a
+grant too, set `prod: readonly` for `admin` under `access`.
 
 ## Strict access
 
@@ -69,6 +70,40 @@ things first, so nothing is locked out:
 2. Your apply jobs call Jumpstart's `terraform-apply.yml` at a release, such as `@v1`.
    If you run a copy, list it under `ci.apply_workflows`.
 3. No open grant on those accounts lasts longer than a day.
+
+## Sign-in names
+
+The AWS access portal lists each choice by its permission set's name, and AWS has no
+separate display name. `friendly_sign_in` makes those names say what they are:
+
+```yaml
+aws:
+  friendly_sign_in: true
+```
+
+| Without | With |
+| --- | --- |
+| `aws-prod-readonly-ps` | `Prod-View-Settings` |
+| `aws-prod-data-ps` | `Prod-View-Data` |
+| `aws-prod-admin-ps` | `Prod-Temporary-Admin` |
+| `aws-dev-developer-ps` | `Dev-Developer` |
+| `aws-mgmt-view-ps` | `Management-View` |
+| `aws-mgmt-admin-ps` | `Management-Temporary-Admin` |
+
+The first part is the environment or account, and the rest is the role's `display` under
+`aws.roles`. AWS allows no spaces, and 32 characters at most. **Temporary admin** is the
+admin that only a grant gives. Google groups and grants keep their names.
+
+New setups start with it on. AWS can't rename a permission set, so turning it on later
+makes new ones and deletes the old:
+
+1. The apply stops at the deletions. Run `infra-apply` by hand with `allow_destroy`.
+2. Everyone signs in to AWS again.
+3. Command line profiles need the new name in `sso_role_name`, and saved links from the
+   portal need replacing.
+
+Turn it on when nobody is in the middle of work in AWS. CI signs in another way, so it
+keeps working throughout.
 
 ## The AWS management account
 
