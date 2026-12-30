@@ -849,6 +849,8 @@ locals {
     mgmt_role         = "aws-mgmt-jumpstart-monitor-role"
     events_role       = "aws-org-jumpstart-events-role"
     rule              = "aws-org-jumpstart-alerts-rule"
+    mgmt_events_role  = "aws-mgmt-jumpstart-events-role"
+    mgmt_rule         = "aws-mgmt-jumpstart-alerts-rule"
     stackset          = "aws-org-jumpstart-monitoring-stackset"
     external_id       = tostring(local.monitoring_in.external_id)
     hub_account_id    = tostring(local.monitoring_in.jumpstart_account_id)

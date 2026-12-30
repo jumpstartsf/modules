@@ -8,6 +8,8 @@
 #                                    alarms, findings and Health events
 #   aws-mgmt-jumpstart-monitor-role  the management account: cost, budgets and
 #                                    the account list
+#   aws-mgmt-jumpstart-alerts-rule   the management account, primary region:
+#                                    forwards alarms and Health events
 # Accounts added later are included. Turning monitoring off removes all of it.
 
 locals {
@@ -251,4 +253,56 @@ resource "aws_iam_role_policy" "monitoring_mgmt" {
       Resource = "*"
     }]
   })
+}
+
+# StackSets skip the management account, so its alarms go to Jumpstart from here:
+# the GitHub access app runs in it. Not its GuardDuty findings, which the security
+# account forwards already.
+locals {
+  monitoring_mgmt_forward = try({ for k, e in local.monitoring.forward : k => e if contains(["alarms", "health"], k) && can(local.monitoring.mgmt_rule) }, {})
+}
+
+resource "aws_iam_role" "monitoring_mgmt_events" {
+  count       = length(local.monitoring_mgmt_forward) > 0 ? 1 : 0
+  name        = local.monitoring.mgmt_events_role
+  description = "EventBridge sends alerts to Jumpstart's bus. Managed by Jumpstart."
+  tags        = var.tags
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+      Condition = { StringEquals = { "aws:SourceAccount" = aws_organizations_organization.this.master_account_id } }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "monitoring_mgmt_events" {
+  count = length(aws_iam_role.monitoring_mgmt_events)
+  name  = "put-events"
+  role  = aws_iam_role.monitoring_mgmt_events[0].id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = "events:PutEvents", Resource = local.monitoring.event_bus_arn }]
+  })
+}
+
+resource "aws_cloudwatch_event_rule" "monitoring_mgmt" {
+  count       = length(aws_iam_role.monitoring_mgmt_events)
+  name        = local.monitoring.mgmt_rule
+  description = "Forwards alarms and Health events to Jumpstart. Managed by Jumpstart."
+  tags        = var.tags
+  event_pattern = jsonencode({
+    source        = sort([for e in values(local.monitoring_mgmt_forward) : e.source])
+    "detail-type" = sort([for e in values(local.monitoring_mgmt_forward) : e.detail_type])
+  })
+}
+
+resource "aws_cloudwatch_event_target" "monitoring_mgmt" {
+  count     = length(aws_cloudwatch_event_rule.monitoring_mgmt)
+  rule      = aws_cloudwatch_event_rule.monitoring_mgmt[0].name
+  target_id = "jumpstart"
+  arn       = local.monitoring.event_bus_arn
+  role_arn  = aws_iam_role.monitoring_mgmt_events[0].arn
 }

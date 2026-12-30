@@ -1087,7 +1087,7 @@ run "acme_monitoring" {
     error_message = "aws-org needs the hub's account ID to keep it out of the StackSet when Jumpstart monitors itself."
   }
   assert {
-    condition     = output.monitoring.role == "aws-org-jumpstart-monitor-role" && output.monitoring.mgmt_role == "aws-mgmt-jumpstart-monitor-role" && output.monitoring.stackset == "aws-org-jumpstart-monitoring-stackset"
+    condition     = output.monitoring.role == "aws-org-jumpstart-monitor-role" && output.monitoring.mgmt_role == "aws-mgmt-jumpstart-monitor-role" && output.monitoring.mgmt_events_role == "aws-mgmt-jumpstart-events-role" && output.monitoring.mgmt_rule == "aws-mgmt-jumpstart-alerts-rule" && output.monitoring.stackset == "aws-org-jumpstart-monitoring-stackset"
     error_message = "Monitoring names follow aws-<env>-<name>-<type>."
   }
   assert {

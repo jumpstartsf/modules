@@ -49,6 +49,10 @@ run "keeps_what_is_on" {
     error_message = "Policy types stay on. Turning one off detaches every policy of that type."
   }
   assert {
+    condition     = length(aws_cloudwatch_event_rule.monitoring_mgmt) == 0 && length(aws_iam_role.monitoring_mgmt_events) == 0
+    error_message = "Without monitoring, nothing is forwarded."
+  }
+  assert {
     condition     = aws_organizations_policy_attachment.baseline.target_id == "ou-abcd-12345678" && alltrue([for ou in aws_organizations_organizational_unit.top : ou.parent_id == "ou-abcd-12345678"])
     error_message = "Jumpstart's units and guardrails sit in a unit of their own, away from the accounts that were there."
   }
@@ -79,6 +83,13 @@ run "new_client_starts_at_the_root" {
   assert {
     condition     = length(aws_organizations_organizational_unit.jumpstart) == 0 && aws_organizations_policy_attachment.baseline.target_id == "r-abcd" && !contains(aws_organizations_organization.this.aws_service_access_principals, "controltower.amazonaws.com")
     error_message = "A new client's guardrails cover the whole organization, and only what Jumpstart uses is on."
+  }
+  assert {
+    condition = jsondecode(aws_cloudwatch_event_rule.monitoring_mgmt[0].event_pattern) == {
+      source        = ["aws.cloudwatch", "aws.health"]
+      "detail-type" = ["AWS Health Event", "CloudWatch Alarm State Change"]
+    } && aws_cloudwatch_event_target.monitoring_mgmt[0].arn == run.new_client.aws.monitoring.event_bus_arn
+    error_message = "The management account's own alarms and Health events reach Jumpstart, without the findings the security account sends."
   }
 }
 
