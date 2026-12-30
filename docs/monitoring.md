@@ -114,7 +114,8 @@ It adds, in every account and in ones you create later:
   for cost, budgets, AWS Health and the account list.
 - **A CloudWatch link** that shares metrics, logs and traces with Jumpstart.
 - **An alert rule** that forwards alarm changes, GuardDuty findings and Health
-  events.
+  events. The management account has one too, `aws-mgmt-jumpstart-alerts-rule`, in your
+  primary region. Its GuardDuty findings come from the security account.
 
 Every call shows in your CloudTrail. Logs can hold your customers' data, so set
 `read_logs: false` to keep Jumpstart out of them. Turning monitoring off removes
