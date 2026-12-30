@@ -137,7 +137,7 @@ with the root user's security keys can still get into production:
 3. Sign in through the AWS access portal and pick `Prod-Temporary-Admin`
    (`aws-prod-admin-ps` without [friendly names](#sign-in-names)).
 4. When you're done, take yourself out of the group. An apply doesn't, because it only knows
-   the members it added.
+   the members it added. Until then the [nightly check](drift.md) lists you.
 
 If the access portal or Google is down too, the root user can make a temporary IAM user in the
 management account that switches to `OrganizationAccountAccessRole` in the production account.
