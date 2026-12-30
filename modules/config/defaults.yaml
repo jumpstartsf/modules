@@ -141,7 +141,7 @@ aws:
     shared-network: { scope: shared,   ou: Infrastructure, create: true, network_mode: hub }   # only in hub mode
     security-backup: { scope: security, ou: BusinessContinuity, create: true, feature: backup_account }  # only with features.org.backup_account
     shared-ci:      { scope: shared,   ou: Infrastructure, create: true, runners: codebuild }   # only with a CodeBuild runner package (ci.runners)
-  # What people pick from on the AWS sign-in page. true: Prod-View-Data or
+  # What people pick from on the AWS sign-in page. true: Prod-Admin-RO or
   # Management-Temporary-Admin, from the scope and the role's display name.
   # false: aws-prod-readonly-ps. AWS can't rename them, so a change replaces them
   # all and signs everyone out of AWS (docs/access-requests.md, "Sign-in names").
@@ -155,16 +155,16 @@ aws:
     admin:     { display: Admin,     policies: [AdministratorAccess], session: PT4H, protected_session: PT1H, boundary: true }
     developer: { display: Developer, policies: [PowerUserAccess], session: PT8H, boundary: true, iam_with_boundary: true }
     # Every setting, metric and alarm, but no files, tables, logs or secrets.
-    readonly:  { display: View-Settings,  policies: [SecurityAudit, job-function/ViewOnlyAccess], session: PT4H }
+    readonly:  { display: RO,        policies: [SecurityAudit, job-function/ViewOnlyAccess], session: PT4H }
     # Also files, tables and logs, which can hold customer data. In a protected
     # environment admins always have it, and others need a grant with an end date
     # (docs/access-requests.md).
-    data:      { display: View-Data, policies: [ReadOnlyAccess], session: PT4H, deny_secrets: true }
+    data:      { display: Admin-RO, policies: [ReadOnlyAccess], session: PT4H, deny_secrets: true }
     # Reads the logs in the security account.
     audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H, deny_secrets: true }
     billing:   { display: Billing,   policies: [job-function/Billing], session: PT4H }
     # readonly, and the bill.
-    view:      { display: View,      policies: [SecurityAudit, job-function/ViewOnlyAccess, AWSBillingReadOnlyAccess], session: PT4H }
+    view:      { display: RO,        policies: [SecurityAudit, job-function/ViewOnlyAccess, AWSBillingReadOnlyAccess], session: PT4H }
   # Emails someone when the management account's root user signs in. Each address
   # confirms once, from AWS's "Subscription Confirmation" email.
   root_signin_alert:
