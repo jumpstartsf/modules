@@ -21,12 +21,12 @@ concurrency:
 jobs:
   scope:
     permissions: { contents: read, pull-requests: read, actions: read }
-    uses: jumpstartsf/reusable-workflows/.github/workflows/ci-scope.yml@v1
+    uses: jumpstartsf/reusable-workflows/.github/workflows/ci-scope.yml@v1.44.4
 
   modules:
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.tested != 'true' }}
-    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1
+    uses: jumpstartsf/reusable-workflows/.github/workflows/terraform-module-test.yml@v1.44.4
     with:
       exclude: starter
       # The runner on your own machines carries Node only for its own use, and no pip,
@@ -50,4 +50,4 @@ jobs:
 
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:
-    uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@v1
+    uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@v1.44.4
