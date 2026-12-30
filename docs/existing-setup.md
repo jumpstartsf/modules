@@ -120,7 +120,9 @@ pays for.
 - **The audit log covers every account.** From the startup scale up, one
   CloudTrail trail records the whole organization, your current accounts
   included. If you already have a trail, AWS charges for the second copy; turn
-  Jumpstart's off with `features: { logs: { org_trail: false } }`.
+  Jumpstart's off with `features: { logs: { org_trail: false, mgmt_trail: false } }`.
+  The [root sign-in alert](access-requests.md#the-root-user) then uses your trail, which
+  has to cover the management account and every region.
 - **Your other accounts keep their own access.** Teams get roles in
   Jumpstart's accounts and the ones you name as environments. Existing IAM users, access keys and app secrets
   aren't found, rotated or removed.

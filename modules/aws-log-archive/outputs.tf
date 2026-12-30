@@ -9,6 +9,11 @@ output "network_bucket" {
 
 output "trail_arn" {
   description = "Null when logs.org_trail is false."
+  value       = local.org_trail ? one(aws_cloudtrail.org[*].arn) : null
+}
+
+output "mgmt_trail_arn" {
+  description = "The trail that covers the management account: the organization's, or its own. Null without either."
   value       = one(aws_cloudtrail.org[*].arn)
 }
 

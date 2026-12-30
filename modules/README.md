@@ -36,7 +36,7 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 | Module | Status | What it's for | Cost a month | Needs first |
 | --- | --- | --- | --- | --- |
 | [`aws-bootstrap`](aws-bootstrap/README.md) | In use | The first step: where Terraform keeps its state, and how CI signs in without stored keys | Under $1 | Nothing |
-| [`aws-organization`](aws-organization/README.md) | In use | Your AWS accounts, the guardrails on them, a cost budget, and [monitoring access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested) | $0 | `aws-bootstrap` |
+| [`aws-organization`](aws-organization/README.md) | In use | Your AWS accounts, the guardrails on them, a cost budget, an [alert for root sign-ins](../docs/access-requests.md#the-root-user), and [monitoring access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested) | $0 | `aws-bootstrap` |
 | [`aws-log-archive`](aws-log-archive/README.md) | In use | A locked archive of every audit log, and the [SOC 2 evidence locker](../docs/soc2.md#the-evidence-locker) | $1 to $3 | `aws-organization` |
 | [`aws-security-services`](aws-security-services/README.md) | Tested | [GuardDuty](../docs/soc2.md#guardduty) threat detection in every account and region | $2 to $10 | `aws-organization` |
 | [`aws-siem`](aws-siem/README.md) | Tested | [Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare | $1 to $5 | `aws-log-archive`, `aws-organization` |

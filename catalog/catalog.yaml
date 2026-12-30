@@ -112,7 +112,8 @@ modules:
     group: foundation
     status: In use
     summary: >-
-      Your AWS accounts, the guardrails on them, a cost budget, and [monitoring
+      Your AWS accounts, the guardrails on them, a cost budget, an [alert for root
+      sign-ins](../docs/access-requests.md#the-root-user), and [monitoring
       access](../docs/monitoring.md). Also a [sandbox account](../docs/sandbox.md) per person (tested)
     cost: []
     more:
@@ -127,8 +128,8 @@ modules:
     status: In use
     summary: A locked archive of every audit log, and the [SOC 2 evidence locker](../docs/soc2.md#the-evidence-locker)
     cost:
-      - { item: Log storage, month: [1, 3], price: "An estimate for a small company. $0 on the free scale, which writes no logs here", covers: [aws_s3_bucket] }
-      - { item: Organization CloudTrail, month: 0, price: The first copy of management events is free, covers: [aws_cloudtrail] }
+      - { item: Log storage, month: [1, 3], price: "An estimate for a small company. About $0.10 on the free scale, which logs the management account only", covers: [aws_s3_bucket] }
+      - { item: CloudTrail, month: 0, price: The first copy of management events is free, covers: [aws_cloudtrail] }
     more:
       - "`logs.trail_data_events` (enterprise): $0.10 per 100,000 S3 reads and writes"
       - "`logs.flow_logs` and `logs.alb_access_logs` (growth): by the GB"

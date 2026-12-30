@@ -16,7 +16,7 @@ strict: true
 
 # free | startup | growth | enterprise: which paid AWS features run, such as
 # GuardDuty, the org trail, backups, standby databases and WAF. free keeps the
-# foundation at $0 in AWS costs. Change single switches under features:.
+# foundation at a few cents a month in AWS costs. Change single switches under features:.
 scale: startup
 # features:
 #   backup: { plan: true }
@@ -53,10 +53,12 @@ identity:
   service_account: terraform@<GCP project ID>.iam.gserviceaccount.com   # what CI signs in to Google as
 
 # Everyone in the company. Teams decide what they can reach: engineers, ops,
-# admin, billing, sales. When someone leaves, set status: suspended; never
+# admin, billing, sales. Also put one or two people on org-admins: they look after
+# the AWS management account, which controls the others (Jumpstart's
+# docs/access-requests.md). When someone leaves, set status: suspended; never
 # delete a line.
 people:
-  - { email: <email>, given_name: <given>, family_name: <family>, github: <github username>, teams: [admin] }
+  - { email: <email>, given_name: <given>, family_name: <family>, github: <github username>, teams: [admin, org-admins] }
 
 # Temporary access, one line each, approved in a pull request. Who approves
 # what and for how long: Jumpstart's docs/access-requests.md.

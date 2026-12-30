@@ -27,6 +27,14 @@ output "client" {
     error_message = "Protected environments only take readonly in the access matrix; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
   }
   precondition {
+    condition     = length(local.standing_mgmt_access) == 0
+    error_message = "With strict, a team's standing access to the management account is view or billing; use a grant for anything else: ${join("; ", local.standing_mgmt_access)}."
+  }
+  precondition {
+    condition     = length(local.bad_root_signin_alert) == 0
+    error_message = "Fix aws.root_signin_alert: ${join("; ", local.bad_root_signin_alert)}."
+  }
+  precondition {
     condition     = length(local.bad_grants) == 0
     error_message = "Fix these grants (docs/access-requests.md): ${join("; ", local.bad_grants)}."
   }
@@ -397,6 +405,8 @@ output "aws" {
       # The nightly cleanup, or null.
       cleanup = local.sandbox_cleanup
     }
+    # The alert for a root sign-in to the management account, or null.
+    root_signin = local.root_signin
     # A monthly budget over every account, or null.
     budget = local.features.billing.budget_usd == null ? null : {
       name      = "aws-org-cost-budget"

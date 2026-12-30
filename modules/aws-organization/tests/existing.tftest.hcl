@@ -16,7 +16,11 @@ override_data {
 override_resource {
   target          = aws_organizations_organization.this
   override_during = plan
-  values          = { roots = [{ id = "r-abcd", arn = "", name = "Root", policy_types = [] }] }
+  values = {
+    roots                = [{ id = "r-abcd", arn = "", name = "Root", policy_types = [] }]
+    master_account_id    = "111111111111"
+    master_account_email = "aws@test.example"
+  }
 }
 override_resource {
   target          = aws_organizations_organizational_unit.jumpstart

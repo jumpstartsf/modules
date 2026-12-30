@@ -10,8 +10,8 @@ A locked archive of every audit log, and the [SOC 2 evidence locker](../../docs/
 
 | What | A month | Price |
 | --- | --- | --- |
-| Log storage | $1 to $3 | An estimate for a small company. $0 on the free scale, which writes no logs here |
-| Organization CloudTrail | $0 | The first copy of management events is free |
+| Log storage | $1 to $3 | An estimate for a small company. About $0.10 on the free scale, which logs the management account only |
+| CloudTrail | $0 | The first copy of management events is free |
 
 What raises it:
 

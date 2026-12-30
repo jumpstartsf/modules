@@ -1,0 +1,8 @@
+# With strict, no team keeps a role in the management account that opens files.
+strict: true
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test }
+access:
+  admin:
+    aws: { mgmt: readonly }

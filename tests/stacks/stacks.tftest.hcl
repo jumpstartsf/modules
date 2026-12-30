@@ -177,6 +177,10 @@ run "acme_applies" {
     error_message = "Every scale but free has the org trail."
   }
   assert {
+    condition     = join(",", output.root_signin.regions) == "us-east-1,us-east-2,us-west-2" && length(output.root_signin.emails) == 1 && output.root_signin.jumpstart
+    error_message = "A root sign-in alerts from each region AWS may record it in, by email and to Jumpstart."
+  }
+  assert {
     condition     = output.siem == null
     error_message = "The SIEM is an add-on: off unless its switch is on."
   }
@@ -362,8 +366,8 @@ run "free_applies" {
   }
 
   assert {
-    condition     = output.trail == null && length(output.log_buckets) == 2
-    error_message = "Free creates the log buckets but no org trail."
+    condition     = output.trail == null && output.mgmt_trail != null && length(output.log_buckets) == 2
+    error_message = "Free logs the management account, and not the whole organization."
   }
   assert {
     condition     = output.guardduty == null

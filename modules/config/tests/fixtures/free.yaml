@@ -1,4 +1,4 @@
-# The free scale: no GuardDuty and no org trail, so the foundation costs $0.
+# The free scale: no GuardDuty and no org trail, so the foundation costs cents.
 client: { name: Test, prefix: test, domain: test.example }
 identity: { provider: cloud-identity-free }
 people:

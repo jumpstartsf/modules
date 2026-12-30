@@ -58,6 +58,50 @@ things first, so nothing is locked out:
    If you run a copy, list it under `ci.apply_workflows`.
 3. No open grant on those accounts lasts longer than a day.
 
+## The AWS management account
+
+This account controls all your others, so almost nobody should be in it. Put one or two
+people on the `org-admins` team, next to the teams they're already on:
+
+```yaml
+people:
+  - { email: lee@acme.com, given_name: Lee, family_name: Chen, github: leechen, teams: [admin, org-admins] }
+```
+
+| | Who | How long |
+| --- | --- | --- |
+| Look | `org-admins`, through the AWS access portal | Always. Settings and the bill, but no file contents, because the account's storage holds Terraform's state |
+| Change something | An org admin with a grant for `mgmt` / `admin` | Up to a day, in sessions of an hour |
+| Emergency | Whoever holds the root user's security keys | Only when the access portal, Google or CI is broken, or for [the few tasks AWS keeps for root](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html) |
+
+Once someone is on `org-admins`, nobody else can get admin there. With `strict`, a team's
+standing access to the account is `view` or `billing` and nothing more.
+
+### The root user
+
+You need it once, to run Jumpstart's setup script in a new account. Then lock it away:
+
+1. [Register two security keys](https://console.aws.amazon.com/iam/home#/security_credentials)
+   on it, and keep them in different places.
+2. Keep its password in a password manager that doesn't depend on this AWS account.
+3. On the same page, check that it has no access keys.
+4. Send its email address to more than one person.
+5. Sign in with it twice a year, to know that it works and that the alert below arrives.
+
+Every root sign-in to the management account sends an email within minutes. It goes to the
+account's root address, or to whoever you list:
+
+```yaml
+aws:
+  root_signin_alert:
+    emails: [team-admin@acme.com]
+```
+
+Each address gets one email from AWS to confirm first. With [monitoring](monitoring.md) on,
+Jumpstart is told too. The alert needs a CloudTrail trail that covers the account and every
+region. The organization's does, and without one Jumpstart keeps a trail for this account
+alone, for about $0.10 a month (`features.logs.mgmt_trail`).
+
 ## A grant line
 
 ```yaml
@@ -71,7 +115,7 @@ reason.
 
 | system | scope | role | What it gives |
 | --- | --- | --- | --- |
-| `aws` | an environment, `shared`, `security` or `mgmt` | a key of `aws.roles`: `admin`, `developer`, `readonly`, `audit`, `billing` | That role in every account of the scope |
+| `aws` | an environment, `shared`, `security` or `mgmt` | a key of `aws.roles`: `admin`, `developer`, `readonly`, `audit`, `billing`, `view` | That role in every account of the scope. [`admin` in `mgmt`](#the-aws-management-account) is for `org-admins` |
 | `github` | a key of `github.repos`, or `org` for every managed repo | `read`, `triage`, `write`, `maintain`, `admin` | Access to the repo at that level. The person needs `github:` in `people` |
 | `github` | `org` | `owner` | Organization owner |
 | `cloudflare` | `shared` | a key of `cloudflare.roles`: `admin`, `readonly`, `apps` | The dashboard roles and internal apps that role allows |
@@ -85,7 +129,9 @@ reason.
    comments with the link. If it can't, the comment says why. You can also open
    the pull request yourself.
 3. The `access / approval` check passes once enough people from the approving
-   teams have approved the latest commit. Nobody can approve their own access.
+   teams have approved the latest commit. Nobody can approve their own access, unless
+   there is nobody else who could. Then they approve it themselves, or, on a pull request
+   of their own, submit a review of the latest commit that says `approve access`.
 4. Merge it. A push that changes only people and grants applies just the access
    stacks, so the access usually works within a few minutes.
 5. When the grant expires, the next apply removes the access. The nightly run
@@ -143,7 +189,8 @@ role in `mgmt`, `security` or `shared` takes an admin and lasts one day.
 ## Good to know
 
 - Expiry is by day, in UTC. A grant that ends on the 7th lasts until the first
-  apply on the 8th.
+  apply on the 8th, and an AWS session that is already open lasts until it runs out: an
+  hour at most for admin in the management account and in protected environments.
 - Grants that were there before you turned the check on have no approving pull
   request, so the first apply stops on them. Remove them, or ask for them again.
 - Applies stop before destroying anything, but removing access is always
