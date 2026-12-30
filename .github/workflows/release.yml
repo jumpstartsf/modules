@@ -29,26 +29,37 @@ concurrency:
   queue: max   # a run that releases nothing must not replace one that does
 
 jobs:
-  release:
+  version:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
     uses: jumpstartsf/reusable-workflows/.github/workflows/semver-release.yml@v1
-    # The key is a secret of the release environment.
-    secrets: inherit
     with:
-      app_client_id: Iv23liaqgh9mNNEOQrsC # jumpstart-release
       commit: ${{ github.event.workflow_run.head_sha }}
+      tag: false
+
+  # Jumpstart's own GitHub access service creates the tag, so no GitHub key is needed.
+  release:
+    needs: version
+    if: needs.version.outputs.version != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: jumpstartsf/reusable-workflows/.github/workflows/release-publish.yml@v1
+    secrets: inherit # the release environment's account ID
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ needs.version.outputs.commit }}
+      move_major: true
 
   starter:
     name: Update the template repo
-    needs: release
-    if: needs.release.outputs.version != ''
+    needs: [version, release]
     runs-on: ubuntu-24.04
     environment: release   # holds the release app's key
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ needs.release.outputs.major }}   # the newest release, also when an old run is run again
+          ref: refs/tags/${{ needs.version.outputs.major }}   # the newest release, also when an old run is run again
           persist-credentials: false
 
       - id: app
