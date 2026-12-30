@@ -83,15 +83,17 @@ aws:
 
 | Without | With |
 | --- | --- |
-| `aws-prod-readonly-ps` | `Prod-View-Settings` |
-| `aws-prod-data-ps` | `Prod-View-Data` |
+| `aws-prod-readonly-ps` | `Prod-RO` |
+| `aws-prod-data-ps` | `Prod-Admin-RO` |
 | `aws-prod-admin-ps` | `Prod-Temporary-Admin` |
 | `aws-dev-developer-ps` | `Dev-Developer` |
-| `aws-mgmt-view-ps` | `Management-View` |
+| `aws-mgmt-view-ps` | `Management-RO` |
 | `aws-mgmt-admin-ps` | `Management-Temporary-Admin` |
 
 The first part is the environment or account, and the rest is the role's `display` under
-`aws.roles`. AWS allows no spaces, and 32 characters at most. **Temporary admin** is the
+`aws.roles`. AWS allows no spaces, and 32 characters at most. **RO** is
+read-only: `Prod-RO` shows settings, and `Prod-Admin-RO`, which admins always have, also
+shows files, tables and logs. **Temporary admin** is the
 admin that only a grant gives. Google groups and grants keep their names.
 
 New setups start with it on. AWS can't rename a permission set, so turning it on later
@@ -123,6 +125,24 @@ people:
 
 Once someone is on `org-admins`, nobody else can get admin there. With `strict`, a team's
 standing access to the account is `view` or `billing` and nothing more.
+
+### If CI is broken
+
+A grant needs CI to apply it. One that is already applied keeps working. Without one, someone
+with the root user's security keys can still get into production:
+
+1. Sign in to the management account as the root user. The alert below arrives, as it should.
+2. In [IAM Identity Center](https://console.aws.amazon.com/singlesignon/home), open
+   **Groups**, then `aws-<env>-admin`, and add yourself.
+3. Sign in through the AWS access portal and pick `Prod-Temporary-Admin`
+   (`aws-prod-admin-ps` without [friendly names](#sign-in-names)).
+4. When you're done, take yourself out of the group. An apply doesn't, because it only knows
+   the members it added.
+
+If the access portal or Google is down too, the root user can make a temporary IAM user in the
+management account that switches to `OrganizationAccountAccessRole` in the production account.
+The root user [can't switch roles itself](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_switch-role-console.html).
+Delete that user afterwards. Try both ways once a year, when you test the root user's sign-in.
 
 ### The root user
 
