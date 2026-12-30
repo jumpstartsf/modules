@@ -48,6 +48,16 @@ jumpstart:
 That lets one role in Jumpstart's account call `open_pull_request`, with your external ID, and nothing else. It
 never gets a token or your key, and it can't merge. Set it to `false` and the access is gone on the next apply.
 
+## Other apps you may still see
+
+The goal is one app: this one. Two others are still needed for now, and only if you use what they do. Their work
+is moving into your app, and then they go away:
+
+| App | Needed for |
+| --- | --- |
+| The CI runners app, which you create | [Runners on your own machines](runners.md) |
+| [Jumpstart-sf](monitoring.md#the-jumpstart-github-apps), which you install | Monitoring by Jumpstart |
+
 ## When something goes wrong
 
 - **A plan or apply says it got no GitHub token.** The message above it says why. Most often the app was
