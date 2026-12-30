@@ -11,7 +11,7 @@ on the approach. Never put a vulnerability in an issue: [report it privately](SE
 | [`docs/`](docs/README.md) | The guides |
 | [`catalog/`](catalog/catalog.yaml) | What every module and golden path costs and needs first. The docs' tables are written from it |
 | [`starter/`](starter) | What goes in a company's own repo |
-| [`template/`](template) | Builds the [starter template](https://github.com/jumpstartsf/starter) from `starter/`, on every release |
+| [`template/`](template) | Builds the [starter template](https://github.com/jumpstartsf/starter) from `starter/`. Jumpstart publishes the newest release every night |
 | [`examples/acme/`](examples/acme) | A complete `jumpstart.yaml` |
 | [`images/dev/`](images/dev/README.md) | The dev container images |
 | [`runners/`](runners) | CI runners for your own machines, with [Docker](runners/docker/README.md) or [virtual machines](runners/onprem/README.md) |
