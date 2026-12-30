@@ -62,6 +62,15 @@ resource "random_id" "no_password" {
   byte_length = 20 # as long as a SHA-1 hash
 }
 
+# Older accounts had a random first password in the state. It leaves the state,
+# and nothing is deleted.
+removed {
+  from = random_password.initial
+  lifecycle {
+    destroy = false
+  }
+}
+
 resource "googleworkspace_user" "this" {
   for_each = var.google.users
 
