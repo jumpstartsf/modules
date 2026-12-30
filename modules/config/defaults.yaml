@@ -699,7 +699,8 @@ cloudflare:
   # session: 24h }
   access_apps: {}
   # Where people ask for access. Open to everyone in people.
-  access_portal: { host: null, session: 24h }
+  # certificate: what the page signs in to your GitHub access app with (docs/access-requests.md).
+  access_portal: { host: null, session: 24h, certificate: null }
   # Super administrators of the Cloudflare account, managed by hand. List at
   # least two.
   super_admins: []

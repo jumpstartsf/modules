@@ -217,4 +217,7 @@ You need the starter's `infra-access.yml`, `access-request.yml` and
 `access / approval` required check, which the github stack adds. Your [GitHub access app](github-access.md)
 opens the pull requests, from the `access` environment, which the github stack creates and
 only `main` can use. On GitHub Free, pass `environment: ""`. The one variable to set is
-`ACCESS_PORTAL_BOT`, the portal app's bot login. Jumpstart's onboarding covers all of it.
+`ACCESS_PORTAL_BOT`, that app's bot login, because the portal files the requests through it
+too. The portal has no GitHub key: it signs in to your AWS with the certificate in
+`cloudflare.access_portal.certificate`, and may call one function that reads
+`jumpstart.yaml` and files requests. Jumpstart's onboarding covers all of it.

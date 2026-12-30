@@ -14,6 +14,7 @@ Small functions in front of the key give each job only its part:
 | `read_activity` | [Jumpstart, if you let it](#jumpstart) | Gives a read-only token for runs, pull requests, code, runners and billing, for an hour |
 | `move_waiting_jobs` | Jumpstart, with `read_activity` | Moves a CI job that waits for your machines to GitHub's runners. Gives no token |
 | `manage_runners` | [Your own machines that run CI jobs](runners.md), each with its own certificate | Gives a token that adds and removes runners, for an hour |
+| `request_access` | The [access portal](access-requests.md), with its own certificate | Files a request for access as an issue, and reads `jumpstart.yaml` and the requests so far. Gives no token and no access |
 | `read_security`, `set_webhook` | The [SIEM](siem.md), when you turn it on | The first gives a token that reads who is in your organization, its apps and its branch rules, for an hour. The second sends it your app's webhook. No code |
 | `tag_release` | Jobs in the `release` environment | Tags a commit of `main`, or an approved hotfix. Gives no token |
 

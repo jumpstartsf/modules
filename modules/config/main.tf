@@ -183,6 +183,8 @@ locals {
       partners = local.jumpstart.open_pull_requests == true ? local.jumpstart_role : []
       # Your own machines that run CI jobs: name -> certificate.
       machines = local.runner_certificates
+      # The access portal's server: name -> certificate.
+      portal = { for name, c in { access-portal = try(tostring(local.cloudflare.access_portal.certificate), null) } : name => c if c != null }
       # The SIEM's collector: a role in the logs account (docs/siem.md).
       siem_role = local.siem_on && local.github.org != null ? local.siem_collector_role : null
     }
@@ -1788,6 +1790,7 @@ locals {
       ? ["ci.runners.onprem needs controller_certificate before connected: true. install-controller.sh prints it on the controller Mac"] : [],
     ) : [],
     [for name, c in local.runner_certificates : "ci.runners.onprem: the certificate of ${name} must be the one line that starts with MII, as its key command printed it" if !(length(c) >= 200 && length(c) <= 4000 && can(regex("^MII[A-Za-z0-9+/]+={0,2}$", c)))],
+    contains(keys(local.onprem_machines), "access-portal") ? ["ci.runners.onprem.machines.access-portal: that name is the access portal's. Pick another"] : [],
     contains(keys(local.onprem_machines), "orchard") && local.runners_in.onprem.controller_certificate != null ? ["ci.runners.onprem.machines.orchard: that name is the Orchard controller's. Pick another"] : [],
     local.runners_onprem && local.runners_in.onprem.orchard_url == null && length([for c, p in local.runners_in.onprem.classes : c if p != null && contains(local.orchard_pools, coalesce(p, "-"))]) > 0
     ? ["ci.runners.onprem needs orchard_url for its tart and vetu pools"] : [],
@@ -1819,6 +1822,7 @@ locals {
     ? [] : ["google_saml.sso_url must be the https:// SSO URL Google shows"],
     local.cloudflare.google_saml == null || local.cloudflare.team != null ? [] : ["google_saml needs cloudflare.team, the Zero Trust team name"],
     local.cloudflare.team == null || can(regex("^[a-z0-9][a-z0-9-]*$", coalesce(local.cloudflare.team, "-"))) ? [] : ["team must be the team name alone, such as acme, not a URL"],
+    [for c in values(local.ci.github_access.portal) : "access_portal.certificate must be the one line that starts with MII, as machine.py printed it" if !(length(c) >= 200 && length(c) <= 4000 && can(regex("^MII[A-Za-z0-9+/]+={0,2}$", c)))],
   )
 
   bad_sites = flatten([

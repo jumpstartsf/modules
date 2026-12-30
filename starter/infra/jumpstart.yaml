@@ -109,7 +109,7 @@ cloudflare:
       <certificate from Google>
   # Or an OAuth client instead (secret in TF_VAR_google_idp_client_secret):
   # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
-  access_portal: { host: access.<client domain> }
+  access_portal: { host: access.<client domain> }   # add certificate: when you set the page up
 
 # What each of these costs a month and needs first: Jumpstart's
 # docs/golden-paths.md.

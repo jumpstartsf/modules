@@ -535,7 +535,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, siem_role = null })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, portal = {}, siem_role = null })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1104,6 +1104,10 @@ run "cloudflare_saml_sign_in" {
     config_file = "tests/fixtures/saml.yaml"
   }
 
+  assert {
+    condition     = keys(output.ci.github_access.portal) == ["access-portal"] && length(output.ci.github_access.machines) == 0
+    error_message = "The access portal's certificate is its own, and no runner's."
+  }
   assert {
     condition     = output.cloudflare.sign_in == "saml"
     error_message = "google_saml signs Access in through SAML."

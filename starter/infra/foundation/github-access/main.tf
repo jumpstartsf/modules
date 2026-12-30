@@ -50,6 +50,10 @@ locals {
   log_accounts = [for a in try(data.aws_organizations_organization.this[0].non_master_accounts, []) : a.id if a.email == module.config.aws.accounts[module.config.logs.account].email]
   for_siem     = { for name in ["read_security", "set_webhook"] : name => { accounts = [for id in local.log_accounts : "arn:aws:iam::${id}:role/${module.config.ci.github_access.siem_role}"] } if length(local.log_accounts) > 0 }
 
+  # With cloudflare.access_portal: the page where people ask for access files their requests
+  # through this. It gets no token, and signs in with its certificate.
+  for_portal = { for name, f in { request_access = { machines = module.config.ci.github_access.portal } } : name => f if length(f.machines) > 0 }
+
   # With jumpstart.read_github: Jumpstart gets a token that can only read, and asks for
   # jobs that wait too long for your machines to move to GitHub's runners.
   for_jumpstart = { for name in ["read_activity", "move_waiting_jobs"] : name => { partners = module.config.ci.github_access.readers } if length(module.config.ci.github_access.readers) > 0 }
@@ -76,7 +80,7 @@ module "access" {
     }
     # The release workflow of each repo where a tag releases something.
     tag_release = { jobs = module.config.ci.github_access.release_subjects }
-  }, local.for_jumpstart, local.for_machines, local.for_siem)
+  }, local.for_jumpstart, local.for_machines, local.for_siem, local.for_portal)
 }
 
 output "setup_url" {
@@ -97,6 +101,11 @@ output "functions" {
 output "machines" {
   description = "What each of your own machines passes to --access. Not a secret: it works only with the machine's key."
   value       = module.access.machines
+}
+
+output "portal" {
+  description = "The access portal's ACCESS_APP setting. Not a secret: it works only with the portal's key."
+  value       = try(module.access.machines["access-portal"], null)
 }
 
 output "partner_role" {
