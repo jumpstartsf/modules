@@ -146,7 +146,8 @@ A hotfix gives up only the second one: it goes to prod without running in dev.
 - Nothing merges to `main` unless each service it touches built, passed its tests
   and scanned clean.
 - Prod runs only images that dev ran, and only infrastructure code that applied
-  cleanly to dev.
+  cleanly to dev. Nobody but the pipeline can add an image to a service's registry, and
+  only an account's admins can delete one.
 - Only the release app can create release tags, once `github.release_app_id` is set,
   and nobody can move or delete one. Until then, only organization owners can, with
   [`strict`](access-requests.md#strict-access).

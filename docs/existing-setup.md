@@ -112,6 +112,10 @@ pays for.
   drift workflows, and with [`strict`](access-requests.md#strict-access) its apply
   workflow, at a release tag. List your copies under `ci: { plan_workflows:
   [...], apply_workflows: [...] }` instead, before you switch to them.
+- **Do your stacks manage files or secrets?** A plan reads settings, and no files, tables,
+  queues, logs, secrets or encrypted parameters. If a stack has `aws_s3_object`, list its
+  bucket under `ci: { plan_buckets: [...] }`. Give a secret its value outside Terraform,
+  or with a write-only argument such as `secret_string_wo`.
 - **Use a new repo for the infrastructure code**, such as `infra`. The repos
   under `github.repos` get Jumpstart's rulesets, so list the others when their
   teams are ready.

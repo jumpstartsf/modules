@@ -1,8 +1,9 @@
 # ---- Member-account CI roles --------------------------------------------------
 # Lets GitHub Actions sign in to every member account with OIDC, with no stored
 # keys. Each account gets two roles, named by its scope:
-#   aws-<scope>-terraform-plan-role   read-only, for pull requests and main,
-#                                     and only from ci.plan_workflows
+#   aws-<scope>-terraform-plan-role   reads settings but no data, for pull
+#                                     requests and main, and only from
+#                                     ci.plan_workflows
 #   aws-<scope>-terraform-apply-role  admin, for the infra environment only, or
 #                                     a release environment's own (infra-prod),
 #                                     and with strict only from
@@ -50,6 +51,14 @@ locals {
     }]
   } }
 
+  # A plan reads settings, not the data in an account.
+  plan_buckets = [for b in try(var.ci.plan_buckets, []) : "arn:aws:s3:::${b}/*"]
+  plan_denies = concat(try(var.ci.plan_denies, []), [merge(
+    { Sid = "NoFiles", Effect = "Deny", Action = ["s3:GetObject", "s3:GetObjectVersion"] },
+    { for k in ["Resource"] : k => "*" if length(local.plan_buckets) == 0 },
+    { for k in ["NotResource"] : k => local.plan_buckets if length(local.plan_buckets) > 0 },
+  )])
+
   ci_templates = { for scope, s in local.ci_scopes : scope => {
     AWSTemplateFormatVersion = "2010-09-09"
     Description              = "Jumpstart CI: GitHub OIDC provider and Terraform roles for ${scope} accounts"
@@ -69,14 +78,20 @@ locals {
           Description              = "Terraform plan from GitHub Actions: read-only. Managed by Jumpstart; do not edit."
           AssumeRolePolicyDocument = local.ci_trust["${scope}/plan"]
           ManagedPolicyArns        = ["arn:aws:iam::aws:policy/ReadOnlyAccess"]
-          # Reads that ReadOnlyAccess leaves out.
-          Policies = [{
-            PolicyName = "read-gaps"
-            PolicyDocument = {
-              Version   = "2012-10-17"
-              Statement = [{ Effect = "Allow", Action = ["oam:ListTagsForResource"], Resource = "*" }]
-            }
-          }]
+          Policies = [
+            {
+              # Reads that ReadOnlyAccess leaves out.
+              PolicyName = "read-gaps"
+              PolicyDocument = {
+                Version   = "2012-10-17"
+                Statement = [{ Effect = "Allow", Action = ["oam:ListTagsForResource"], Resource = "*" }]
+              }
+            },
+            {
+              PolicyName     = "no-data"
+              PolicyDocument = { Version = "2012-10-17", Statement = local.plan_denies }
+            },
+          ]
           MaxSessionDuration = 3600
         }
       }

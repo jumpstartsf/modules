@@ -480,6 +480,6 @@ free:
   - cloudflare_*
   - github_*
   - googleworkspace_*
-  - random_password
+  - random_id
   - terraform_data
   - time_sleep

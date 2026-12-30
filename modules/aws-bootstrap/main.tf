@@ -181,6 +181,21 @@ resource "aws_iam_role_policy" "plan_no_old_state" {
   })
 }
 
+# Settings, and the state: nothing else that is stored in the account.
+resource "aws_iam_role_policy" "plan_no_data" {
+  name = "no-data"
+  role = aws_iam_role.plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(try(var.ci.plan_denies, []), [{
+      Sid         = "NoFilesButState"
+      Effect      = "Deny"
+      Action      = ["s3:GetObject", "s3:GetObjectVersion"]
+      NotResource = concat(["${local.bucket_arn}/*"], [for b in try(var.ci.plan_buckets, []) : "arn:aws:s3:::${b}/*"])
+    }])
+  })
+}
+
 resource "aws_iam_role" "apply" {
   name                 = var.ci.apply_role
   description          = "Terraform apply from GitHub Actions, main branch only."

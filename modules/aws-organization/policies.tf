@@ -117,7 +117,7 @@ locals {
   }
 
   # Protected environments: no IAM users or keys, and only the environment's
-  # own readonly and break-glass admin permission sets may act there.
+  # own readonly, data and break-glass admin permission sets may act there.
   protected_scp = { for env, path in local.protected_ou_paths : env => {
     Version = "2012-10-17"
     Statement = [
@@ -136,6 +136,7 @@ locals {
           ArnLike = { "aws:PrincipalArn" = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*" }
           ArnNotLike = { "aws:PrincipalArn" = [
             "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-readonly-ps_*",
+            "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-data-ps_*",
             "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-admin-ps_*",
           ] }
         }

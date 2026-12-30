@@ -66,6 +66,17 @@ run "acme_example_is_valid" {
     error_message = "Standing access to the management account can't open files, such as the Terraform state."
   }
   assert {
+    condition     = !contains(output.aws.permission_sets["aws-prod-readonly-ps"].policies, "ReadOnlyAccess")
+    error_message = "Standing access to production shows no files, tables or logs."
+  }
+  assert {
+    condition = one([
+      for c in output.access.catalog : "${join("+", c.approvers)}/${c.max_days}"
+      if c.system == "aws" && c.scope == "prod" && c.role == "data"
+    ]) == "admin/7"
+    error_message = "Reading production's data takes a grant from an admin, for a week at most."
+  }
+  assert {
     condition     = output.aws.root_signin.emails == null && output.aws.root_signin.event_bus_arn != null
     error_message = "A root sign-in emails the root address and reaches Jumpstart when monitoring is on."
   }

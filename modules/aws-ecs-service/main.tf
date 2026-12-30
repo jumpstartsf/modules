@@ -13,6 +13,15 @@ locals {
     local.has_db ? [var.database.secret_arn] : [],
     var.cache == null ? [] : [var.cache.secret_arn],
   )
+  # Terraform's apply role, the account's break-glass admins, the role the
+  # organization reaches a new account with, and root, so nobody can lock
+  # themselves out.
+  registry_admins = [for who in [
+    "role/aws-*-terraform-apply-role",
+    "role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${local.s.env}-admin-ps_*",
+    "role/OrganizationAccountAccessRole",
+    "root",
+  ] : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:${who}"]
   shifted = local.s.deployment != "rolling" # blue-green or canary
   # Target groups that can carry live traffic.
   live_tg_suffixes = concat([aws_lb_target_group.this.arn_suffix], local.shifted ? [aws_lb_target_group.alt[0].arn_suffix] : [])
@@ -61,22 +70,49 @@ resource "aws_ecr_lifecycle_policy" "this" {
   })
 }
 
-# Lets release environments copy the images this one ran.
-resource "aws_ecr_repository_policy" "release_pull" {
-  count      = length(var.release_pullers) > 0 ? 1 : 0
+data "aws_caller_identity" "current" {}
+
+# Only the deploy role adds images, so what a release copies from here is what
+# the pipeline built. Nobody deletes images or changes the registry's settings
+# but CI and an account's admins. Release environments may copy the images this
+# one ran.
+resource "aws_ecr_repository_policy" "this" {
   repository = aws_ecr_repository.this.name
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid       = "ReleaseEnvironmentsPull"
-      Effect    = "Allow"
-      Principal = { AWS = distinct([for p in var.release_pullers : "arn:aws:iam::${p.account_id}:root"]) }
-      Action    = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer"]
-      Condition = {
-        ArnEquals = { "aws:PrincipalArn" = [for p in var.release_pullers : "arn:aws:iam::${p.account_id}:role/${p.deploy_role}"] }
-      }
-    }]
+    Statement = concat([
+      {
+        Sid       = "OnlyDeploysPush"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "ecr:PutImage"
+        Condition = { ArnNotEquals = { "aws:PrincipalArn" = aws_iam_role.deploy.arn } }
+      },
+      {
+        Sid       = "OnlyAdminsChangeTheRegistry"
+        Effect    = "Deny"
+        Principal = "*"
+        Action = [
+          "ecr:BatchDeleteImage", "ecr:DeleteLifecyclePolicy", "ecr:DeleteRepository", "ecr:DeleteRepositoryPolicy",
+          "ecr:PutImageTagMutability", "ecr:PutLifecyclePolicy", "ecr:SetRepositoryPolicy",
+        ]
+        Condition = { ArnNotLike = { "aws:PrincipalArn" = local.registry_admins } }
+      },
+      ], length(var.release_pullers) == 0 ? [] : [{
+        Sid       = "ReleaseEnvironmentsPull"
+        Effect    = "Allow"
+        Principal = { AWS = distinct([for p in var.release_pullers : "arn:aws:iam::${p.account_id}:root"]) }
+        Action    = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer"]
+        Condition = {
+          ArnEquals = { "aws:PrincipalArn" = [for p in var.release_pullers : "arn:aws:iam::${p.account_id}:role/${p.deploy_role}"] }
+        }
+    }])
   })
+}
+
+moved {
+  from = aws_ecr_repository_policy.release_pull[0]
+  to   = aws_ecr_repository_policy.this
 }
 
 resource "aws_cloudwatch_log_group" "this" {

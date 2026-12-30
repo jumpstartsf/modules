@@ -104,11 +104,23 @@ resource "aws_ssoadmin_permissions_boundary_attachment" "this" {
   }
 }
 
-resource "aws_ssoadmin_permission_set_inline_policy" "iam_with_boundary" {
-  for_each           = { for k, ps in var.aws.permission_sets : k => ps if ps.iam_with_boundary }
+# A permission set has one inline policy, so this holds everything a role adds.
+resource "aws_ssoadmin_permission_set_inline_policy" "this" {
+  for_each           = { for k, ps in var.aws.permission_sets : k => ps if ps.iam_with_boundary || try(ps.deny_secrets, false) }
   instance_arn       = local.instance_arn
   permission_set_arn = aws_ssoadmin_permission_set.this[each.key].arn
-  inline_policy      = jsonencode(local.iam_with_boundary_policy)
+  inline_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [for s in local.iam_with_boundary_statements : s if each.value.iam_with_boundary],
+      [for s in local.deny_secrets_statements : s if try(each.value.deny_secrets, false)],
+    )
+  })
+}
+
+moved {
+  from = aws_ssoadmin_permission_set_inline_policy.iam_with_boundary
+  to   = aws_ssoadmin_permission_set_inline_policy.this
 }
 
 locals {
@@ -117,43 +129,50 @@ locals {
 
   # Lets developers create roles and policies for their workloads, only under
   # /app/ and only with the boundary.
-  iam_with_boundary_policy = {
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "CreateRolesOnlyWithBoundary"
-        Effect    = "Allow"
-        Action    = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
-        Resource  = "arn:aws:iam::*:role/app/*"
-        Condition = { StringEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
-      },
-      {
-        Sid    = "ManageAppRoles"
-        Effect = "Allow"
-        Action = [
-          "iam:AttachRolePolicy", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
-          "iam:PassRole", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole",
-          "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
-        ]
-        Resource = "arn:aws:iam::*:role/app/*"
-      },
-      {
-        Sid    = "ManageAppPolicies"
-        Effect = "Allow"
-        Action = [
-          "iam:CreatePolicy", "iam:CreatePolicyVersion", "iam:DeletePolicy",
-          "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:TagPolicy", "iam:UntagPolicy",
-        ]
-        Resource = "arn:aws:iam::*:policy/app/*"
-      },
-      {
-        Sid      = "ReadIam"
-        Effect   = "Allow"
-        Action   = ["iam:Get*", "iam:List*"]
-        Resource = "*"
-      },
+  iam_with_boundary_statements = [
+    {
+      Sid       = "CreateRolesOnlyWithBoundary"
+      Effect    = "Allow"
+      Action    = ["iam:CreateRole", "iam:PutRolePermissionsBoundary"]
+      Resource  = "arn:aws:iam::*:role/app/*"
+      Condition = { StringEquals = { "iam:PermissionsBoundary" = local.boundary_arn } }
+    },
+    {
+      Sid    = "ManageAppRoles"
+      Effect = "Allow"
+      Action = [
+        "iam:AttachRolePolicy", "iam:DeleteRole", "iam:DeleteRolePolicy", "iam:DetachRolePolicy",
+        "iam:PassRole", "iam:PutRolePolicy", "iam:TagRole", "iam:UntagRole",
+        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:UpdateRoleDescription",
+      ]
+      Resource = "arn:aws:iam::*:role/app/*"
+    },
+    {
+      Sid    = "ManageAppPolicies"
+      Effect = "Allow"
+      Action = [
+        "iam:CreatePolicy", "iam:CreatePolicyVersion", "iam:DeletePolicy",
+        "iam:DeletePolicyVersion", "iam:SetDefaultPolicyVersion", "iam:TagPolicy", "iam:UntagPolicy",
+      ]
+      Resource = "arn:aws:iam::*:policy/app/*"
+    },
+    {
+      Sid      = "ReadIam"
+      Effect   = "Allow"
+      Action   = ["iam:Get*", "iam:List*"]
+      Resource = "*"
+    },
+  ]
+
+  deny_secrets_statements = [{
+    Sid    = "NoSecrets"
+    Effect = "Deny"
+    Action = [
+      "secretsmanager:BatchGetSecretValue", "secretsmanager:GetSecretValue",
+      "ssm:GetParameter", "ssm:GetParameterHistory", "ssm:GetParameters", "ssm:GetParametersByPath",
     ]
-  }
+    Resource = "*"
+  }]
 }
 
 # ---- assignments -----------------------------------------------------------
@@ -172,7 +191,7 @@ resource "aws_ssoadmin_account_assignment" "this" {
   depends_on = [
     aws_ssoadmin_managed_policy_attachment.this,
     aws_ssoadmin_permissions_boundary_attachment.this,
-    aws_ssoadmin_permission_set_inline_policy.iam_with_boundary,
+    aws_ssoadmin_permission_set_inline_policy.this,
   ]
 }
 
@@ -189,6 +208,6 @@ resource "aws_ssoadmin_account_assignment" "sandbox" {
   depends_on = [
     aws_ssoadmin_managed_policy_attachment.this,
     aws_ssoadmin_permissions_boundary_attachment.this,
-    aws_ssoadmin_permission_set_inline_policy.iam_with_boundary,
+    aws_ssoadmin_permission_set_inline_policy.this,
   ]
 }

@@ -97,6 +97,45 @@ locals {
     ]
     # The plan roles also trust only these workflows, whichever run calls them.
     plan_workflows = local.ci_settings.plan_workflows
+    # The only buckets a plan may open files in, besides the state's.
+    plan_buckets = local.ci_settings.plan_buckets
+    # What a plan never reads, in any account.
+    plan_denies = [
+      {
+        Sid    = "NoTablesQueuesOrLogs"
+        Effect = "Deny"
+        Action = [
+          "athena:GetQueryResults", "athena:GetQueryResultsStream",
+          "dynamodb:BatchGetItem", "dynamodb:GetItem", "dynamodb:GetRecords", "dynamodb:PartiQLSelect", "dynamodb:Query", "dynamodb:Scan",
+          "kinesis:GetRecords", "kinesis:SubscribeToShard",
+          "logs:FilterLogEvents", "logs:GetLogEvents", "logs:GetLogObject", "logs:GetLogRecord",
+          "logs:GetQueryResults", "logs:StartLiveTail", "logs:StartQuery", "logs:Unmask",
+          "sqs:ReceiveMessage",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid      = "NoSecrets"
+        Effect   = "Deny"
+        Action   = ["secretsmanager:BatchGetSecretValue", "secretsmanager:GetSecretValue"]
+        Resource = "*"
+      },
+      {
+        # Where Jumpstart's modules keep keys.
+        Sid      = "NoJumpstartParameters"
+        Effect   = "Deny"
+        Action   = ["ssm:GetParameter", "ssm:GetParameterHistory", "ssm:GetParameters", "ssm:GetParametersByPath"]
+        Resource = "arn:aws:ssm:*:*:parameter/jumpstart/*"
+      },
+      {
+        # Parameters a stack manages stay readable, unless they are encrypted.
+        Sid       = "NoEncryptedParameters"
+        Effect    = "Deny"
+        Action    = "kms:Decrypt"
+        Resource  = "*"
+        Condition = { StringLike = { "kms:ViaService" = ["secretsmanager.*.amazonaws.com", "ssm.*.amazonaws.com"] } }
+      },
+    ]
     # The apply roles too, with strict or a list of the client's own. Without,
     # they accept every job of those environments, and releases sign in to the
     # management account with its apply role.
@@ -404,6 +443,7 @@ locals {
       && p.scope != "mgmt"
     && !(contains(local.protected_envs, p.scope) && p.role == "admin"))
     iam_with_boundary = try(local.aws_settings.roles[p.role].iam_with_boundary, false)
+    deny_secrets      = try(local.aws_settings.roles[p.role].deny_secrets, false)
   } if length(local.scope_accounts[p.scope]) > 0 }
 
   groups = { for ps_name, ps in local.permission_sets : ps.group => {
@@ -489,6 +529,7 @@ locals {
       session           = local.aws_settings.roles[local.sandbox_in.role].session
       boundary          = true
       iam_with_boundary = try(local.aws_settings.roles[local.sandbox_in.role].iam_with_boundary, false)
+      deny_secrets      = try(local.aws_settings.roles[local.sandbox_in.role].deny_secrets, false)
     }
   }
   bad_sandbox = concat(
@@ -1651,6 +1692,8 @@ locals {
     try(length(local.ci_settings.plan_workflows) > 0, false) ? [] : ["ci.plan_workflows must list at least one workflow, or nothing can plan"],
     [for w in try(tolist(local.ci_settings.plan_workflows), []) : "ci.plan_workflows: ${w} must name one workflow at a tag or branch, like acme/workflows/.github/workflows/terraform-plan.yml@refs/tags/v*"
     if !can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(tags|heads)/[^*?]+\\*?$", w))],
+    can(tolist(local.ci_settings.plan_buckets)) ? [] : ["ci.plan_buckets must be a list of bucket names"],
+    [for b in try(tolist(local.ci_settings.plan_buckets), []) : "ci.plan_buckets: ${b} is not a bucket name" if !can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", b))],
     try(length(local.ci_settings.apply_workflows) > 0, false) ? [] : ["ci.apply_workflows must list at least one workflow, or nothing can apply"],
     [for w in try(tolist(local.ci_settings.apply_workflows), []) : "ci.apply_workflows: ${w} must name one workflow at a tag or branch, like acme/workflows/.github/workflows/terraform-apply.yml@refs/tags/v*"
     if !can(regex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml@refs/(tags|heads)/[^*?]+\\*?$", w))],

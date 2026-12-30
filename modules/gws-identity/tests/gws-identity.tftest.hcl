@@ -29,6 +29,10 @@ run "acme_google" {
     error_message = "Someone who left is in no group."
   }
   assert {
+    condition     = alltrue([for u in googleworkspace_user.this : u.hash_function == "SHA-1" && u.change_password_at_next_login])
+    error_message = "A new account has no password anyone knows, and the state holds none."
+  }
+  assert {
     condition     = contains([for m in googleworkspace_group_members.this["aws-dev-developer"].members : m.email], "ana@acme.com")
     error_message = "Engineers are developers in dev."
   }
