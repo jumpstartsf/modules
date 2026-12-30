@@ -10,7 +10,9 @@ Small functions in front of the key give each job only its part:
 | --- | --- | --- |
 | `read_settings` | Terraform's plan role | Gives a read-only token, for an hour |
 | `change_settings` | Terraform's apply role, on `main` | Gives a token that changes your organization's settings, for an hour |
-| `open_pull_request` | Jobs in the `access` environment, and [Jumpstart if you let it](#jumpstarts-pull-requests) | Opens a pull request. Gives no token and can't merge |
+| `open_pull_request` | Jobs in the `access` environment, and [Jumpstart if you let it](#jumpstart) | Opens a pull request. Gives no token and can't merge |
+| `read_activity` | [Jumpstart, if you let it](#jumpstart) | Gives a read-only token for runs, pull requests, code, runners and billing, for an hour |
+| `move_waiting_jobs` | Jumpstart, with `read_activity` | Moves a CI job that waits for your machines to GitHub's runners. Gives no token |
 | `manage_runners` | [Your own machines that run CI jobs](runners.md), each with its own certificate | Gives a token that adds and removes runners, for an hour |
 | `tag_release` | Jobs in the `release` environment | Tags a commit of `main`, or an approved hotfix. Gives no token |
 
@@ -36,23 +38,25 @@ the stack's `module "access"` and [make the app by hand](https://github.com/jump
 Private repos have no environments there, so any workflow run on `main` may call `open_pull_request` and
 `tag_release`. Pass `environment: ""` in `release.yml` and the access workflows.
 
-## Jumpstart's pull requests
+## Jumpstart
 
-[Managed upkeep](updates.md) opens its pull requests through your app too, once you let it:
+Jumpstart has no GitHub app for you to install. It uses yours, as far as you let it:
 
 ```yaml
 jumpstart:
-  open_pull_requests: true   # needs monitoring
+  read_github: true          # both need monitoring
+  open_pull_requests: true   # turns on read_github too
 ```
 
-That lets one role in Jumpstart's account call `open_pull_request`, with your external ID, and nothing else. It
-never gets a token or your key, and it can't merge. Set it to `false` and the access is gone on the next apply.
+- **`read_github`** gives it a token that can only read: workflow runs, pull requests, code, your runners and what
+  GitHub bills. A token lasts an hour. Jumpstart may also ask for a CI job that waits too long for your machines to
+  [move to GitHub's runners](runners.md#when-none-of-your-machines-is-free).
+- **`open_pull_requests`** lets [managed upkeep](updates.md) open its pull requests. Your app opens them, so Jumpstart
+  gets no token for it, and can't merge.
 
-## Other apps you may still see
-
-The goal is one app: this one. One other is still needed for now, and only with monitoring by Jumpstart:
-[Jumpstart-sf](monitoring.md#the-jumpstart-github-app), which you install. Its work is moving into your app, and
-then it goes away.
+Each lets one role in Jumpstart's account call those functions, with your external ID, and nothing else. It never
+gets your key. Set one to `false` and that access is gone on the next apply. `read_github` works for every repo your app is
+installed on.
 
 ## When something goes wrong
 
@@ -76,8 +80,10 @@ that releases and one that opens access pull requests. They keep working. To cha
    (or add `github_access: aws-mgmt-github-access` to each and drop the GitHub App secrets), and remove
    `github.release_app_id`. Merge it once its plan is green.
 4. When an apply, a nightly run and a release have worked, delete the old apps and their secrets.
-5. Where Jumpstart-sf Write is installed, set `jumpstart.open_pull_requests: true` and uninstall it. Jumpstart no
-   longer uses it.
+5. Where one of Jumpstart's own apps is installed (Jumpstart-sf, Jumpstart-sf Write), set
+   [`jumpstart.read_github` or `open_pull_requests`](#jumpstart) and give your app the permissions they need:
+   repository **Deployments**, read and write, and organization **Self-hosted runners**, read. After the apply,
+   uninstall Jumpstart's.
 6. With runners on your own machines, [move them too](../runners/docker/README.md#moving-from-a-github-app-for-runners).
    Your app first needs the organization permission **Self-hosted runners**, read and write: add it in the app's settings,
    and accept it on the installation.

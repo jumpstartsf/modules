@@ -284,9 +284,14 @@ jumpstart:
   engineer_access: false
   # Teams that approve every grant to a Jumpstart engineer.
   engineer_approvers: [admin]
-  # Lets Jumpstart open pull requests in your repos through your GitHub access
-  # app, for managed upkeep (docs/updates.md). It can't merge, and gets no key or
-  # token. Needs monitoring.
+  # Lets Jumpstart read your GitHub through your GitHub access app: code, workflow
+  # runs, pull requests, runners and billing (docs/monitoring.md). It can change
+  # nothing, but moves CI jobs that wait too long for your own machines. Needs
+  # monitoring.
+  read_github: false
+  # Lets Jumpstart open pull requests in your repos the same way, for managed
+  # upkeep (docs/updates.md). It can't merge, and gets no key and no token that
+  # can write. It reads your GitHub for this, so it turns read_github on too.
   open_pull_requests: false
 
 # Lets Jumpstart watch your AWS accounts, read-only (docs/monitoring.md).

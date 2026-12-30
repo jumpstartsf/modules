@@ -177,10 +177,10 @@ locals {
       name             = "aws-mgmt-github-access"
       release_subjects = flatten([for name in local.tag_deploy_repos : local.main_job_subjects[name][local.releases_in.environment]])
       access_subjects  = try(local.main_job_subjects[local.ci_settings.repo]["access"], [])
-      # Jumpstart's one role that may open pull requests, with jumpstart.open_pull_requests.
-      partners = local.jumpstart.open_pull_requests == true && local.monitoring != null ? [
-        { role_arn = local.monitoring.console_principal, external_id = local.monitoring.external_id }
-      ] : []
+      # Jumpstart's one role: where it may read GitHub (jumpstart.read_github), and where it
+      # may open pull requests (jumpstart.open_pull_requests), which takes reading.
+      readers  = local.jumpstart_reads_github ? local.jumpstart_role : []
+      partners = local.jumpstart.open_pull_requests == true ? local.jumpstart_role : []
       # Your own machines that run CI jobs: name -> certificate.
       machines = local.runner_certificates
     }
@@ -853,12 +853,17 @@ locals {
 
   # ---- Jumpstart's access (docs/monitoring.md) -------------------------------
 
-  jumpstart           = merge(local.d.jumpstart, try(local.c.jumpstart, {}))
-  jumpstart_engineers = sort([for p in local.people : p.email if p.jumpstart])
+  jumpstart = merge(local.d.jumpstart, try(local.c.jumpstart, {}))
+  jumpstart_role = local.monitoring == null ? [] : [
+    { role_arn = local.monitoring.console_principal, external_id = local.monitoring.external_id }
+  ]
+  jumpstart_reads_github = anytrue([local.jumpstart.read_github == true, local.jumpstart.open_pull_requests == true])
+  jumpstart_engineers    = sort([for p in local.people : p.email if p.jumpstart])
   bad_jumpstart = concat(
     contains(["managed", "self-managed"], local.jumpstart.mode) ? [] : ["jumpstart.mode must be managed or self-managed"],
     contains([true, false], local.jumpstart.open_pull_requests) ? [] : ["jumpstart.open_pull_requests must be true or false"],
-    local.jumpstart.open_pull_requests != true || (local.jumpstart.mode != "self-managed" && local.monitoring_in.enabled) ? [] : ["jumpstart.open_pull_requests needs monitoring, because it lets in the same Jumpstart account"],
+    contains([true, false], local.jumpstart.read_github) ? [] : ["jumpstart.read_github must be true or false"],
+    [for k in ["read_github", "open_pull_requests"] : "jumpstart.${k} needs monitoring, because it lets in the same Jumpstart account" if local.jumpstart[k] == true && !(local.jumpstart.mode != "self-managed" && local.monitoring_in.enabled)],
     contains([true, false], local.jumpstart.engineer_access) ? [] : ["jumpstart.engineer_access must be true or false"],
     length(local.jumpstart.engineer_approvers) > 0 ? [] : ["jumpstart.engineer_approvers is empty, so nobody could approve an engineer's grant"],
     [for t in local.jumpstart.engineer_approvers : "jumpstart.engineer_approvers: unknown team ${t}" if !contains(keys(local.access), t)],

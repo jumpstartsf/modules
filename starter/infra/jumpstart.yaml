@@ -157,6 +157,7 @@ cloudflare:
 # jumpstart:
 #   mode: managed             # or self-managed
 #   engineer_access: false    # true: you can grant a Jumpstart engineer temporary access
+#   read_github: false        # true: Jumpstart reads runs, pull requests and code, through your GitHub access app
 #   open_pull_requests: false # true: Jumpstart opens upkeep pull requests, through your GitHub access app
 
 # Monitoring by Jumpstart: read-only access and alerts from every account

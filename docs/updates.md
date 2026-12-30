@@ -7,7 +7,7 @@ release of them, and a release never changes. So nothing new runs in your accoun
 ## Managed upkeep
 
 With `jumpstart.open_pull_requests: true`, Jumpstart opens the pull requests that move you forward, [through
-your GitHub access app](github-access.md#jumpstarts-pull-requests):
+your GitHub access app](github-access.md#jumpstart):
 
 | | When | Takes | Labels |
 | --- | --- | --- | --- |

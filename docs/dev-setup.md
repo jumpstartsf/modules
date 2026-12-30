@@ -167,7 +167,7 @@ the app without the dev container, and scans the packages it ships.
   and are an alert in the app until you merge them. Jumpstart opens none when an open
   one already fixes the same vulnerabilities in that file, whoever opened it. What no
   change fixes is an alert too. This needs
-  [`jumpstart.open_pull_requests`](github-access.md#jumpstarts-pull-requests).
+  [`jumpstart.open_pull_requests`](github-access.md#jumpstart).
   Without it, the run's summary lists the changes.
 - **Every day,** `image-rescan.yml` looks for new ones in each image that `main` hasn't built
   in the last 24 hours. It rebuilds `main`

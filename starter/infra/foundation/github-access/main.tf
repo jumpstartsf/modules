@@ -38,6 +38,10 @@ provider "aws" {
 }
 
 locals {
+  # With jumpstart.read_github: Jumpstart gets a token that can only read, and asks for
+  # jobs that wait too long for your machines to move to GitHub's runners.
+  for_jumpstart = { for name in ["read_activity", "move_waiting_jobs"] : name => { partners = module.config.ci.github_access.readers } if length(module.config.ci.github_access.readers) > 0 }
+
   # Only with machines of your own that run CI jobs (ci.runners.onprem). Each gets its
   # runners' tokens, and nothing else, by signing in with its certificate.
   for_machines = { for name, f in { manage_runners = { machines = module.config.ci.github_access.machines } } : name => f if length(f.machines) > 0 }
@@ -60,7 +64,7 @@ module "access" {
     }
     # The release workflow of each repo where a tag releases something.
     tag_release = { jobs = module.config.ci.github_access.release_subjects }
-  }, local.for_machines)
+  }, local.for_jumpstart, local.for_machines)
 }
 
 output "setup_url" {

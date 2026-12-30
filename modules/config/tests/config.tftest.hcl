@@ -535,7 +535,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], partners = [], machines = {} })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {} })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1276,6 +1276,19 @@ run "monitoring_in_every_region" {
     condition     = jsonencode(output.ci.github_access.partners) == jsonencode([{ role_arn = output.monitoring.console_principal, external_id = "jumpstart-test-0001" }])
     error_message = "jumpstart.open_pull_requests lets in the console's one role, with this client's external ID."
   }
+  assert {
+    condition     = jsonencode(output.ci.github_access.readers) == jsonencode(output.ci.github_access.partners) && output.jumpstart.read_github
+    error_message = "Opening pull requests takes reading."
+  }
+}
+
+run "jumpstart_only_reads_github" {
+  command = plan
+  variables { config_file = "tests/fixtures/monitoring-reads-github.yaml" }
+  assert {
+    condition     = length(output.ci.github_access.partners) == 0 && jsonencode(output.ci.github_access.readers) == jsonencode([{ role_arn = output.monitoring.console_principal, external_id = "jumpstart-test-0001" }])
+    error_message = "jumpstart.read_github lets the console's one role read, and open nothing."
+  }
 }
 
 run "rejects_bad_region_sinks" {
@@ -1393,8 +1406,8 @@ run "self_managed_is_valid" {
     error_message = "Self-managed gives Jumpstart nothing."
   }
   assert {
-    condition     = length(output.ci.github_access.partners) == 0
-    error_message = "Nobody from outside may open pull requests."
+    condition     = length(output.ci.github_access.partners) == 0 && length(output.ci.github_access.readers) == 0
+    error_message = "Nobody from outside may read GitHub or open pull requests."
   }
 }
 
