@@ -1159,8 +1159,8 @@ locals {
     account_variables = { AWS_ACCOUNT_ID = local.mgmt_account }
   }
   # GitHub environments per repo. On the infra repo: infra, and infra-<env> for
-  # each environment that deploys from release tags, and access, for the key of
-  # the app that opens access pull requests. On a service's repo: each
+  # each environment that deploys from release tags, and access, for the jobs
+  # that open access pull requests. On a service's repo: each
   # environment it deploys to. Where a tag releases something: release, for the
   # job that makes it. Each accepts main only, or release tags only. None on
   # GitHub Free's private repos.
