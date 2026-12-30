@@ -106,6 +106,9 @@ its `modules/README.md` for every module.
 - A plan that destroys or replaces something stops the apply after merge.
   Don't work around it: tell a person, who re-runs `infra-apply` by hand
   with `allow_destroy` once they have read the plan.
+- When a stack fails, the apply goes on with the ones that don't need it, then
+  fails. The job summary lists what was left out. Fix the first failure, then
+  a person re-runs `infra-apply` by hand on `main`.
 - Write keys, for GitHub, Cloudflare and Google sign-in, are secrets of the
   `infra` and `infra-prod` environments, never repository secrets (GitHub Free,
   which has no environments, is the one exception). The workflows pass each one
