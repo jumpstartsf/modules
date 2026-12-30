@@ -174,7 +174,8 @@ get in the same way your own people do:
 3. Jumpstart opens a second pull request with a [grant](access-requests.md), such as
    `{ person: eng@jumpstart.example, scope: prod, role: readonly, expires: "2026-12-18", ticket: INC-42 }`.
    Only your `jumpstart.engineer_approvers` can approve it, and your
-   `access_policy` limits still apply.
+   `access_policy` limits still apply. `readonly` shows settings and metrics; files,
+   tables and logs take [`data`](access-requests.md#what-each-aws-role-can-read).
 4. Merging gives the access. When the last grant ends, the next apply suspends the
    account again.
 

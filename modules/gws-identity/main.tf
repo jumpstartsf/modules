@@ -55,17 +55,19 @@ resource "terraform_data" "admin_role" {
   }
 }
 
-resource "random_password" "initial" {
-  for_each = var.google.users
-  length   = 24
-  special  = true
+# Until then nobody can sign in: what Google gets is a random hash, and nobody
+# knows a password that has it. So the state holds no password either.
+resource "random_id" "no_password" {
+  for_each    = var.google.users
+  byte_length = 20 # as long as a SHA-1 hash
 }
 
 resource "googleworkspace_user" "this" {
   for_each = var.google.users
 
   primary_email                 = each.key
-  password                      = random_password.initial[each.key].result
+  password                      = random_id.no_password[each.key].hex
+  hash_function                 = "SHA-1"
   change_password_at_next_login = true
   suspended                     = each.value.suspended
 
@@ -98,7 +100,7 @@ resource "googleworkspace_user" "this" {
     # People manage their own password and recovery details. The rest of a
     # profile is whatever Google or another tool holds.
     ignore_changes = [
-      password, change_password_at_next_login, recovery_email, recovery_phone,
+      password, hash_function, change_password_at_next_login, recovery_email, recovery_phone,
       addresses, aliases, archived, external_ids, ims, include_in_global_address_list, ip_allowlist, keywords,
       languages, locations, org_unit_path, organizations, phones, posix_accounts, relations, ssh_public_keys, websites,
     ]

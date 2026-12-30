@@ -85,6 +85,17 @@ run "new_client_starts_at_the_root" {
     error_message = "With strict, only the apply workflow can use an apply role."
   }
   assert {
+    condition = alltrue([for t in aws_cloudformation_stack_set.ci : length(setsubtract(
+      ["s3:GetObject", "dynamodb:Query", "logs:FilterLogEvents", "secretsmanager:GetSecretValue"],
+      flatten([for p in jsondecode(t.template_body).Resources.PlanRole.Properties.Policies : [for s in p.PolicyDocument.Statement : s.Action if s.Effect == "Deny" && try(s.Resource, "") == "*"]]),
+    )) == 0])
+    error_message = "A plan reads settings, not data."
+  }
+  assert {
+    condition     = contains(flatten([for s in jsondecode(aws_organizations_policy.protected["prod"].content).Statement : try(s.Condition.ArnNotLike["aws:PrincipalArn"], [])]), "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-prod-data-ps_*")
+    error_message = "A grant to read data works in production."
+  }
+  assert {
     condition     = length(aws_organizations_organizational_unit.jumpstart) == 0 && aws_organizations_policy_attachment.baseline.target_id == "r-abcd" && !contains(aws_organizations_organization.this.aws_service_access_principals, "controltower.amazonaws.com")
     error_message = "A new client's guardrails cover the whole organization, and only what Jumpstart uses is on."
   }

@@ -32,6 +32,18 @@ An admin is an active person in one of the `github.owners` teams. If you are the
 one, GitHub doesn't let you approve your own pull request, so submit a review of the
 latest commit that says `approve access`.
 
+## What each AWS role can read
+
+| Role | Sees | In production |
+| --- | --- | --- |
+| `readonly` | Every setting, metric and alarm. No files, tables, logs or secrets | Always, for engineers, ops and admins |
+| `data` | Also files, tables and logs, which can hold customer data. No secrets | With a grant that an admin approves, for up to 7 days |
+| `audit` | Settings, files and logs. No secrets. For the security account, where the audit logs are | No |
+| `view` | What `readonly` sees, and the bill | No |
+
+`developer` and `admin` can read everything in the accounts they are for. To let a team
+read more or less, change the role's `policies` under `aws.roles`.
+
 ## Strict access
 
 New setups start with `strict: true` in `jumpstart.yaml`:
@@ -115,7 +127,7 @@ reason.
 
 | system | scope | role | What it gives |
 | --- | --- | --- | --- |
-| `aws` | an environment, `shared`, `security` or `mgmt` | a key of `aws.roles`: `admin`, `developer`, `readonly`, `audit`, `billing`, `view` | That role in every account of the scope. [`admin` in `mgmt`](#the-aws-management-account) is for `org-admins` |
+| `aws` | an environment, `shared`, `security` or `mgmt` | a key of `aws.roles`: `admin`, `developer`, `readonly`, `data`, `audit`, `billing`, `view` | That role in every account of the scope. [`admin` in `mgmt`](#the-aws-management-account) is for `org-admins` |
 | `github` | a key of `github.repos`, or `org` for every managed repo | `read`, `triage`, `write`, `maintain`, `admin` | Access to the repo at that level. The person needs `github:` in `people` |
 | `github` | `org` | `owner` | Organization owner |
 | `cloudflare` | `shared` | a key of `cloudflare.roles`: `admin`, `readonly`, `apps` | The dashboard roles and internal apps that role allows |
@@ -160,6 +172,7 @@ role in `mgmt`, `security` or `shared` takes an admin and lasts one day.
 | aws | protected | admin | admin | 1 |
 | aws | mgmt | admin | admin | 1 |
 | aws | * | admin | admin | 7 |
+| aws | protected | data | admin | 7 |
 | aws | protected | * | admin | 30 |
 | aws | * | * | ops, admin | 30 |
 | github | org | owner | admin | 1 |

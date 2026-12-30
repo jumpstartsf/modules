@@ -47,8 +47,9 @@ identity:
 #               triage, write, maintain or admin
 #   cloudflare  a key of cloudflare.roles
 #   google      a list of identity.admin_roles
-# Protected environments only take readonly here. Admin there is given to one
-# person at a time, with an end date, under grants.
+# Protected environments only take readonly here, which shows settings and
+# metrics but no data. Reading files, tables or logs there (data) and admin are
+# given to one person at a time, with an end date, under grants.
 access:
   engineers:
     aws: { dev: developer, prod: readonly }
@@ -81,6 +82,7 @@ access_policy:
   - { system: aws,        scope: protected, role: admin,       approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: mgmt,      role: admin,       approvers: [admin],      max_days: 1 }
   - { system: aws,        scope: "*",       role: admin,       approvers: [admin],      max_days: 7 }
+  - { system: aws,        scope: protected, role: data,        approvers: [admin],      max_days: 7 }
   - { system: aws,        scope: protected, role: "*",         approvers: [admin],      max_days: 30 }
   - { system: aws,        scope: "*",       role: "*",         approvers: [ops, admin], max_days: 30 }
   - { system: github,     scope: org,       role: owner,       approvers: [admin],      max_days: 1 }
@@ -141,14 +143,19 @@ aws:
   # What each AWS role may do. Sessions are ISO 8601 durations.
   # boundary: limited by the workload boundary policy.
   # iam_with_boundary: may create IAM roles under /app/ with that boundary.
+  # deny_secrets: never reads Secrets Manager or Parameter Store.
   roles:
     admin:     { display: Admin,     policies: [AdministratorAccess], session: PT4H, protected_session: PT1H, boundary: true }
     developer: { display: Developer, policies: [PowerUserAccess], session: PT8H, boundary: true, iam_with_boundary: true }
-    readonly:  { display: ReadOnly,  policies: [ReadOnlyAccess], session: PT4H }
-    audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H }
+    # Every setting, metric and alarm, but no files, tables, logs or secrets.
+    readonly:  { display: ReadOnly,  policies: [SecurityAudit, job-function/ViewOnlyAccess], session: PT4H }
+    # Also files, tables and logs, which can hold customer data. In a protected
+    # environment it takes a grant with an end date (docs/access-requests.md).
+    data:      { display: DataReader, policies: [ReadOnlyAccess], session: PT4H, deny_secrets: true }
+    # Reads the logs in the security account.
+    audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H, deny_secrets: true }
     billing:   { display: Billing,   policies: [job-function/Billing], session: PT4H }
-    # Settings and the bill, but no file contents. readonly can open the Terraform
-    # state in the management account.
+    # readonly, and the bill.
     view:      { display: View,      policies: [SecurityAudit, job-function/ViewOnlyAccess, AWSBillingReadOnlyAccess], session: PT4H }
   # Emails someone when the management account's root user signs in. Each address
   # confirms once, from AWS's "Subscription Confirmation" email.
@@ -532,6 +539,11 @@ ci:
   plan_workflows:
     - jumpstartsf/reusable-workflows/.github/workflows/terraform-plan.yml@refs/tags/v*
     - jumpstartsf/reusable-workflows/.github/workflows/drift-report.yml@refs/tags/v*
+  # Plans read settings, never what is in files, tables, queues, logs or
+  # secrets, because anyone who can open a pull request can change what a plan
+  # reads. Name a bucket here if a stack manages files in it (aws_s3_object).
+  # The Terraform state is always readable.
+  plan_buckets: []
   # The only workflow that can sign in with the apply roles, which change
   # things, once strict is on or you list your own. No other job of the infra
   # environment can. A release's own role always asks for it.
