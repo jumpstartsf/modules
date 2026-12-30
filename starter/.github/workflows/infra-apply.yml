@@ -10,6 +10,9 @@
 #                  replaces something. On a release tag, that release to prod
 #                  again, or back to it. That takes an admin.
 #
+# AWS, GitHub, Cloudflare and Google don't wait for each other: when one fails,
+# the others are still applied, and the run fails.
+#
 # Running an old run again never brings back an older infra/.
 #
 # Account IDs and the region come from variables the github stack sets. Add
