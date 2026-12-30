@@ -830,6 +830,8 @@ locals {
     github_key    = "alias/aws-security-monitoring-github-kms"
     # The role the console may assume in a client with the SIEM (docs/siem.md).
     siem_search_role = "aws-security-jumpstart-siem-search-role"
+    # The one it opens pull requests with, through a client's own GitHub access app.
+    pull_request_role = "aws-mgmt-github-access-partner-role"
     # The roles the reader role may assume in every client account.
     client_roles = ["aws-org-jumpstart-monitor-role", "aws-mgmt-jumpstart-monitor-role"]
   }
@@ -855,6 +857,8 @@ locals {
     external_id       = tostring(local.monitoring_in.external_id)
     hub_account_id    = tostring(local.monitoring_in.jumpstart_account_id)
     trusted_principal = "arn:aws:iam::${local.monitoring_in.jumpstart_account_id}:role/${local.monitoring_hub_names.reader_role}"
+    # The console's own role, which staff can't use. For what only Jumpstart's app does.
+    console_principal = "arn:aws:iam::${local.monitoring_in.jumpstart_account_id}:role/${local.monitoring_hub_names.console_role}"
     sink_arn          = try(tostring(local.monitoring_in.sink_arn), null)
     # The sink for each region.
     sinks = merge(

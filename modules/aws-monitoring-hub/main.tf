@@ -247,7 +247,7 @@ resource "aws_iam_openid_connect_provider" "console" {
 resource "aws_iam_role" "console" {
   count                = local.console == null ? 0 : 1
   name                 = var.hub.console_role
-  description          = "Jumpstart's console signs in with its OIDC token; it may only assume the reader role and clients' SIEM search roles."
+  description          = "Jumpstart's console signs in with its OIDC token; it may only assume the reader role, and clients' roles for the SIEM search and for pull requests."
   max_session_duration = 3600
   tags                 = var.tags
   assume_role_policy = jsonencode({
@@ -275,7 +275,7 @@ resource "aws_iam_role_policy" "console" {
     Statement = [{
       Effect   = "Allow"
       Action   = "sts:AssumeRole"
-      Resource = concat([aws_iam_role.reader.arn], try(["arn:aws:iam::*:role/${var.hub.siem_search_role}"], []))
+      Resource = concat([aws_iam_role.reader.arn], [for r in [try(var.hub.siem_search_role, null), try(var.hub.pull_request_role, null)] : "arn:aws:iam::*:role/${r}" if r != null])
     }]
   })
 }
