@@ -8,13 +8,9 @@
 # as the next patch version and deployed to prod right away, without waiting for
 # main or dev. Then merge the pull request (docs/releases.md, "Hotfixes").
 #
-# Set up once per repo (Jumpstart's docs/releases.md):
-#   - a GitHub App with Contents read and write on this repo only. Put its app
-#     ID in github.release_app_id in infra/jumpstart.yaml, so only it can
-#     create release tags
-#   - vars.RELEASE_APP_CLIENT_ID: its client ID
-#   - RELEASE_APP_PRIVATE_KEY: its key, as a secret of the `release`
-#     environment. Never a repository secret, which pull requests can read
+# Your GitHub access app makes the tag (infra/foundation/github-access). Only that
+# app can create a release tag, and it refuses any commit that isn't on main or an
+# approved hotfix. Nothing here holds a GitHub key.
 name: release
 
 on:
@@ -49,9 +45,7 @@ jobs:
       actions: read
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-tag.yml@v1
     with:
-      app_client_id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-      # Checks only; the job below tags.
-      tag: false
+      tag: false   # checks only; the job below tags
 
   # Run by hand: checks that the pull request is the latest release plus the fix,
   # and approved.
@@ -68,60 +62,26 @@ jobs:
       ignore_failed_checks: ${{ inputs.ignore_failed_checks }}
 
   # After the merge or a hotfix's checks: tags the commit and publishes the
-  # GitHub release. If it's cut off halfway, run it again. Keep the
-  # app's token here: a tag made with GITHUB_TOKEN doesn't start the deploys.
+  # GitHub release, which starts the infra apply and each service's deploy. If
+  # it's cut off halfway, run it again.
   tag:
     needs: [release, hotfix]
     if: >-
       !cancelled() && github.event_name != 'pull_request' &&
       (needs.release.result == 'success' || needs.hotfix.result == 'success') &&
       (needs.release.outputs.release || needs.hotfix.outputs.release) != ''
-    runs-on: ${{ fromJSON(github.event_name == 'push' && github.run_attempt == 1 && vars.JUMPSTART_RUNNERS_FIRST_TRY || vars.JUMPSTART_RUNNERS || '{}').light || 'ubuntu-24.04' }}
-    environment: release
-    timeout-minutes: 10
     permissions:
       contents: read
-    steps:
-      - name: Release app token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-
-      - name: Tag and publish
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          REPO: ${{ github.repository }}
-          VERSION: ${{ needs.release.outputs.release || needs.hotfix.outputs.release }}
-          COMMIT: ${{ needs.release.outputs.commit || needs.hotfix.outputs.commit }}
-          # A hotfix's tag carries what it is, who approved it and why.
-          MESSAGE: ${{ needs.hotfix.outputs.message }}
-        run: |
-          set -euo pipefail
-          [[ "$VERSION" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo "::error::Unexpected version $VERSION."; exit 1; }
-          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Unexpected commit $COMMIT."; exit 1; }
-          trap '' INT TERM   # a cancel leaves 10 seconds, enough for these calls to end
-          # The version is already tagged only when an earlier run was cut off.
-          if ! gh api "repos/$REPO/git/ref/tags/$VERSION" > /dev/null 2>&1; then
-            sha="$COMMIT"
-            if [ -n "$MESSAGE" ]; then
-              sha=$(gh api -X POST "repos/$REPO/git/tags" -f "tag=$VERSION" -f "message=$MESSAGE" -f "object=$COMMIT" -f type=commit --jq .sha)
-            fi
-            gh api -X POST "repos/$REPO/git/refs" -f "ref=refs/tags/$VERSION" -f "sha=$sha" > /dev/null
-          fi
-          tagged=$(gh api "repos/$REPO/commits/refs%2Ftags%2F$VERSION" --jq .sha)
-          [ "$tagged" = "$COMMIT" ] || { echo "::error::Another run just released $VERSION. Run this again for the next version."; exit 1; }
-          url=$(gh api -X POST "repos/$REPO/releases" -f "tag_name=$VERSION" -f "name=$VERSION" \
-            -F generate_release_notes=true --jq .html_url)
-          {
-            echo "### Released $VERSION"
-            echo
-            echo "- Commit \`${COMMIT:0:12}\`"
-            echo "- $url"
-            echo "- The tag starts the infra apply and each service's deploy to the environments that deploy from release tags."
-          } >> "$GITHUB_STEP_SUMMARY"
+      id-token: write   # signs in to AWS, to ask your GitHub access app
+    uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/release-publish.yml@v1
+    with:
+      environment: release   # set to "" on GitHub Free, which has no environments in private repos
+      github_access: aws-mgmt-github-access
+      version: ${{ needs.release.outputs.release || needs.hotfix.outputs.release }}
+      commit: ${{ needs.release.outputs.commit || needs.hotfix.outputs.commit }}
+      hotfix: ${{ github.event_name == 'workflow_dispatch' && inputs.pull_request || '' }}
+      # A hotfix's tag carries what it is, who approved it and why.
+      message: ${{ needs.hotfix.outputs.message }}
 
   # On the release PR: what the release will change in prod's infrastructure.
   prod-plan:
@@ -137,9 +97,7 @@ jobs:
       aws_region: ${{ vars.AWS_REGION }}
       only_envs: prod
       ref: ${{ needs.release.outputs.plan_ref }}
-    # Read-only credentials.
+      github_access: aws-mgmt-github-access
+    # A read-only credential.
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
-      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
-      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
-      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}

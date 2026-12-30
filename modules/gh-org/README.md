@@ -17,7 +17,7 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 ## Needs first
 
 - [`aws-organization`](../aws-organization/README.md): the account IDs each deployment environment uses
-- A GitHub organization, and a GitHub App for Terraform. The setup guide makes the app
+- A GitHub organization, and your [GitHub access app](../../docs/github-access.md), $1 a month. The setup guide creates it with you
 
 In order, with what those need: `aws-bootstrap`, `aws-organization`.
 

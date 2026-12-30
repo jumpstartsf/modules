@@ -6,8 +6,10 @@ release of them, and a release never changes. So nothing new runs in your accoun
 
 ## Managed upkeep
 
-With [Jumpstart-sf Write](monitoring.md#jumpstart-sf-write-optional) on the repo, Jumpstart opens the
-pull requests that move you forward:
+With `jumpstart.open_pull_requests: true` ([through your GitHub access
+app](github-access.md#jumpstarts-pull-requests)), or [Jumpstart-sf
+Write](monitoring.md#jumpstart-sf-write-optional) on the repo, Jumpstart opens the pull requests that move
+you forward:
 
 | | When | Takes | Labels |
 | --- | --- | --- | --- |
@@ -32,7 +34,9 @@ A repo on `v1`, which takes every new release by itself, gets the exact release 
 ## By yourself
 
 Change every `?ref=v...` in `infra/**/*.tf` to a newer
-[modules release](https://github.com/jumpstartsf/modules/releases), and every
+[modules release](https://github.com/jumpstartsf/modules/releases), or a newer
+[github-access-app release](https://github.com/jumpstartsf/github-access-app/releases) in
+`foundation/github-access`, and every
 `jumpstartsf/reusable-workflows/...@v...` in `.github/workflows` to a newer
 [workflows release](https://github.com/jumpstartsf/reusable-workflows/releases). Keep all of one kind on
 the same release. Or let Dependabot do it: in `.github/dependabot.yml`, delete the two lines that ignore

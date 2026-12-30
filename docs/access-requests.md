@@ -52,7 +52,7 @@ New setups start with `strict: true` in `jumpstart.yaml`:
 | --- | --- | --- |
 | Any grant on the `mgmt`, `security` or `shared` accounts | An admin approves it, for one day | Up to 30 days, and ops can approve roles other than `admin` |
 | `ops` in Cloudflare | Reads. Admin through a grant | Admin |
-| Who creates a release tag when there is no release app | Organization owners | Anyone with write access |
+| Who creates a release tag when there is no GitHub access app | Organization owners | Anyone with write access |
 | What can use the AWS roles that apply changes | Only Jumpstart's apply workflow | Any job of the `infra` environment |
 | What a release signs in to the management account as | A role that reaches only its environments' state | The role that manages the organization |
 
@@ -194,7 +194,7 @@ role in `mgmt`, `security` or `shared` takes an admin and lasts one day.
   without the right approval stops the apply.
 - **The app that opens the pull request can only propose.** It works on this one repo,
   and nothing changes until the right people approve. A script reads the request, with no
-  AI model, and only on `main` can a workflow use the app's key.
+  AI model, and only on `main` can a workflow ask your GitHub access app to open one.
 - **Only admins can change the checks and the stacks.** `CODEOWNERS` gives `/.github/`
   and the code in `/infra/` to `team-admin`.
 - **Old runs can't bring access back.** Running an old apply again stops when `infra/`
@@ -214,9 +214,7 @@ role in `mgmt`, `security` or `shared` takes an admin and lasts one day.
 
 You need the starter's `infra-access.yml`, `access-request.yml` and
 `infra-access-cleanup.yml` workflows, the access portal, and the
-`access / approval` required check, which the github stack adds. Each workflow lists
-the variables and secrets it needs at the top. Save `ACCESS_AGENT_APP_KEY` in the
-`access` environment, which the github stack creates and only `main` can use. On GitHub
-Free, save it as a repository secret and pass `environment: ""`. When an admin leaves,
-make a new key for the app and delete the old one. Jumpstart's onboarding covers all
-of it.
+`access / approval` required check, which the github stack adds. Your [GitHub access app](github-access.md)
+opens the pull requests, from the `access` environment, which the github stack creates and
+only `main` can use. On GitHub Free, pass `environment: ""`. The one variable to set is
+`ACCESS_PORTAL_BOT`, the portal app's bot login. Jumpstart's onboarding covers all of it.

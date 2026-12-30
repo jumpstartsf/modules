@@ -41,7 +41,7 @@ jobs:
         echo "4b7d22e3a7b897ac58f4086076dcd18ce09d51311027315e879f1c6df3cf8dd3  $jsonata/jsonata.tgz" | sha256sum -c --quiet
         tar -xzf "$jsonata/jsonata.tgz" -C "$jsonata"
         JSONATA="$jsonata/package/jsonata.js" "$node" --test modules/aws-alert-emails/test/*.test.mjs
-        template/build.sh "$(mktemp -d)" v1.2.3 v1.2.3
+        template/build.sh "$(mktemp -d)" v1.2.3 v1.2.3 v1.2.3
         export PYTHONPATH="$(mktemp -d)/pyyaml.whl"
         curl -fsSLo "$PYTHONPATH" https://files.pythonhosted.org/packages/04/ab/fceba584a2f90d2a598200c932c94f1c2ce6f01290a0b0a4971097e46004/pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
         echo "16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426  $PYTHONPATH" | sha256sum -c --quiet

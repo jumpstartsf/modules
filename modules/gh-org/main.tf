@@ -145,7 +145,7 @@ check "two_factor_required" {
 check "release_tags_guarded" {
   assert {
     condition     = !local.gh.release_tags_unguarded
-    error_message = "Anyone with write access can create a release tag, and a release tag deploys to production. Create the release GitHub App and set github.release_app_id, or set strict: true so that only organization owners can. On GitHub Free, only a public repo can be protected (docs/releases.md)."
+    error_message = "Anyone with write access can create a release tag, and a release tag deploys to production. Create your GitHub access app (foundation/github-access shows its setup page) or set github.release_app_id, or set strict: true so that only organization owners can. On GitHub Free, only a public repo can be protected (docs/releases.md)."
   }
 }
 

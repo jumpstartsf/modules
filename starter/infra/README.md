@@ -52,7 +52,9 @@ They live in `.github/workflows/`, and the steps they run come from Jumpstart's 
 | `sandbox-cleanup` | Deletes old resources in sandbox accounts, after a warning |
 | `runner-fallback` | Moves jobs to GitHub's runners when your own machines are busy |
 
-CI signs in to AWS without stored keys. The `github` stack sets the account IDs and region the
+CI signs in to AWS without stored keys, and to GitHub through [your GitHub access
+app](https://github.com/JUMPSTART_OWNER/modules/blob/main/docs/github-access.md), whose key stays in
+AWS. The `github` stack sets the account IDs and region the
 workflows use.
 
 ## Before your first commit
