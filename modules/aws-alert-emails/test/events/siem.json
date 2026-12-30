@@ -1,0 +1,25 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "Jumpstart SIEM Alert",
+  "source": "jumpstart.siem",
+  "time": "2026-12-30T05:00:00Z",
+  "detail": {
+    "key": "github-repo-public|acme/app",
+    "rule": "github-repo-public",
+    "severity": "critical",
+    "status": "open",
+    "title": "acme/app is now public",
+    "detail": "Anyone can read its code and history.",
+    "next_step": "Make the repo private again, then treat every secret that was ever in it as leaked and replace it.",
+    "link": "https://github.com/acme/app/settings",
+    "at": "2026-12-30T04:58:00.000Z",
+    "who": "kim@acme.example",
+    "system": "github",
+    "target": "acme/app",
+    "place": "acme"
+  }
+}

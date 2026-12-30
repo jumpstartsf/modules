@@ -1,0 +1,25 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "AWS Health Event",
+  "source": "aws.health",
+  "time": "2026-12-30T05:00:00Z",
+  "detail": {
+    "eventArn": "arn:aws:health:us-west-2::event/EC2/AWS_EC2_OPERATIONAL_ISSUE/1",
+    "service": "EC2",
+    "eventTypeCode": "AWS_EC2_OPERATIONAL_ISSUE",
+    "eventTypeCategory": "issue",
+    "statusCode": "open",
+    "eventRegion": "us-west-2",
+    "startTime": "Wed, 30 Dec 2026 04:45:00 GMT",
+    "eventDescription": [
+      {
+        "language": "en_US",
+        "latestDescription": "We are investigating increased API error rates.\\n\\nWe will post an update by 6 AM."
+      }
+    ]
+  }
+}

@@ -6,6 +6,7 @@
 #                                         sink per region
 #   aws-security-monitoring-bus           alerts from clients
 #   aws-security-monitoring-alerts-rule   picks the alerts that need a person
+#   aws-security-monitoring-alerts-sfn    writes each page as a readable email
 #   aws-security-monitoring-alerts-sns    pages monitoring_hub.alert_emails
 #   aws-security-monitoring-reader-role   the only role clients let in
 #
@@ -86,7 +87,8 @@ resource "aws_cloudwatch_event_bus_policy" "this" {
   })
 }
 
-# EventBridge needs a customer-managed key to publish to an encrypted topic.
+# EventBridge needs a customer-managed key to publish to an encrypted topic (the
+# console's).
 resource "aws_kms_key" "alerts" {
   description         = "Encrypts ${var.hub.alerts_topic}."
   enable_key_rotation = true
@@ -115,6 +117,7 @@ resource "aws_kms_key" "alerts" {
 
 resource "aws_sns_topic" "alerts" {
   name              = var.hub.alerts_topic
+  display_name      = "AWS alerts"
   kms_master_key_id = aws_kms_key.alerts.arn
   tags              = var.tags
 }
@@ -125,12 +128,26 @@ resource "aws_sns_topic_policy" "alerts" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Service = "events.amazonaws.com" }
+      Principal = { AWS = "arn:aws:iam::${local.account_id}:root" }
       Action    = "sns:Publish"
       Resource  = aws_sns_topic.alerts.arn
-      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.alerts.arn } }
+      # Only the workflow. Named this way, a role that was just made works too.
+      Condition = { ArnEquals = { "aws:PrincipalArn" = module.alert_emails.role_arn } }
     }]
   })
+
+  # The rule used to publish here itself, so it switches to the workflow first.
+  depends_on = [aws_cloudwatch_event_target.alerts]
+}
+
+# Writes the subject and the text of each page.
+module "alert_emails" {
+  source        = "../aws-alert-emails"
+  emails        = var.hub.email_workflow
+  topic_arn     = aws_sns_topic.alerts.arn
+  kms_key_arn   = aws_kms_key.alerts.arn
+  account_names = var.account_names
+  tags          = var.tags
 }
 
 # Each address confirms once by email.
@@ -179,7 +196,8 @@ resource "aws_cloudwatch_event_target" "alerts" {
   rule           = aws_cloudwatch_event_rule.alerts.name
   event_bus_name = aws_cloudwatch_event_bus.this.name
   target_id      = "page"
-  arn            = aws_sns_topic.alerts.arn
+  arn            = module.alert_emails.target.arn
+  role_arn       = module.alert_emails.target.role_arn
 }
 
 # ---- Reader role ---------------------------------------------------------------

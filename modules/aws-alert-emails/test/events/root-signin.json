@@ -1,0 +1,40 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "AWS Console Sign In via CloudTrail",
+  "source": "aws.signin",
+  "time": "2026-12-30T10:24:09Z",
+  "detail": {
+    "eventVersion": "1.11",
+    "userIdentity": {
+      "type": "Root",
+      "principalId": "123456789012",
+      "arn": "arn:aws:iam::123456789012:root",
+      "accountId": "123456789012",
+      "accessKeyId": ""
+    },
+    "eventTime": "2026-12-30T10:24:09Z",
+    "eventSource": "signin.amazonaws.com",
+    "eventName": "ConsoleLogin",
+    "awsRegion": "us-west-2",
+    "sourceIPAddress": "203.0.113.10",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "requestParameters": null,
+    "responseElements": {
+      "ConsoleLogin": "Success"
+    },
+    "additionalEventData": {
+      "LoginTo": "https://console.aws.amazon.com/console/home",
+      "MobileVersion": "No",
+      "MFAUsed": "Yes"
+    },
+    "eventID": "85df479b-0000-4000-8000-3ef00cb2afac",
+    "readOnly": false,
+    "eventType": "AwsConsoleSignIn",
+    "managementEvent": true,
+    "recipientAccountId": "123456789012"
+  }
+}

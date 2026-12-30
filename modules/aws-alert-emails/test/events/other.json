@@ -1,0 +1,13 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "Backup Job State Change",
+  "source": "aws.backup",
+  "time": "2026-12-30T05:00:00Z",
+  "detail": {
+    "state": "FAILED"
+  }
+}

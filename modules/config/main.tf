@@ -878,6 +878,12 @@ locals {
     pull_request_role = "aws-mgmt-github-access-partner-role"
     # The roles the reader role may assume in every client account.
     client_roles = ["aws-org-jumpstart-monitor-role", "aws-mgmt-jumpstart-monitor-role"]
+    # The workflow that writes the pages (aws-alert-emails).
+    email_workflow = {
+      workflow      = "aws-security-monitoring-alerts-sfn"
+      workflow_role = "aws-security-monitoring-alerts-sfn-role"
+      start_role    = "aws-security-monitoring-alerts-start-role"
+    }
   }
   # Event patterns per monitoring.forward key.
   monitoring_events = {
@@ -934,6 +940,12 @@ locals {
     role          = "aws-mgmt-root-signin-role"
     source        = local.monitoring_events.root.source
     event_bus_arn = local.siem_on || !local.monitoring_in.enabled ? null : try(tostring(local.monitoring_in.event_bus_arn), null)
+    # The workflow that writes the email (aws-alert-emails).
+    email_workflow = {
+      workflow      = "aws-mgmt-root-signin-sfn"
+      workflow_role = "aws-mgmt-root-signin-sfn-role"
+      start_role    = "aws-mgmt-root-signin-start-role"
+    }
   }
 
   monitoring_alert_emails = local.monitoring_hub_in.enabled ? sort(distinct([for e in local.monitoring_hub_in.alert_emails : lower(tostring(e))])) : []

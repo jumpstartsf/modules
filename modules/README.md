@@ -41,6 +41,7 @@ sum, what raises it, and what a person has to set up. To add up a whole app, see
 | [`aws-security-services`](aws-security-services/README.md) | Tested | [GuardDuty](../docs/soc2.md#guardduty) threat detection in every account and region | $2 to $10 | `aws-organization` |
 | [`aws-siem`](aws-siem/README.md) | Tested | [Security alerts and person search](../docs/siem.md) across AWS, GitHub, Google and Cloudflare | $1 to $5 | `aws-log-archive`, `aws-organization` |
 | [`aws-backup`](aws-backup/README.md) | Tested | Daily and monthly backups, copies in another region or account, and monthly restore tests | $1, plus use | `aws-postgres` |
+| [`aws-alert-emails`](aws-alert-emails/README.md) | Tested | Turns AWS alerts into [emails you can read](../docs/monitoring.md#alert-emails), with a subject that says what happened. `aws-organization` and `aws-monitoring-hub` use it | $0 | Nothing |
 | [`aws-monitoring-hub`](aws-monitoring-hub/README.md) | In use | One place to watch [several AWS organizations](../docs/monitoring.md#the-monitoring-hub) | $1, plus use | `aws-organization` |
 
 ## Running your apps
