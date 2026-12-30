@@ -447,7 +447,7 @@ locals {
 
   # A permission set is named after its access group (aws-prod-readonly ->
   # aws-prod-readonly-ps), or with aws.friendly_sign_in after what it is:
-  # Prod-ReadOnly. The AWS sign-in page shows this name and nothing else. Admin
+  # Prod-View-Settings. The AWS sign-in page shows this name and nothing else. Admin
   # that only a grant gives is Temporary-Admin.
   friendly_sign_in = local.aws_settings.friendly_sign_in == true
   friendly_names = { for p in concat(local.pairs, [{ scope = "sandbox", role = local.sandbox_in.role }]) : "${p.scope}/${p.role}" => join("-", concat(

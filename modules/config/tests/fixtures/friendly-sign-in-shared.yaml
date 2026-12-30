@@ -3,4 +3,4 @@ people: []
 aws:
   friendly_sign_in: true
   roles:
-    data: { display: ReadOnly, policies: [ReadOnlyAccess], session: PT4H }
+    data: { display: View-Settings, policies: [ReadOnlyAccess], session: PT4H }

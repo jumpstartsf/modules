@@ -127,7 +127,7 @@ run "friendly_sign_in_reaches_production" {
   }
   assert {
     condition = toset(flatten([for s in jsondecode(aws_organizations_policy.protected["prod"].content).Statement : try(s.Condition.ArnNotLike["aws:PrincipalArn"], [])])) == toset([
-      for n in ["aws-prod-readonly-ps", "aws-prod-data-ps", "aws-prod-admin-ps", "Prod-ReadOnly", "Prod-ReadOnly-Data", "Prod-Temporary-Admin"] :
+      for n in ["aws-prod-readonly-ps", "aws-prod-data-ps", "aws-prod-admin-ps", "Prod-View-Settings", "Prod-View-Data", "Prod-Temporary-Admin"] :
       "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${n}_*"
     ])
     error_message = "Only production's own permission sets act there, under either name."

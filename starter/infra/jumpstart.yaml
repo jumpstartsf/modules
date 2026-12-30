@@ -46,7 +46,7 @@ client:
   prefix: <prefix>          # 2-10 chars, lowercase, never changes
   domain: <client domain>
 
-# Plain names on the AWS sign-in page, like Prod-ReadOnly (Jumpstart's
+# Plain names on the AWS sign-in page, like Prod-View-Data (Jumpstart's
 # docs/access-requests.md, "Sign-in names"). Changing this later signs everyone
 # out of AWS once.
 aws:

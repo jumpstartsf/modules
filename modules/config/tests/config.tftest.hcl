@@ -714,14 +714,14 @@ run "friendly_sign_in_names" {
   }
   assert {
     condition = length(setsubtract([
-      "Prod-ReadOnly", "Prod-ReadOnly-Data", "Prod-Temporary-Admin", "EuProd-Temporary-Admin", "Dev-Admin", "Dev-Developer", "Dev-Customer-support",
+      "Prod-View-Settings", "Prod-View-Data", "Prod-Temporary-Admin", "EuProd-Temporary-Admin", "Dev-Admin", "Dev-Developer", "Dev-Customer-support",
       "Security-Admin", "Security-Audit", "Management-View", "Management-Billing", "Management-Temporary-Admin", "Sandbox-Developer",
     ], keys(output.aws.permission_sets))) == 0 && length([for n in keys(output.aws.permission_sets) : n if startswith(n, "aws-")]) == 0
     error_message = "The AWS sign-in page shows what each choice is: ${join(", ", keys(output.aws.permission_sets))}."
   }
   assert {
     condition = (
-      output.aws.assignments["aws-prod-data/prod-workloads"].permission_set == "Prod-ReadOnly-Data" && contains(keys(output.google.groups), "aws-prod-data")
+      output.aws.assignments["aws-prod-data/prod-workloads"].permission_set == "Prod-View-Data" && contains(keys(output.google.groups), "aws-prod-data")
       && output.aws.sandbox.permission_set == "Sandbox-Developer" && output.apps.services["prod/api"].admin_permission_set == "Prod-Temporary-Admin"
     )
     error_message = "Groups keep their names, and everything that names a permission set follows."

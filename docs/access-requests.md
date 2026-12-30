@@ -83,8 +83,8 @@ aws:
 
 | Without | With |
 | --- | --- |
-| `aws-prod-readonly-ps` | `Prod-ReadOnly` |
-| `aws-prod-data-ps` | `Prod-ReadOnly-Data` |
+| `aws-prod-readonly-ps` | `Prod-View-Settings` |
+| `aws-prod-data-ps` | `Prod-View-Data` |
 | `aws-prod-admin-ps` | `Prod-Temporary-Admin` |
 | `aws-dev-developer-ps` | `Dev-Developer` |
 | `aws-mgmt-view-ps` | `Management-View` |
