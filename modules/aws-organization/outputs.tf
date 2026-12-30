@@ -93,3 +93,13 @@ output "sandbox_cleanup" {
     mgmt_role_arn = aws_iam_role.sandbox_cleanup[0].arn
   }
 }
+
+output "root_signin" {
+  description = "The root sign-in alert: its topic, who it emails and the regions it listens in. Null when it is off."
+  value = local.root_signin == null ? null : {
+    topic_arn = aws_sns_topic.root_signin[0].arn
+    emails    = sort([for s in aws_sns_topic_subscription.root_signin : s.endpoint])
+    regions   = sort(concat([local.root_signin.primary_region], keys(aws_cloudwatch_event_rule.root_signin_region)))
+    jumpstart = length(aws_cloudwatch_event_target.root_signin_jumpstart) > 0
+  }
+}

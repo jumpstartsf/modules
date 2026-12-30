@@ -58,6 +58,7 @@ locals {
     accounts = { for k, a in merge(local.d.aws.accounts, try(local.c.aws.accounts, {})) : k => a if a != null }
     roles    = merge(local.d.aws.roles, try(local.c.aws.roles, {}))
   }
+  root_signin_alert = merge(local.d.aws.root_signin_alert, try(local.c.aws.root_signin_alert, {}))
 
   github = merge(local.d.github, try(local.c.github, {}), {
     org_settings = merge(local.d.github.org_settings, try(local.existing.org_settings, {}), try(local.c.github.org_settings, {}))
@@ -366,6 +367,8 @@ locals {
 
   # ---- access pairs -> groups, permission sets, assignments ----------------
 
+  break_glass_scopes = concat(local.protected_envs, ["mgmt"])
+
   team_pairs = flatten([
     for team, a in local.access : [
       for scope, role in try(a.aws, {}) : { team = team, scope = scope, role = role }
@@ -374,9 +377,9 @@ locals {
   all_pairs = distinct(concat(
     [for p in local.team_pairs : { scope = p.scope, role = p.role }],
     [for g in local.aws_grants : { scope = g.scope, role = g.role }],
-    # Break-glass admin exists in every protected environment, empty until a
-    # grant.
-    [for e in local.protected_envs : { scope = e, role = "admin" }],
+    # Break-glass admin exists in every protected environment and the management
+    # account, empty until a grant.
+    [for e in local.break_glass_scopes : { scope = e, role = "admin" }],
   ))
   pairs = [
     for p in local.all_pairs : p
@@ -390,9 +393,9 @@ locals {
     role        = p.role
     group       = "aws-${p.scope}-${p.role}"
     protected   = contains(local.protected_envs, p.scope)
-    break_glass = contains(local.protected_envs, p.scope) && p.role == "admin"
+    break_glass = contains(local.break_glass_scopes, p.scope) && p.role == "admin"
     policies    = local.aws_settings.roles[p.role].policies
-    session = (contains(local.protected_envs, p.scope)
+    session = (contains(local.break_glass_scopes, p.scope)
       ? try(local.aws_settings.roles[p.role].protected_session, local.aws_settings.roles[p.role].session)
     : local.aws_settings.roles[p.role].session)
     # The boundary policy exists in member accounts only, and never limits
@@ -842,8 +845,11 @@ locals {
     health    = { source = "aws.health", detail_type = "AWS Health Event" }
     # The SIEM's own alerts, always forwarded when it is on.
     siem = { source = "jumpstart.siem", detail_type = "Jumpstart SIEM Alert" }
+    # A root sign-in to the management account, always forwarded unless the SIEM
+    # is on, which reports it itself.
+    root = { source = "aws.signin", detail_type = "AWS Console Sign In via CloudTrail" }
   }
-  monitoring_forward_keys = [for k in keys(local.monitoring_events) : k if k != "siem"]
+  monitoring_forward_keys = [for k in keys(local.monitoring_events) : k if !contains(["siem", "root"], k)]
   monitoring_share_types  = ["AWS::CloudWatch::Metric", "AWS::Logs::LogGroup", "AWS::XRay::Trace", "AWS::ApplicationInsights::Application", "AWS::InternetMonitor::Monitor"]
 
   monitoring = local.monitoring_in.enabled ? {
@@ -873,6 +879,21 @@ locals {
     forward       = local.monitoring_in.event_bus_arn == null ? {} : { for k in distinct(concat(local.monitoring_in.forward, local.siem_on ? ["siem"] : [])) : k => local.monitoring_events[k] if contains(keys(local.monitoring_events), k) }
     read_logs     = local.monitoring_in.read_logs
   } : null
+
+  # Where a root sign-in is recorded, whatever region the account uses: AWS picks
+  # one of these three.
+  root_signin_emails = try(sort(distinct([for e in local.root_signin_alert.emails : lower(tostring(e))])), [])
+  root_signin = local.root_signin_alert.enabled != true ? null : {
+    regions        = ["us-east-1", "us-east-2", "us-west-2"]
+    primary_region = local.client.regions.primary
+    # null: the management account's root address.
+    emails        = local.root_signin_alert.emails == null ? null : local.root_signin_emails
+    rule          = "aws-mgmt-root-signin-rule"
+    topic         = "aws-mgmt-root-signin-sns"
+    role          = "aws-mgmt-root-signin-role"
+    source        = local.monitoring_events.root.source
+    event_bus_arn = local.siem_on || !local.monitoring_in.enabled ? null : try(tostring(local.monitoring_in.event_bus_arn), null)
+  }
 
   monitoring_alert_emails = local.monitoring_hub_in.enabled ? sort(distinct([for e in local.monitoring_hub_in.alert_emails : lower(tostring(e))])) : []
   monitoring_hub_regions  = sort(distinct(length(local.monitoring_hub_in.regions) == 0 ? [local.client.regions.primary] : local.monitoring_hub_in.regions))
@@ -1005,7 +1026,7 @@ locals {
     groups = { for name, g in local.google_groups : name => merge(g, {
       email = "${name}@${local.client.domain}"
       # A group that receives alerts accepts AWS's mail.
-      external_mail = contains(local.monitoring_alert_emails, "${name}@${local.client.domain}")
+      external_mail = contains(concat(local.monitoring_alert_emails, local.root_signin_emails), "${name}@${local.client.domain}")
     }) }
     admin_roles = local.identity.admin_roles
     admin_assignments = { for x in local.google_admin_pairs : "${x.role}/${x.email}" => {
@@ -1479,23 +1500,30 @@ locals {
     || (r.scope == "protected" && split("/", k)[0] == "aws" && contains(local.protected_envs, split("/", k)[1])))
   ][0], null) }
 
-  # Who may approve a grant: active people in the rule's approving teams, never
-  # the person getting access. For a Jumpstart engineer,
+  # Everyone who could approve each grant: active people in the rule's approving
+  # teams, the person getting access included. For a Jumpstart engineer,
   # jumpstart.engineer_approvers.
+  grant_approvers = [for g in local.grants : try([
+    for e, p in local.active_people : { email = e, login = p.github }
+    if p.github != null && !p.jumpstart
+    && length(setintersection(p.teams, contains(local.jumpstart_engineers, g.person) ? local.jumpstart.engineer_approvers
+    : local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers)) > 0
+  ], [])]
+
+  # The person getting access counts only when nobody else could approve it
+  # (self_approval).
   access_grants = [for g in local.grants : merge(g, {
     active    = contains(local.active_grants, g)
     jumpstart = contains(local.jumpstart_engineers, g.person)
     rule      = local.rule_for["${g.system}/${g.scope}/${g.role}"]
     approvers = (contains(local.jumpstart_engineers, g.person) ? local.jumpstart.engineer_approvers
     : try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers, []))
-    approvals = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvals, 0)
-    max_days  = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].max_days, 0)
-    approver_logins = try(sort([
-      for e, p in local.active_people : p.github
-      if p.github != null && e != g.person && !p.jumpstart
-      && length(setintersection(p.teams, contains(local.jumpstart_engineers, g.person) ? local.jumpstart.engineer_approvers
-      : local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvers)) > 0
-    ]), [])
+    approvals     = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].approvals, 0)
+    max_days      = try(local.access_policy[local.rule_for["${g.system}/${g.scope}/${g.role}"]].max_days, 0)
+    self_approval = [for a in local.grant_approvers[g.index] : a.email] == [g.person]
+    approver_logins = sort([
+      for a in local.grant_approvers[g.index] : a.login if a.email != g.person || length(local.grant_approvers[g.index]) == 1
+    ])
   })]
 
   access_catalog = flatten([for sys, targets in local.grant_targets : [
@@ -1551,6 +1579,18 @@ locals {
     if contains(local.protected_envs, p.scope) && p.role != "readonly"
   ]
 
+  # The management account controls every other one, so standing access there is
+  # only what shows no file contents: its state bucket can hold secrets.
+  org_admins = [for e, p in local.active_people : e if contains(p.teams, "org-admins")]
+  standing_mgmt_access = !local.strict ? [] : [
+    for p in local.team_pairs : "${p.team} has ${p.role}" if p.scope == "mgmt" && !contains(["view", "billing"], p.role)
+  ]
+  bad_root_signin_alert = concat(
+    contains([true, false], local.root_signin_alert.enabled) ? [] : ["aws.root_signin_alert.enabled must be true or false"],
+    local.root_signin_alert.emails == null || can(tolist(local.root_signin_alert.emails)) ? [] : ["aws.root_signin_alert.emails must be a list or null"],
+    [for e in local.root_signin_emails : "aws.root_signin_alert.emails: ${e} is not an email address" if !can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))],
+  )
+
   # Each grant needs a known person, a valid target, a ticket, and an expiry
   # its policy rule allows.
   people_emails = [for p in local.people : p.email]
@@ -1562,6 +1602,8 @@ locals {
       contains(local.people_emails, g.person) ? [] : ["not in people"],
       g.system != "github" || try([for p in local.people : p.github if p.email == g.person][0], null) != null
       ? [] : ["GitHub grants need the person's github username in people"],
+      "${g.system}/${g.scope}/${g.role}" != "aws/mgmt/admin" || length(local.org_admins) == 0 || contains(local.org_admins, g.person)
+      ? [] : ["only team org-admins can get admin on the management account"],
       g.ticket != "" ? [] : ["ticket is required"],
       can(formatdate("YYYY-MM-DD", "${g.expires}T00:00:00Z")) ? [] : ["expires must be a date, YYYY-MM-DD"],
       g.rule != null ? [] : ["no access_policy rule matches"],

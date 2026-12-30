@@ -144,7 +144,7 @@ resource "aws_sns_topic_subscription" "alerts" {
 # Everything clients send lands on the bus; only these page a person.
 resource "aws_cloudwatch_event_rule" "alerts" {
   name           = var.hub.alerts_rule
-  description    = "Pages on client alarms, GuardDuty findings of severity 7 or more, Health issues, and critical SIEM alerts."
+  description    = "Pages on client alarms, GuardDuty findings of severity 7 or more, Health issues, critical SIEM alerts and root sign-ins."
   event_bus_name = aws_cloudwatch_event_bus.this.name
   tags           = var.tags
   event_pattern = jsonencode({
@@ -168,6 +168,9 @@ resource "aws_cloudwatch_event_rule" "alerts" {
         source        = [var.hub.events.siem.source]
         "detail-type" = [var.hub.events.siem.detail_type]
         detail        = { severity = ["critical"], status = ["open"] }
+        }], try(var.hub.events.root, null) == null ? [] : [{
+        source = [var.hub.events.root.source]
+        detail = { eventName = ["ConsoleLogin"], userIdentity = { type = ["Root"] }, responseElements = { ConsoleLogin = ["Success"] } }
     }])
   })
 }
@@ -348,7 +351,7 @@ resource "aws_sns_topic" "console" {
 resource "aws_cloudwatch_event_rule" "console" {
   count          = try(local.console.ingest_url, null) == null ? 0 : 1
   name           = var.hub.console_rule
-  description    = "Sends every client alarm change, GuardDuty finding, Health event and SIEM alert to Jumpstart's console."
+  description    = "Sends every client alarm change, GuardDuty finding, Health event, SIEM alert and root sign-in to Jumpstart's console."
   event_bus_name = aws_cloudwatch_event_bus.this.name
   tags           = var.tags
   event_pattern = jsonencode({

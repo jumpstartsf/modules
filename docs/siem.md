@@ -58,6 +58,9 @@ Critical alerts page someone; warnings show in the app.
 Each alert says who, what, where and what to do next. The same thing seen again
 within an hour is one alert.
 
+Without the SIEM you still get an email for a
+[root sign-in to the management account](access-requests.md#the-root-user).
+
 Most events arrive within about 5 minutes. Google's sign-in events can take a few
 hours.
 

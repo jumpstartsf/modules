@@ -55,6 +55,21 @@ run "acme_example_is_valid" {
     error_message = "Billing lands on the management account."
   }
   assert {
+    condition = (
+      output.aws.permission_sets["aws-mgmt-admin-ps"].break_glass && output.aws.permission_sets["aws-mgmt-admin-ps"].session == "PT1H"
+      && !output.aws.permission_sets["aws-mgmt-admin-ps"].boundary && length(output.aws.groups["aws-mgmt-admin"].members) == 0
+    )
+    error_message = "Admin on the management account always exists, empty until a grant, for an hour at a time."
+  }
+  assert {
+    condition     = !contains(output.aws.permission_sets["aws-mgmt-view-ps"].policies, "ReadOnlyAccess") && contains(keys(output.google.groups), "team-org-admins")
+    error_message = "Standing access to the management account can't open files, such as the Terraform state."
+  }
+  assert {
+    condition     = output.aws.root_signin.emails == null && output.aws.root_signin.event_bus_arn != null
+    error_message = "A root sign-in emails the root address and reaches Jumpstart when monitoring is on."
+  }
+  assert {
     condition     = output.github.merge.squash_only && output.github.org == "acme"
     error_message = "Client github keys merge over defaults."
   }
@@ -317,6 +332,54 @@ run "grants_expire" {
     condition     = join(",", output.access.grants[7].approver_logins) == "d-four"
     error_message = "The grantee never approves their own grant."
   }
+}
+
+run "management_account_admins" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/org-admins.yaml"
+  }
+
+  assert {
+    condition     = join(",", output.aws.groups["aws-mgmt-view"].members) == "a@test.example,b@test.example" && join(",", output.aws.groups["aws-mgmt-admin"].members) == "a@test.example"
+    error_message = "Org admins always see the management account; an unexpired grant makes one an admin."
+  }
+  assert {
+    condition     = output.access.grants[0].self_approval && join(",", output.access.grants[0].approver_logins) == "a-one"
+    error_message = "The only approver confirms their own grant."
+  }
+  assert {
+    condition     = !output.access.grants[1].self_approval && join(",", output.access.grants[1].approver_logins) == "a-one"
+    error_message = "Someone else approves when there is someone else."
+  }
+  assert {
+    condition     = join(",", output.aws.root_signin.emails) == "root@other.example,team-admin@test.example" && output.google.groups["team-admin"].external_mail && !output.google.groups["team-org-admins"].external_mail
+    error_message = "A Google group that gets the root sign-in alert accepts AWS's mail."
+  }
+}
+
+run "rejects_mgmt_admin_for_others" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/mgmt-grant-outsider.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_standing_mgmt_readonly" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/standing-mgmt-readonly.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_bad_root_signin_alert" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/root-signin-bad.yaml"
+  }
+  expect_failures = [output.client]
 }
 
 run "rejects_grant_longer_than_policy" {
@@ -744,19 +807,19 @@ run "startup_is_the_default" {
   }
 }
 
-run "free_scale_costs_nothing" {
+run "free_scale_costs_cents" {
   command = plan
   variables {
     config_file = "tests/fixtures/free.yaml"
   }
 
   assert {
-    condition     = output.scale.name == "free" && !output.aws.security_services.guardduty && !output.logs.org_trail
-    error_message = "Free has no GuardDuty and no org trail."
+    condition     = output.scale.name == "free" && !output.aws.security_services.guardduty && !output.logs.org_trail && output.logs.mgmt_trail
+    error_message = "Free has no GuardDuty and no org trail, and still logs the management account."
   }
   assert {
     condition     = output.logs.account == "security-audit" && contains(keys(output.aws.accounts), "security-audit")
-    error_message = "Free keeps the security-audit account and its empty archive, ready for the trail."
+    error_message = "Free keeps the security-audit account and its archive."
   }
   assert {
     condition     = output.apps.services["prod/web"].alarms && output.apps.services["prod/web"].deployment == "rolling" && !output.apps.databases["prod/main"].multi_az
@@ -767,8 +830,8 @@ run "free_scale_costs_nothing" {
     error_message = "Free keeps prod's guardrails."
   }
   assert {
-    condition     = output.aws.budget.limit_usd == 0.01 && output.aws.budget.emails == [output.aws.accounts["mgmt"].email]
-    error_message = "Free has a $0.01 monthly cost budget that emails the management account's root address."
+    condition     = output.aws.budget.limit_usd == 1 && output.aws.budget.emails == [output.aws.accounts["mgmt"].email]
+    error_message = "Free has a $1 monthly cost budget that emails the management account's root address."
   }
 }
 

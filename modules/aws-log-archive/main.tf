@@ -16,6 +16,7 @@ data "aws_caller_identity" "mgmt" {
 data "aws_region" "current" {}
 
 locals {
+  org_trail    = try(var.logs.org_trail, true)
   archive_name = format(var.aws.log_bucket_format, var.logs.name, data.aws_caller_identity.logs.account_id)
   network_name = format(var.aws.log_bucket_format, "network", data.aws_caller_identity.logs.account_id)
   trail_arn    = "arn:aws:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.mgmt.account_id}:trail/${var.logs.trail}"
@@ -304,8 +305,8 @@ locals {
 
 # ---- Organization trail (management account) -----------------------------------
 # Management events from every account and region, with digest files that show
-# any tampering. Off at the free scale, where each account keeps CloudTrail's
-# free 90-day history.
+# any tampering. At the free scale it covers the management account only, and the
+# others keep CloudTrail's free 90-day history.
 
 moved {
   from = aws_cloudtrail.org
@@ -313,11 +314,11 @@ moved {
 }
 
 resource "aws_cloudtrail" "org" {
-  count                         = try(var.logs.org_trail, true) ? 1 : 0
+  count                         = local.org_trail || try(var.logs.mgmt_trail, false) ? 1 : 0
   provider                      = aws.mgmt
   name                          = var.logs.trail
   s3_bucket_name                = aws_s3_bucket.this["archive"].id
-  is_organization_trail         = true
+  is_organization_trail         = local.org_trail
   is_multi_region_trail         = true
   include_global_service_events = true
   enable_log_file_validation    = true

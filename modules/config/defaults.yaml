@@ -64,6 +64,11 @@ access:
     cloudflare: admin
   billing:
     aws: { mgmt: billing }
+  # The one or two people who look after the AWS management account, which
+  # controls all the others. They always see its settings. Once someone is on this
+  # team, only its members can get admin there, through a grant.
+  org-admins:
+    aws: { mgmt: view }
   sales:
     cloudflare: apps
 
@@ -142,6 +147,14 @@ aws:
     readonly:  { display: ReadOnly,  policies: [ReadOnlyAccess], session: PT4H }
     audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H }
     billing:   { display: Billing,   policies: [job-function/Billing], session: PT4H }
+    # Settings and the bill, but no file contents. readonly can open the Terraform
+    # state in the management account.
+    view:      { display: View,      policies: [SecurityAudit, job-function/ViewOnlyAccess, AWSBillingReadOnlyAccess], session: PT4H }
+  # Emails someone when the management account's root user signs in. Each address
+  # confirms once, from AWS's "Subscription Confirmation" email.
+  root_signin_alert:
+    enabled: true
+    emails: null                   # a list; null: the account's root address
 
 # Defaults for your services, databases and sites. env_overrides changes one
 # environment, for example { prod: { scale: { min: 2, max: 8 } } }.
@@ -386,7 +399,10 @@ features:                          # the startup values
                                    # GitHub, Google and Cloudflare (docs/siem.md); a few dollars a month
   logs:
     org_trail: true                # one org CloudTrail into the archive. false (free): each account's
-                                   # free 90-day CloudTrail event history only, and the archive stays empty
+                                   # free 90-day CloudTrail event history only
+    mgmt_trail: true               # without org_trail, still log the management account, which the root
+                                   # sign-in alert needs; about $0.10 a month. false if that account
+                                   # already has a trail
     retention_days: 365            # the org log archive: CloudTrail, flow and load balancer logs
     lock_mode: GOVERNANCE          # Object Lock. COMPLIANCE: nobody, root included, deletes early
     archive_after_days: 90         # then Glacier Instant Retrieval, about a sixth of the price
@@ -443,10 +459,10 @@ features:                          # the startup values
 
 # What each scale changes from the startup values.
 scales:
-  free:                            # $0 for the foundation; the app stack still costs what it costs
+  free:                            # cents a month for the foundation; the app stack still costs what it costs
     security: { guardduty: false }
     logs: { org_trail: false }
-    billing: { budget_usd: 0.01 }  # any spend at all sends an email
+    billing: { budget_usd: 1 }     # an email once a month costs more than $1
     sandbox: { enabled: false }
   startup: {}
   growth:

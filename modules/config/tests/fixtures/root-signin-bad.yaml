@@ -1,0 +1,5 @@
+client: { name: Test, prefix: test, domain: test.example }
+people: []
+github: { org: test }
+aws:
+  root_signin_alert: { emails: [nobody] }

@@ -260,6 +260,14 @@ output "trail" {
   value = module.log_archive.trail_arn
 }
 
+output "mgmt_trail" {
+  value = module.log_archive.mgmt_trail_arn
+}
+
+output "root_signin" {
+  value = module.organization.root_signin
+}
+
 output "log_buckets" {
   value = [module.log_archive.archive_bucket, module.log_archive.network_bucket]
 }

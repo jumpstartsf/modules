@@ -1,0 +1,20 @@
+# Two people look after the management account; one of them holds a grant there.
+strict: true
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, github: a-one, teams: [admin, org-admins] }
+  - { email: b@test.example, given_name: B, family_name: Two, github: b-two, teams: [org-admins] }
+github: { org: test, repos: { app: {} } }
+aws:
+  root_signin_alert: { emails: [team-admin@test.example, Root@other.example] }
+monitoring:
+  enabled: true
+  jumpstart_account_id: "999999999999"
+  external_id: jumpstart-test-0001
+  event_bus_arn: arn:aws:events:us-west-2:999999999999:event-bus/aws-security-monitoring-bus
+# A long limit so the fixed date stays valid.
+access_policy:
+  - { system: "*", scope: "*", role: "*", approvers: [admin], max_days: 36500 }
+grants:
+  - { person: a@test.example, scope: mgmt, role: admin, expires: "2099-01-01", ticket: T-1 }
+  - { person: b@test.example, scope: mgmt, role: admin, expires: "2020-01-01", ticket: T-2 }

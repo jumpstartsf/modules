@@ -116,6 +116,8 @@ It adds, in every account and in ones you create later:
 - **An alert rule** that forwards alarm changes, GuardDuty findings and Health
   events. The management account has one too, `aws-mgmt-jumpstart-alerts-rule`, in your
   primary region. Its GuardDuty findings come from the security account.
+  Each [root sign-in](access-requests.md#the-root-user) to that account is sent too,
+  unless the [SIEM](siem.md) is on, which reports those itself.
 
 Every call shows in your CloudTrail. Logs can hold your customers' data, so set
 `read_logs: false` to keep Jumpstart out of them. Turning monitoring off removes

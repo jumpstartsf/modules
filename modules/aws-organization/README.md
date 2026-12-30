@@ -2,7 +2,7 @@
 
 # aws-organization
 
-Your AWS accounts, the guardrails on them, a cost budget, and [monitoring access](../../docs/monitoring.md). Also a [sandbox account](../../docs/sandbox.md) per person (tested).
+Your AWS accounts, the guardrails on them, a cost budget, an [alert for root sign-ins](../../docs/access-requests.md#the-root-user), and [monitoring access](../../docs/monitoring.md). Also a [sandbox account](../../docs/sandbox.md) per person (tested).
 
 ## Cost
 
