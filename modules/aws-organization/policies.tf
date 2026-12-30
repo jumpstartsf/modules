@@ -134,10 +134,13 @@ locals {
         Resource = "*"
         Condition = {
           ArnLike = { "aws:PrincipalArn" = "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*" }
+          # Under both names while aws.friendly_sign_in changes, so the switch
+          # locks nobody out.
           ArnNotLike = { "aws:PrincipalArn" = [
-            "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-readonly-ps_*",
-            "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-data-ps_*",
-            "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${env}-admin-ps_*",
+            for name in distinct(concat(
+              [for role in ["readonly", "data", "admin"] : "aws-${env}-${role}-ps"],
+              [for name, ps in var.aws.permission_sets : name if ps.scope == env && contains(["readonly", "data", "admin"], ps.role)],
+            )) : "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${name}_*"
           ] }
         }
       },

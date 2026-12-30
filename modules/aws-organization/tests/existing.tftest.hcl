@@ -110,6 +110,30 @@ run "new_client_starts_at_the_root" {
 
 # Production and staging run in accounts the client already had. Production has
 # guardrails on.
+run "friendly_config" {
+  module {
+    source = "../config"
+  }
+  variables {
+    config_file = "../config/tests/fixtures/friendly-sign-in.yaml"
+  }
+}
+
+run "friendly_sign_in_reaches_production" {
+  command = plan
+  variables {
+    aws = run.friendly_config.aws
+    ci  = run.friendly_config.ci
+  }
+  assert {
+    condition = toset(flatten([for s in jsondecode(aws_organizations_policy.protected["prod"].content).Statement : try(s.Condition.ArnNotLike["aws:PrincipalArn"], [])])) == toset([
+      for n in ["aws-prod-readonly-ps", "aws-prod-data-ps", "aws-prod-admin-ps", "Prod-ReadOnly", "Prod-ReadOnly-Data", "Prod-Temporary-Admin"] :
+      "arn:aws:iam::*:role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${n}_*"
+    ])
+    error_message = "Only production's own permission sets act there, under either name."
+  }
+}
+
 run "accounts" {
   module {
     source = "../config"
