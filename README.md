@@ -8,7 +8,7 @@
 [![CI](https://github.com/jumpstartsf/modules/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jumpstartsf/modules/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Elastic--2.0-5c6470)](LICENSE)
 
-[Website](https://app.sundeepbath.com) · [Guides](docs/README.md) · [Modules](modules/README.md) · [Example](examples/acme/jumpstart.yaml) · [Get the starter](https://github.com/jumpstartsf/starter)
+[Website](https://sundeepbath.com) · [Guides](docs/README.md) · [Modules](modules/README.md) · [Example](examples/acme/jumpstart.yaml) · [Get the starter](https://github.com/jumpstartsf/starter)
 
 You describe your company in `jumpstart.yaml`: people, teams, services. These Terraform modules
 build the accounts, sign-in, access, networks, databases and deploys behind it, the way large
@@ -49,7 +49,7 @@ organization runs on it today.
 
 | You want to | Start here |
 | --- | --- |
-| Have it set up with you | [Talk to us](https://app.sundeepbath.com/#talk) |
+| Have it set up with you | [Talk to us](https://sundeepbath.com/#talk) |
 | Set it up yourself | [Use the starter template](https://github.com/jumpstartsf/starter) |
 | Bring accounts you already have | [Bringing an existing setup](docs/existing-setup.md) |
 | Use one module | [Using a module](modules/README.md#using-one) |
