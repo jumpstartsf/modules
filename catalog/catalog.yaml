@@ -159,6 +159,7 @@ modules:
       aws-organization: "`monitoring` on, because alerts reach you through Jumpstart's app"
     setup:
       - The SIEM add-on, turned on from Jumpstart's app
+      - Your [GitHub access app](../docs/github-access.md), which lets it read who is in your GitHub organization
       - The startup scale or above, or `logs.org_trail` on. Without the trail it sees nothing from AWS
   aws-backup:
     group: foundation

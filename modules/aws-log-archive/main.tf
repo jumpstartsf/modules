@@ -357,9 +357,13 @@ resource "aws_cloudtrail" "org" {
 # ---- SIEM add-on (docs/siem.md) -------------------------------------------------
 
 module "siem" {
-  count          = try(var.logs.siem, null) == null ? 0 : 1
-  source         = "../aws-siem"
-  siem           = var.logs.siem
+  count  = try(var.logs.siem, null) == null ? 0 : 1
+  source = "../aws-siem"
+  siem   = var.logs.siem
+  github_access = {
+    role      = "arn:aws:iam::${data.aws_caller_identity.mgmt.account_id}:role/${try(var.logs.siem.github_access.role, "")}"
+    functions = { for f, name in try(var.logs.siem.github_access.functions, {}) : f => "arn:aws:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.mgmt.account_id}:function:${name}:live" }
+  }
   archive_bucket = { id = aws_s3_bucket.this["archive"].id, arn = aws_s3_bucket.this["archive"].arn }
   tags           = var.tags
   depends_on     = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]

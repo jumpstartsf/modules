@@ -23,6 +23,10 @@ mock_provider "aws" {
 
 variables {
   archive_bucket = { id = "aws-security-archive-logs-222222222222-s3", arn = "arn:aws:s3:::aws-security-archive-logs-222222222222-s3" }
+  github_access = {
+    role      = "arn:aws:iam::111111111111:role/aws-mgmt-github-access-siem-role"
+    functions = { read_security = "arn:aws:lambda:us-west-2:111111111111:function:aws-mgmt-github-access-read-security-fn:live", set_webhook = "arn:aws:lambda:us-west-2:111111111111:function:aws-mgmt-github-access-set-webhook-fn:live" }
+  }
   siem = {
     name       = "aws-security-siem"
     table      = "aws-security-siem-activity-ddb"
@@ -41,6 +45,19 @@ variables {
 
 run "least_privilege" {
   command = apply
+
+  assert {
+    condition = (
+      !strcontains(aws_iam_role_policy.this["collect"].policy, "parameter/jumpstart/siem/github\"")
+      && [for s in jsondecode(aws_iam_role_policy.this["collect"].policy).Statement : s.Resource if s.Action == ["sts:AssumeRole"]] == [[var.github_access.role]]
+      && [for s in jsondecode(aws_iam_role_policy.this["collect"].policy).Statement : s.Resource if s.Action == ["ssm:PutParameter"]] == [["arn:aws:ssm:us-west-2:222222222222:parameter/jumpstart/siem/github-webhook"]]
+    )
+    error_message = "The collector holds no GitHub key: it may only call the GitHub access app's role, and store the webhook's secret."
+  }
+  assert {
+    condition     = !contains(keys(aws_lambda_function.webhook.environment[0].variables), "GITHUB_ACCESS") && !strcontains(aws_iam_role_policy.this["webhook"].policy, "sts:")
+    error_message = "The function on the public URL can't reach the GitHub access app."
+  }
 
   assert {
     condition = jsondecode(aws_iam_role_policy.this["webhook"].policy).Statement[2].Resource == [

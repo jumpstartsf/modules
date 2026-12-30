@@ -1,16 +1,9 @@
-// Reads GitHub with the client's own read-only app: who owns the org, which
-// apps are installed, and anything the webhooks missed.
-import { createSign, randomUUID } from "node:crypto";
+// Reads GitHub through the client's GitHub access app, which gives this a token that
+// can only read, without code: who owns the org, which apps are installed, and anything
+// the webhooks missed.
+import { randomBytes, randomUUID } from "node:crypto";
 
 const API = "https://api.github.com";
-const b64url = (v) => Buffer.from(v).toString("base64url");
-
-/** The token GitHub Apps sign in with: RS256, 9 minutes. */
-export function appJwt({ app_id, private_key }, now = Date.now()) {
-  const at = Math.floor(now / 1000);
-  const body = `${b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${b64url(JSON.stringify({ iat: at - 60, exp: at + 540, iss: String(app_id) }))}`;
-  return `${body}.${createSign("RSA-SHA256").update(body).sign(private_key, "base64url")}`;
-}
 
 async function call(fetch, token, path, init = {}) {
   const res = await fetch(path.startsWith("https://") ? path : `${API}${path}`, {
@@ -98,29 +91,30 @@ export function diff({ older, last }, current, expectedOwners) {
   return [...owners, ...changes(older, last).filter((c) => still.some(same(c)))];
 }
 
-export async function collect({ secret, state, expected, now, fetch, webhookUrl }) {
+/** Points the app's webhook here. The secret GitHub signs with is made here, and nobody sees it. */
+async function connectWebhook({ access, secrets, webhookUrl }) {
+  const kept = (await secrets.get("github-webhook"))?.secret, secret = kept ?? randomBytes(32).toString("hex");
+  const answer = await access.ask("set_webhook", { url: webhookUrl, secret, ...(kept ? {} : { replace: true }) });
+  // Kept last, so that one GitHub never got is made again.
+  if (!kept) await secrets.put("github-webhook", { secret });
+  return answer;
+}
+
+export async function collect({ state, expected, now, fetch, webhookUrl, access, secrets }) {
   const org = expected.github.org;
-  if (!org) throw new Error("github.org is not set in jumpstart.yaml");
-  const jwt = appJwt(secret, now);
-  let install;
-  try {
-    install = await (await call(fetch, jwt, `/orgs/${org}/installation`)).json();
-  } catch (e) {
-    if (e.status === 404) throw new Error(`The GitHub App isn't installed on ${org} yet`);
-    throw e;
-  }
-  const { token } = await (await call(fetch, jwt, `/app/installations/${install.id}/access_tokens`, { method: "POST" })).json();
-  // Once an hour: the rulesets, and whether the webhooks are still set up.
+  // Once an hour: the rulesets, and whether the webhook still points here.
   const hourly = !state.hourly_at || now - Date.parse(state.hourly_at) >= 3600 * 1000;
-  if (hourly && webhookUrl) {
-    const hook = await (await call(fetch, jwt, "/app/hook/config")).json();
-    if (hook.url !== webhookUrl) await call(fetch, jwt, "/app/hook/config", { method: "PATCH", body: JSON.stringify({ url: webhookUrl, content_type: "json" }) });
-  }
+  const hook = hourly ? await connectWebhook({ access, secrets, webhookUrl }) : null;
+  const { token } = await access.ask("read_security");
   const current = await snapshot(fetch, token, org, state.last, hourly);
   const at = new Date(now).toISOString();
   return {
     kind: "state",
     records: diff({ older: state.older, last: state.last }, current, expected.github.owners).map((c) => ({ id: randomUUID(), at, place: org, ...c })),
-    state: { older: state.last ?? null, last: current, hourly_at: hourly ? at : state.hourly_at },
+    state: {
+      older: state.last ?? null, last: current, hourly_at: hourly ? at : state.hourly_at,
+      // The app's name, to know the changes that came through it, and whether a webhook ever came.
+      app: hook?.app ?? state.app ?? null, heard: !!(state.heard || hook?.last_delivery),
+    },
   };
 }

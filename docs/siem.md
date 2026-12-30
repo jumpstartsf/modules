@@ -98,12 +98,18 @@ then nothing about people is kept for searching.
 AWS connects by itself. At the `free` scale there is no organization trail, so the
 AWS rules have nothing to read; the other three work the same.
 
-The app's SIEM page walks you through the others after the first apply. Each uses
-a separate, read-only credential that only your own account holds:
+GitHub connects by itself too, through [your GitHub access app](github-access.md). After
+the pull request that turns the SIEM on, the applies let it in, and your app's webhook
+points at it, so a change in GitHub arrives within seconds. If you made the app
+by hand, its webhook may be off: the SIEM then sees changes within 10 minutes. [Turn it
+on](#github-through-an-app-made-by-hand) to hear at once, and to see who did it.
+
+The app's SIEM page walks you through the other two after the first apply. All of it is
+read-only, and only your own account holds the credentials:
 
 | System | Credential | May read |
 | --- | --- | --- |
-| GitHub | A GitHub App of your own, "<company> SIEM" | Organization administration and members, repository administration and metadata. No code |
+| GitHub | None of its own. Your GitHub access app gives it a token for an hour | Organization administration and members, repository administration and metadata. No code |
 | Google | No key: a service account that only the SIEM's AWS role can use | Admin and sign-in audit reports |
 | Cloudflare | An API token | Account settings, which holds the audit log |
 
@@ -122,9 +128,23 @@ or follow the app's link to it. In AWS, `connect.sh` needs only `ssm:PutParamete
 create `/jumpstart/siem/cloudflare` as a SecureString with the value
 `{"token": "<the token>", "account_id": "<your Cloudflare account ID>"}`.
 
-To replace the GitHub App's key, generate a new one in the app's settings, upload
-the file to CloudShell in the log account, run `connect.sh github` with `--app-id`
-and `--key-file` in place of `--code`, then delete the old key.
+If the SIEM's page says your GitHub access app doesn't let it in, one of those applies
+hasn't run yet, or your `foundation/github-access` is older than the SIEM's part of it:
+copy `for_siem` and what it reads from the
+[starter](../starter/infra/foundation/github-access/main.tf).
+
+### GitHub, through an app made by hand
+
+Only a person can turn on an app's webhook. In your organization's settings, open
+**GitHub Apps**, then your access app:
+
+1. Under **Webhook**, check **Active**, put in `https://example.com`, and save. Within an hour
+   the SIEM puts its own address and a secret there.
+2. Under **Permissions & events**, subscribe to **Member**, **Membership**, **Organization**,
+   **Repository**, **Repository ruleset**, **Branch protection rule**, **Team** and
+   **Deploy key**.
+
+It asks for no permission the app doesn't have for Terraform already.
 
 ## What it adds to your account
 
@@ -141,5 +161,5 @@ more there.
 
 Set `features.security.siem: false`. The next apply removes the functions, the
 table and the role. What is in the archive stays until its retention ends. Then
-delete what Terraform didn't make: the GitHub App, the Cloudflare token, the Google
-delegation and the parameters under `/jumpstart/siem`.
+delete what Terraform didn't make: the Cloudflare token, the Google delegation and the
+parameters under `/jumpstart/siem`.

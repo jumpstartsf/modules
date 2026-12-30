@@ -4,6 +4,8 @@ locals {
   siem_on = local.features.security.siem == true
   siem_in = merge(local.d.siem, try(local.c.siem, {}))
 
+  siem_collector_role = "aws-security-siem-collect-role"
+
   # Who holds Google super admin through this config, by team or by grant.
   siem_google_super_admins = sort(distinct([for x in local.google_admin_pairs : x.email if x.role == "super-admin"]))
 
@@ -14,6 +16,12 @@ locals {
     parameters = "/jumpstart/siem" # SSM parameters the setup scripts write
     keep_days  = 365               # how long person search reaches back
     event      = local.monitoring_events.siem
+    # The client's GitHub access app, in the management account, lets the collector in.
+    collector_role = local.siem_collector_role
+    github_access = {
+      role      = "${local.github_access_name}-siem-role"
+      functions = { for f in ["read_security", "set_webhook"] : f => "${local.github_access_name}-${replace(f, "_", "-")}-fn" }
+    }
     # Who may search, and the role Jumpstart's app searches through.
     search = {
       role              = local.monitoring_hub_names.siem_search_role

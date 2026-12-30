@@ -535,7 +535,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {} })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, siem_role = null })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1936,6 +1936,13 @@ run "siem_on" {
     config_file = "tests/fixtures/siem.yaml"
   }
 
+  assert {
+    condition = (
+      output.ci.github_access.siem_role == output.logs.siem.collector_role
+      && jsonencode(output.logs.siem.github_access) == jsonencode({ functions = { read_security = "aws-mgmt-github-access-read-security-fn", set_webhook = "aws-mgmt-github-access-set-webhook-fn" }, role = "aws-mgmt-github-access-siem-role" })
+    )
+    error_message = "The SIEM and the GitHub access app name the same role and functions."
+  }
   assert {
     condition     = output.logs.account == "security-audit" && output.logs.siem.table == "aws-security-siem-activity-ddb"
     error_message = "The SIEM sits with the log archive."

@@ -37,7 +37,19 @@ provider "aws" {
   }
 }
 
+# The SIEM add-on runs in the account that keeps your logs. Until aws-org has made that
+# account, there is nothing to let in.
+data "aws_organizations_organization" "this" {
+  count = module.config.ci.github_access.siem_role == null ? 0 : 1
+}
+
 locals {
+  # With features.security.siem: its collector gets a token that reads who is in your
+  # organization, its apps and its branch rules, without code, and has your app's webhook
+  # sent to it.
+  log_accounts = [for a in try(data.aws_organizations_organization.this[0].non_master_accounts, []) : a.id if a.email == module.config.aws.accounts[module.config.logs.account].email]
+  for_siem     = { for name in ["read_security", "set_webhook"] : name => { accounts = [for id in local.log_accounts : "arn:aws:iam::${id}:role/${module.config.ci.github_access.siem_role}"] } if length(local.log_accounts) > 0 }
+
   # With jumpstart.read_github: Jumpstart gets a token that can only read, and asks for
   # jobs that wait too long for your machines to move to GitHub's runners.
   for_jumpstart = { for name in ["read_activity", "move_waiting_jobs"] : name => { partners = module.config.ci.github_access.readers } if length(module.config.ci.github_access.readers) > 0 }
@@ -64,7 +76,7 @@ module "access" {
     }
     # The release workflow of each repo where a tag releases something.
     tag_release = { jobs = module.config.ci.github_access.release_subjects }
-  }, local.for_jumpstart, local.for_machines)
+  }, local.for_jumpstart, local.for_machines, local.for_siem)
 }
 
 output "setup_url" {

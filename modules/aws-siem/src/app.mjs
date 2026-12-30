@@ -2,7 +2,8 @@
 // they reach the outside (aws.mjs):
 //   store    the DynamoDB table: get, put, query
 //   archive  the locked S3 bucket: read, write
-//   secrets  the SSM parameters: get(name), or null when nobody set it
+//   secrets  the SSM parameters: get(name), or null when nobody set it, and put
+//   access   the client's GitHub access app: ask(function, what)
 //   bus      EventBridge: send(detail)
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as github from "./github.mjs";
@@ -47,13 +48,14 @@ export async function collect(deps) {
     const was = (await deps.store.get(STATE, name)) ?? { pk: STATE, sk: name };
     let next;
     try {
-      const secret = await deps.secrets.get(name);
+      // GitHub needs none of its own: the client's GitHub access app lets this in.
+      const secret = name === "github" ? expected.github.org : await deps.secrets.get(name);
       if (!secret) {
         // Never connected: nothing to say. Connected before: someone removed it.
         if (!was.connected) continue;
         throw new Error("Its connection settings are gone from Parameter Store");
       }
-      const r = await source.collect({ secret, state: was.data ?? {}, expected, now: now(), fetch: deps.fetch, webhookUrl: deps.webhookUrl, creds: deps.creds, region: deps.region });
+      const r = await source.collect({ secret, state: was.data ?? {}, expected, now: now(), fetch: deps.fetch, webhookUrl: deps.webhookUrl, access: deps.access, secrets: deps.secrets, creds: deps.creds, region: deps.region });
       if (r.records.length) await deps.archive.write(name, r.kind, r.records, now());
       if (was.alerted) await send(deps, [quietAlert(name, { at: iso(now()), status: "resolved" })]);
       next = { ...was, connected: true, ok_at: iso(now()), checked_at: iso(now()), error: null, error_since: null, alerted: false, data: r.state };
@@ -82,14 +84,21 @@ async function checkAws(deps) {
 
 // ---- Detector (each new object in the archive) ------------------------------------------
 
+/** What jumpstart.yaml expects, and the client's own GitHub app: its changes are Terraform's. */
+async function expecting(deps, key) {
+  const app = key.startsWith("siem/github/") ? (await deps.store.get(STATE, "github"))?.data?.app : null, { expected } = deps;
+  return app ? { ...expected, github: { ...expected.github, trusted_apps: [...expected.github.trusted_apps, app] } } : expected;
+}
+
 export async function detect(deps, event) {
   for (const r of event.Records ?? []) {
     const key = decodeURIComponent(r.s3.object.key.replace(/\+/g, " "));
     // Digests hold no events, and searches are the SIEM's own record.
     if (/\/CloudTrail-Digest\//.test(key) || !key.endsWith(".json.gz") || key.startsWith("siem/search/")) continue;
     const body = await deps.archive.read(r.s3.bucket.name, key);
-    const events = normalize(body, deps.expected);
-    const { alerts, settled } = evaluate(events, deps.expected, deps.now());
+    const expected = await expecting(deps, key);
+    const events = normalize(body, expected);
+    const { alerts, settled } = evaluate(events, expected, deps.now());
     // Alerts first: they matter more than search.
     await send(deps, alerts);
     if (settled.length) await deps.store.put([...new Set(settled)].map((k) => ({ pk: ALERTS, sk: `open|${k}`, at: iso(deps.now()), expires: epoch(deps.now() + 24 * HOUR) })));
@@ -139,7 +148,7 @@ export async function search(deps, req) {
 
   if (req.op === "status") {
     const state = Object.fromEntries((await deps.store.query(STATE, {})).items.map((s) => [s.sk, s]));
-    const source = (id, connected) => ({ id, connected, ok_at: state[id]?.ok_at ?? null, error: state[id]?.error ?? null });
+    const source = (id, connected) => ({ id, connected, ok_at: state[id]?.ok_at ?? null, error: state[id]?.error ?? null, ...(id === "github" ? { webhooks: !!state.github?.data?.heard } : {}) });
     return {
       client: expected.client, account: deps.account, region: deps.region, webhook_url: deps.webhookUrl, collector_role: deps.collectorRole,
       github_org: expected.github.org, cloudflare_account: expected.cloudflare.account_id, google_admin: expected.google.terraform_admin,

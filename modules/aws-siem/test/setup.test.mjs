@@ -10,8 +10,6 @@ import { test } from "node:test";
 
 const setup = new URL("../setup/", import.meta.url).pathname;
 const LOG = "333333333333";
-// Made up, and must never show in the output.
-const PEM = "made-up key\n", HOOK = "made-up hook value";
 
 function run(script, args, stubs, input = "") {
   const dir = mkdtempSync(join(tmpdir(), "siem-setup-"));
@@ -28,35 +26,7 @@ function run(script, args, stubs, input = "") {
 const aws = `case "$1" in sts) echo ${LOG};; ssm) f="\${*: -1}"; jq -c . "\${f#file://}" >> "$OUT/puts";; esac`;
 /** Answers with this body, into -o when it's given. */
 const curl = (body) => `o=/dev/stdout; for a in "$@"; do [ "$p" = -o ] && o="$a"; p="$a"; done; cat > "$o" <<'JSON'\n${body}\nJSON`;
-const app = (login) => curl(JSON.stringify({ id: 42, slug: "acme-siem", pem: PEM, webhook_secret: HOOK, owner: { login } }));
 const base = ["--account", LOG, "--region", "us-west-2"];
-
-test("github: trades the code for the key, stores both parameters and links to the install page", () => {
-  const r = run("connect.sh", ["github", ...base, "--org", "acme", "--code", "abc123"], { aws, curl: app("Acme") });
-  assert.equal(r.status, 0, r.out);
-  assert.match(r.calls, /app-manifests\/abc123\/conversions/);
-  assert.deepEqual(r.stored["/jumpstart/siem/github"], { Name: "/jumpstart/siem/github", Value: { app_id: 42, private_key: PEM }, Type: "SecureString", Overwrite: true });
-  assert.deepEqual(r.stored["/jumpstart/siem/github-webhook"].Value, { secret: HOOK });
-  assert.match(r.out, /https:\/\/github\.com\/apps\/acme-siem\/installations\/new/);
-  assert.doesNotMatch(r.out + r.calls, /made-up/);
-});
-
-test("github: refuses another org's app, and a code GitHub doesn't take", () => {
-  const other = run("connect.sh", ["github", ...base, "--org", "acme", "--code", "abc123"], { aws, curl: app("evil") });
-  assert.notEqual(other.status, 0);
-  assert.deepEqual(other.stored, {});
-  const old = run("connect.sh", ["github", ...base, "--org", "acme", "--code", "abc123"], { aws, curl: "exit 22" });
-  assert.match(old.out, /works once, for an hour/);
-});
-
-test("github: a new key leaves the webhook's secret alone", () => {
-  const key = join(mkdtempSync(join(tmpdir(), "siem-key-")), "new.pem");
-  writeFileSync(key, "NEWKEY\n");
-  const r = run("connect.sh", ["github", ...base, "--org", "acme", "--app-id", "42", "--key-file", key], { aws, curl: "exit 1" });
-  assert.equal(r.status, 0, r.out);
-  assert.deepEqual(Object.keys(r.stored), ["/jumpstart/siem/github"]);
-  assert.deepEqual(r.stored["/jumpstart/siem/github"].Value, { app_id: 42, private_key: "NEWKEY\n" });
-});
 
 test("cloudflare: checks the token before storing it, and never shows it", () => {
   const args = ["cloudflare", ...base, "--cloudflare-account", "cf1"];

@@ -174,7 +174,7 @@ locals {
     # The client's GitHub access app (github.com/jumpstartsf/github-access-app), and
     # the jobs that may ask it to release or to open access pull requests.
     github_access = {
-      name             = "aws-mgmt-github-access"
+      name             = local.github_access_name
       release_subjects = flatten([for name in local.tag_deploy_repos : local.main_job_subjects[name][local.releases_in.environment]])
       access_subjects  = try(local.main_job_subjects[local.ci_settings.repo]["access"], [])
       # Jumpstart's one role: where it may read GitHub (jumpstart.read_github), and where it
@@ -183,8 +183,11 @@ locals {
       partners = local.jumpstart.open_pull_requests == true ? local.jumpstart_role : []
       # Your own machines that run CI jobs: name -> certificate.
       machines = local.runner_certificates
+      # The SIEM's collector: a role in the logs account (docs/siem.md).
+      siem_role = local.siem_on && local.github.org != null ? local.siem_collector_role : null
     }
   }
+  github_access_name = "aws-mgmt-github-access"
   # What a job of a repo signs in to AWS as, in an environment that deploys from
   # main. On GitHub Free only public repos have those, so main itself too.
   main_job_subjects = { for name in keys(local.github.repos) : name => { for env in [local.releases_in.environment, "access"] : env => [

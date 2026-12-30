@@ -25,6 +25,7 @@ List prices, before tax and credits, checked 2026-12-28. AWS prices are for us-w
 - [`aws-log-archive`](../aws-log-archive/README.md): the logs it reads, and where it keeps its own
 - [`aws-organization`](../aws-organization/README.md): `monitoring` on, because alerts reach you through Jumpstart's app
 - The SIEM add-on, turned on from Jumpstart's app
+- Your [GitHub access app](../../docs/github-access.md), which lets it read who is in your GitHub organization
 - The startup scale or above, or `logs.org_trail` on. Without the trail it sees nothing from AWS
 
 In order, with what those need: `aws-bootstrap`, `aws-organization`, `aws-log-archive`.

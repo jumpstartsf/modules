@@ -1,12 +1,16 @@
-// Connects app.mjs to DynamoDB, S3, Parameter Store and EventBridge.
+// Connects app.mjs to DynamoDB, S3, Parameter Store, EventBridge and the client's GitHub
+// access app, which is in the management account.
 import { readFileSync } from "node:fs";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { GetParameterCommand, PutParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 import { EventBridgeClient, PutEventsCommand } from "@aws-sdk/client-eventbridge";
+import { AssumeRoleCommand, STSClient } from "@aws-sdk/client-sts";
+import { InvokeCommand, LambdaClient } from "@aws-sdk/client-lambda";
+import { access } from "./access.mjs";
 
 const env = process.env;
 const table = env.TABLE;
@@ -70,6 +74,10 @@ const secrets = {
     if (value) kept.set(name, { at: Date.now(), value });
     return value;
   },
+  async put(name, value) {
+    await ssm.send(new PutParameterCommand({ Name: `${env.PARAMETERS}/${name}`, Value: JSON.stringify(value), Type: "SecureString", Overwrite: true }));
+    kept.set(name, { at: Date.now(), value });
+  },
 };
 
 const bus = {
@@ -81,6 +89,18 @@ const bus = {
 
 export const deps = {
   store, archive, secrets, bus,
+  access: access(JSON.parse(env.GITHUB_ACCESS ?? "null"), {
+    signIn: async (RoleArn) => {
+      const { Credentials: c } = await new STSClient({}).send(new AssumeRoleCommand({ RoleArn, RoleSessionName: "siem", DurationSeconds: 900 }));
+      return { accessKeyId: c.AccessKeyId, secretAccessKey: c.SecretAccessKey, sessionToken: c.SessionToken };
+    },
+    invoke: async (credentials, FunctionName, what) => {
+      const r = await new LambdaClient({ credentials }).send(new InvokeCommand({ FunctionName, Payload: JSON.stringify(what) }));
+      const body = JSON.parse(Buffer.from(r.Payload).toString("utf8"));
+      if (r.FunctionError) throw new Error(body?.errorMessage ?? r.FunctionError);
+      return body;
+    },
+  }),
   fetch: (url, init = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(20_000), redirect: "error" }),
   now: () => Date.now(),
   creds: () => s3.config.credentials(),
