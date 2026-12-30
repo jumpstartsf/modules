@@ -38,8 +38,7 @@ Private repos have no environments there, so any workflow run on `main` may call
 
 ## Jumpstart's pull requests
 
-[Managed upkeep](updates.md) can open its pull requests through your app too, so you don't install
-[Jumpstart-sf Write](monitoring.md#jumpstart-sf-write-optional):
+[Managed upkeep](updates.md) opens its pull requests through your app too, once you let it:
 
 ```yaml
 jumpstart:
@@ -52,7 +51,7 @@ never gets a token or your key, and it can't merge. Set it to `false` and the ac
 ## Other apps you may still see
 
 The goal is one app: this one. One other is still needed for now, and only with monitoring by Jumpstart:
-[Jumpstart-sf](monitoring.md#the-jumpstart-github-apps), which you install. Its work is moving into your app, and
+[Jumpstart-sf](monitoring.md#the-jumpstart-github-app), which you install. Its work is moving into your app, and
 then it goes away.
 
 ## When something goes wrong
@@ -77,6 +76,8 @@ that releases and one that opens access pull requests. They keep working. To cha
    (or add `github_access: aws-mgmt-github-access` to each and drop the GitHub App secrets), and remove
    `github.release_app_id`. Merge it once its plan is green.
 4. When an apply, a nightly run and a release have worked, delete the old apps and their secrets.
-5. With runners on your own machines, [move them too](../runners/docker/README.md#moving-from-a-github-app-for-runners).
+5. Where Jumpstart-sf Write is installed, set `jumpstart.open_pull_requests: true` and uninstall it. Jumpstart no
+   longer uses it.
+6. With runners on your own machines, [move them too](../runners/docker/README.md#moving-from-a-github-app-for-runners).
    Your app first needs the organization permission **Self-hosted runners**, read and write: add it in the app's settings,
    and accept it on the installation.

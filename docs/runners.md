@@ -63,7 +63,7 @@ and jobs that already passed aren't repeated. Running a job again by hand also u
 
 This needs `.github/workflows/runner-fallback.yml` from the starter in every repo
 whose jobs can run on your machines, and the
-[Jumpstart-sf app](monitoring.md#jumpstart-sf) installed on those repos, with the
+[Jumpstart-sf app](monitoring.md#the-jumpstart-github-app) installed on those repos, with the
 permissions it asks for. Without them, jobs wait for a machine; cancel the run and choose
 **Re-run failed jobs** to move it yourself.
 
