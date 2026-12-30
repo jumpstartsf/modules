@@ -11,6 +11,7 @@ Small functions in front of the key give each job only its part:
 | `read_settings` | Terraform's plan role | Gives a read-only token, for an hour |
 | `change_settings` | Terraform's apply role, on `main` | Gives a token that changes your organization's settings, for an hour |
 | `open_pull_request` | Jobs in the `access` environment, and [Jumpstart if you let it](#jumpstarts-pull-requests) | Opens a pull request. Gives no token and can't merge |
+| `manage_runners` | [Your own machines that run CI jobs](runners.md), each with its own certificate | Gives a token that adds and removes runners, for an hour |
 | `tag_release` | Jobs in the `release` environment | Tags a commit of `main`, or an approved hotfix. Gives no token |
 
 The code is public: [github-access-app](https://github.com/jumpstartsf/github-access-app). It costs $1 a month, for the key.
@@ -50,13 +51,9 @@ never gets a token or your key, and it can't merge. Set it to `false` and the ac
 
 ## Other apps you may still see
 
-The goal is one app: this one. Two others are still needed for now, and only if you use what they do. Their work
-is moving into your app, and then they go away:
-
-| App | Needed for |
-| --- | --- |
-| The CI runners app, which you create | [Runners on your own machines](runners.md) |
-| [Jumpstart-sf](monitoring.md#the-jumpstart-github-apps), which you install | Monitoring by Jumpstart |
+The goal is one app: this one. One other is still needed for now, and only with monitoring by Jumpstart:
+[Jumpstart-sf](monitoring.md#the-jumpstart-github-apps), which you install. Its work is moving into your app, and
+then it goes away.
 
 ## When something goes wrong
 
@@ -80,3 +77,6 @@ that releases and one that opens access pull requests. They keep working. To cha
    (or add `github_access: aws-mgmt-github-access` to each and drop the GitHub App secrets), and remove
    `github.release_app_id`. Merge it once its plan is green.
 4. When an apply, a nightly run and a release have worked, delete the old apps and their secrets.
+5. With runners on your own machines, [move them too](../runners/docker/README.md#moving-from-a-github-app-for-runners).
+   Your app first needs the organization permission **Self-hosted runners**, read and write: add it in the app's settings,
+   and accept it on the installation.

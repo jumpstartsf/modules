@@ -602,17 +602,22 @@ ci:
       # idle machines wait for jobs, and max caps the pool.
       pools: {}
       # The machines behind the docker pools: name -> { os: windows | macos |
-      # linux, idle, max, pools }. The github stack's runner_machines output
-      # has the commands to set each one up.
+      # linux, certificate, idle, max, pools }. The github stack's
+      # runner_machines output has the commands to set each one up. Its key
+      # command prints the certificate, which isn't a secret: with it the
+      # machine signs in to your GitHub access app, and can only add and remove
+      # runners there.
       machines: {}
       # The Orchard controller, for example https://orchard.lan:6120. Not
       # needed when every pool uses docker.
       orchard_url: null
+      # The same for the Orchard controller. install-controller.sh prints it.
+      controller_certificate: null
       # The tunnel that publishes the controller as orchard.<domain>, for ops
       # and admin. null: the only tunnel, if there is one.
       tunnel: null
-      # Your runner GitHub App's ID and installation ID. Its key stays on your
-      # machine.
+      # Only for a setup from before certificates: the ID and installation ID of
+      # a GitHub App for runners, whose key is on your machines.
       github_app_id: null
       github_app_installation_id: null
       # Set true once your machines show an idle runner. Until then their jobs

@@ -535,7 +535,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], partners = [] })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], partners = [], machines = {} })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1489,8 +1489,12 @@ run "runners_on_one_pc" {
     error_message = "Each machine gets the whole command that starts its controller. The app builds the same one (runCommand in its src/monitor/runners.ts)."
   }
   assert {
-    condition     = endswith(output.runners.onprem.machines.mac.run, "--machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")
-    error_message = "A machine's own max wins over the pool's, and idle never goes over it."
+    condition     = endswith(output.runners.onprem.machines.mac.run, " --org acme --access \"<access>\" --machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")
+    error_message = "A machine's own max wins over the pool's, and idle never goes over it. One with a certificate signs in to the GitHub access app."
+  }
+  assert {
+    condition     = output.runners.onprem.machines.mac.key == "docker run --rm -v \"$HOME/.jumpstart-runners:/config\" --entrypoint python3 jumpstart-runner-controller /app/machine.py new /config mac" && keys(output.ci.github_access.machines) == ["mac"]
+    error_message = "A machine makes its own key, and AWS trusts the certificates in the file."
   }
 }
 

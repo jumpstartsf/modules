@@ -142,7 +142,10 @@ output "variables" {
 }
 
 # The commands that set up each of your own machines as a runner (Jumpstart's
-# runners/docker/README.md).
+# runners/docker/README.md). AWS makes a machine's line for --access when the
+# github-access stack applies its certificate.
 output "runner_machines" {
-  value = try(module.config.runners.onprem.machines, {})
+  value = { for name, m in try(module.config.runners.onprem.machines, {}) : name => merge(m, {
+    run = replace(m.run, "<access>", try(data.terraform_remote_state.github_access[0].outputs.machines[name], "<access>"))
+  }) }
 }

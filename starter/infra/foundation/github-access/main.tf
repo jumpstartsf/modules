@@ -37,12 +37,18 @@ provider "aws" {
   }
 }
 
+locals {
+  # Only with machines of your own that run CI jobs (ci.runners.onprem). Each gets its
+  # runners' tokens, and nothing else, by signing in with its certificate.
+  for_machines = { for name, f in { manage_runners = { machines = module.config.ci.github_access.machines } } : name => f if length(f.machines) > 0 }
+}
+
 module "access" {
   source = "git::https://github.com/JUMPSTART_OWNER/github-access-app.git//module?ref=v1"
 
   name   = module.config.ci.github_access.name
   github = { org = module.config.github.org }
-  functions = {
+  functions = merge({
     # Terraform's plans read GitHub, and its applies on main change it.
     read_settings   = { callers = [module.config.ci.plan_role] }
     change_settings = { callers = [module.config.ci.apply_role] }
@@ -54,7 +60,7 @@ module "access" {
     }
     # The release workflow of each repo where a tag releases something.
     tag_release = { jobs = module.config.ci.github_access.release_subjects }
-  }
+  }, local.for_machines)
 }
 
 output "setup_url" {
@@ -70,6 +76,11 @@ output "app_id" {
 output "functions" {
   description = "What to call for each function."
   value       = module.access.functions
+}
+
+output "machines" {
+  description = "What each of your own machines passes to --access. Not a secret: it works only with the machine's key."
+  value       = module.access.machines
 }
 
 output "partner_role" {
