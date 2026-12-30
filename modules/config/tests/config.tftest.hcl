@@ -1087,6 +1087,10 @@ run "acme_monitoring" {
     error_message = "aws-org needs the hub's account ID to keep it out of the StackSet when Jumpstart monitors itself."
   }
   assert {
+    condition     = output.monitoring.console_principal == "arn:aws:iam::999999999999:role/aws-security-monitoring-console-role"
+    error_message = "The GitHub access app lets in Jumpstart's own app, not the role staff can use."
+  }
+  assert {
     condition     = output.monitoring.role == "aws-org-jumpstart-monitor-role" && output.monitoring.mgmt_role == "aws-mgmt-jumpstart-monitor-role" && output.monitoring.mgmt_events_role == "aws-mgmt-jumpstart-events-role" && output.monitoring.mgmt_rule == "aws-mgmt-jumpstart-alerts-rule" && output.monitoring.stackset == "aws-org-jumpstart-monitoring-stackset"
     error_message = "Monitoring names follow aws-<env>-<name>-<type>."
   }
