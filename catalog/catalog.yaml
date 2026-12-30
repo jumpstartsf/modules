@@ -176,6 +176,15 @@ modules:
     optional:
       aws-organization: copies to the backup account
     setup: ["The growth scale or above, or `backup.plan` on"]
+  aws-alert-emails:
+    group: foundation
+    status: Tested
+    summary: >-
+      Turns AWS alerts into [emails you can read](../docs/monitoring.md#alert-emails), with a subject
+      that says what happened. `aws-organization` and `aws-monitoring-hub` use it
+    cost:
+      - { item: Writing the emails, month: 0, price: "Free for about 800 alerts a month in an account, then $0.0001 each", covers: [aws_sfn_state_machine] }
+    needs: {}
   aws-monitoring-hub:
     group: foundation
     status: In use

@@ -1,4 +1,4 @@
-# Checks every change: format, validate, module tests, runner and SIEM tests, that
+# Checks every change: format, validate, module tests, runner, SIEM and alert email tests, that
 # every module says what it costs and needs, the template repo's build, a Trivy scan and a secret scan.
 # On main it runs only what the pull request's run of the same files didn't.
 name: ci
@@ -35,6 +35,12 @@ jobs:
         (cd runners/onprem && python3 -m unittest test_bridge.py)
         node="$(command -v node || ls -d /home/runner/externals/node2[2-9]/bin/node | tail -1)"
         "$node" --test modules/aws-siem/test/*.test.mjs
+        # What Step Functions writes the alert emails with.
+        jsonata="$(mktemp -d)"
+        curl -fsSLo "$jsonata/jsonata.tgz" https://registry.npmjs.org/jsonata/-/jsonata-2.0.6.tgz
+        echo "4b7d22e3a7b897ac58f4086076dcd18ce09d51311027315e879f1c6df3cf8dd3  $jsonata/jsonata.tgz" | sha256sum -c --quiet
+        tar -xzf "$jsonata/jsonata.tgz" -C "$jsonata"
+        JSONATA="$jsonata/package/jsonata.js" "$node" --test modules/aws-alert-emails/test/*.test.mjs
         template/build.sh "$(mktemp -d)" v1.2.3 v1.2.3 v1.2.3
         export PYTHONPATH="$(mktemp -d)/pyyaml.whl"
         curl -fsSLo "$PYTHONPATH" https://files.pythonhosted.org/packages/04/ab/fceba584a2f90d2a598200c932c94f1c2ce6f01290a0b0a4971097e46004/pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl

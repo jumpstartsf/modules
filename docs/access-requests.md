@@ -109,7 +109,8 @@ aws:
     emails: [team-admin@acme.com]
 ```
 
-Each address gets one email from AWS to confirm first. With [monitoring](monitoring.md) on,
+The [email](monitoring.md#alert-emails) says when, from which address and browser, and whether
+MFA was used. Each address gets one email from AWS to confirm first. With [monitoring](monitoring.md) on,
 Jumpstart is told too. The alert needs a CloudTrail trail that covers the account and every
 region. The organization's does, and without one Jumpstart keeps a trail for this account
 alone, for about $0.10 a month (`features.logs.mgmt_trail`).

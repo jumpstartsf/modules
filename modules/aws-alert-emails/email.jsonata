@@ -1,0 +1,143 @@
+(
+  /* The subject and text of the email for one AWS event, in JSONata
+     (https://docs.jsonata.org). Step Functions runs it, and test/email.test.mjs
+     runs it on the events in test/events. Input: event, and names (account ID to
+     name). Output: subject and message. No regular expressions: AWS doesn't say
+     which ones it supports. */
+
+  $e := $states.input.event;
+  $d := $e.detail;
+  $names := $states.input.names;
+
+  /* ---- Helpers ---- */
+
+  $has := function($v) { $exists($v) and $v != null and $string($v) != "" };
+  $or := function($v, $other) { $has($v) ? $string($v) : $other };
+  /* One line of a fixed width label and a value, or nothing without a value. */
+  $row := function($label, $v) { $has($v) ? $pad($label & ":", 11) & $string($v) };
+  $lines := function($all) { $join($all[$has($)], "\n") };
+  /* Paragraphs with an empty line between them. */
+  $text := function($all) { $join($all[$has($)], "\n\n") };
+  /* SNS takes less than 100 characters and no line breaks, which $trim turns
+     into spaces. */
+  $subject := function($s) {(
+    $one := $trim($s);
+    $length($one) > 98 ? $substring($one, 0, 95) & "..." : $one
+  )};
+  $when := function($t) { $has($t) ? $fromMillis($toMillis($t), "[MNn,*-3] [D], [Y0001], [H01]:[m01] UTC") };
+
+  $account := function($id) { $or($lookup($names, $id), "account " & $id) };
+  $accountAndId := function($id) { $has($lookup($names, $id)) ? $lookup($names, $id) & " (" & $id & ")" : $id };
+  $console := function($path) { "https://" & $e.region & ".console.aws.amazon.com/" & $path };
+  $place := $accountAndId($e.account) & ", " & $e.region;
+
+  $browser := function($ua) {(
+    $app := $contains($ua, "Edg/") ? "Edge" : $contains($ua, "Firefox/") ? "Firefox" : $contains($ua, "Chrome/") ? "Chrome" : $contains($ua, "Safari/") ? "Safari";
+    $on := $contains($ua, "Windows") ? "Windows" : $contains($ua, "Android") ? "Android" : $contains($ua, "iPhone") or $contains($ua, "iPad") ? "iOS" : $contains($ua, "Mac OS") ? "macOS" : $contains($ua, "Linux") ? "Linux";
+    $exists($app) and $exists($on) ? ", " & $app & " on " & $on : ""
+  )};
+
+  /* ---- One function per kind of event ---- */
+
+  $alarm := function() {(
+    /* Only when the alarm watches one metric, not a sum of several. */
+    $metric := $count($d.configuration.metrics) = 1 ? $d.configuration.metrics[0].metricStat.metric;
+    $of := $join($each($metric.dimensions, function($v, $k) { $k & " " & $v }), ", ");
+    /* AWS's reason, without the parts that repeat the state change. */
+    $reason := $substringBefore($replace($or($d.state.reason, ""), "Threshold Crossed: ", ""), " (minimum ");
+    {
+      "subject": ($d.state.value = "ALARM" ? "ALARM: " : $d.state.value & ": ") & $d.alarmName & " in " & $account($e.account),
+      "message": $text([
+        $or($d.configuration.description, "The alarm " & $d.alarmName & " went off."),
+        $lines([
+          $row("When", $when($e.time)),
+          $row("Account", $place),
+          $row("Alarm", $d.alarmName),
+          $row("Measures", $exists($metric) ? $metric.name & " in " & $metric.namespace & ($has($of) ? " (" & $of & ")" : "")),
+          $row("Reason", $reason)
+        ]),
+        "Open the alarm, signed in to that account:\n" & $console("cloudwatch/home?region=" & $e.region & "#alarmsV2:alarm/" & $encodeUrlComponent($d.alarmName))
+      ])
+    }
+  )};
+
+  $root := function() {(
+    $mfa := $d.additionalEventData.MFAUsed;
+    {
+      "subject": "Root sign-in: " & $account($e.account),
+      "message": $text([
+        "Someone signed in to AWS as root" & ($mfa = "No" ? ", without multi-factor authentication." : "."),
+        $lines([
+          $row("When", $when($or($d.eventTime, $e.time))),
+          $row("Account", $accountAndId($e.account)),
+          $row("From", $or($d.sourceIPAddress, "unknown") & $browser($or($d.userAgent, ""))),
+          $row("MFA used", $mfa)
+        ]),
+        "If this was you, there is nothing to do.\nIf not, sign in as root yourself, change the password and MFA, and check what was done:\n"
+          & $console("cloudtrailv2/home?region=" & $e.region & "#/events" & ($has($d.eventID) ? "/" & $d.eventID : "?EventName=ConsoleLogin"))
+      ])
+    }
+  )};
+
+  $guardduty := function() {{
+    "subject": "GuardDuty in " & $account($e.account) & ": " & $or($d.title, $d.type),
+    "message": $text([
+      $or($d.description, $d.title),
+      $lines([
+        $row("When", $when($or($d.service.eventLastSeen, $e.time))),
+        $row("Account", $place),
+        $row("Severity", $has($d.severity) ? $string($d.severity) & " out of 10"),
+        $row("Type", $d.type)
+      ]),
+      "Open the finding, signed in to that account:\n" & $console("guardduty/home?region=" & $e.region & "#/findings?macros=current&fId=" & $encodeUrlComponent($or($d.id, "")))
+    ])
+  }};
+
+  $health := function() {{
+    "subject": "AWS problem: " & $or($d.service, "AWS") & " in " & $or($d.eventRegion, $e.region) & " (" & $account($e.account) & ")",
+    "message": $text([
+      $or($replace($or($d.eventDescription[0].latestDescription, ""), "\\n", "\n"), "AWS reports a problem that may affect this account."),
+      $lines([
+        $row("Started", $or($d.startTime, $when($e.time))),
+        $row("Account", $accountAndId($e.account)),
+        $row("Status", $d.statusCode),
+        $row("Event", $d.eventTypeCode)
+      ]),
+      "Open it, signed in to that account:\nhttps://health.aws.amazon.com/health/home#/account/dashboard/open-issues"
+    ])
+  }};
+
+  /* The SIEM's own alerts already say what happened and what to do next. */
+  $siem := function() {{
+    "subject": "Security: " & $or($d.title, $d.rule),
+    "message": $text([
+      $or($d.title, $d.rule),
+      $d.detail,
+      $lines([
+        $row("When", $when($or($d.at, $e.time))),
+        $row("Who", $d.who),
+        $row("Where", $d.system),
+        $row("Account", $accountAndId($e.account))
+      ]),
+      $has($d.next_step) ? "What to do: " & $d.next_step,
+      $substring($or($d.link, ""), 0, 8) = "https://" ? "Open it:\n" & $d.link
+    ])
+  }};
+
+  $other := function() {{
+    "subject": "AWS alert: " & $e.`detail-type` & " in " & $account($e.account),
+    "message": $text([
+      $lines([$row("When", $when($e.time)), $row("Account", $place)]),
+      "What AWS sent:\n" & $substring($string($e, true), 0, 60000)
+    ])
+  }};
+
+  $email := $e.source = "aws.cloudwatch" and $exists($d.alarmName) ? $alarm()
+    : $e.source = "aws.signin" and $d.userIdentity.type = "Root" ? $root()
+    : $e.source = "aws.guardduty" ? $guardduty()
+    : $e.source = "aws.health" ? $health()
+    : $e.source = "jumpstart.siem" ? $siem()
+    : $other();
+
+  { "subject": $subject($email.subject), "message": $email.message & "\n" }
+)

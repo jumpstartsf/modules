@@ -1,0 +1,20 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "CloudWatch Alarm State Change",
+  "source": "aws.cloudwatch",
+  "time": "2026-12-30T07:41:12Z",
+  "detail": {
+    "alarmName": "service-alarm",
+    "configuration": {
+      "alarmRule": "ALARM(cpu) OR ALARM(traffic)"
+    },
+    "state": {
+      "value": "ALARM",
+      "reason": "arn:aws:cloudwatch:us-west-2:123456789012:alarm:cpu transitioned to ALARM at Wednesday 30 December, 2026 07:41:12 UTC"
+    }
+  }
+}

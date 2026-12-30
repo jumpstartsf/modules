@@ -1,0 +1,43 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "CloudWatch Alarm State Change",
+  "source": "aws.cloudwatch",
+  "time": "2026-12-30T07:41:12Z",
+  "detail": {
+    "alarmName": "aws-prod-api-5xx-alarm",
+    "configuration": {
+      "description": "api in prod returned more than 10 server errors a minute for 3 minutes.",
+      "metrics": [
+        {
+          "id": "m1",
+          "metricStat": {
+            "metric": {
+              "namespace": "AWS/ApplicationELB",
+              "name": "HTTPCode_Target_5XX_Count",
+              "dimensions": {
+                "LoadBalancer": "app/aws-prod-alb/0123456789abcdef"
+              }
+            },
+            "period": 300,
+            "stat": "Average"
+          },
+          "returnData": true
+        }
+      ]
+    },
+    "previousState": {
+      "value": "OK",
+      "timestamp": "2026-12-30T07:30:12.000+0000"
+    },
+    "state": {
+      "value": "ALARM",
+      "reason": "Threshold Crossed: 1 out of the last 1 datapoints [99.50160229693434 (02/10/19 16:59:00)] was greater than the threshold (50.0) (minimum 1 datapoint for OK -> ALARM transition).",
+      "reasonData": "{\"version\":\"1.0\"}",
+      "timestamp": "2026-12-30T07:41:12.000+0000"
+    }
+  }
+}

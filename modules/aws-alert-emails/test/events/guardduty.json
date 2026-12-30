@@ -1,0 +1,24 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "GuardDuty Finding",
+  "source": "aws.guardduty",
+  "time": "2026-12-30T03:00:00Z",
+  "detail": {
+    "schemaVersion": "2.0",
+    "accountId": "123456789012",
+    "region": "us-west-2",
+    "id": "16afba5c5c43e07c9e3e5e2e544e95df",
+    "type": "UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS",
+    "severity": 8,
+    "title": "Credentials for the EC2 instance role api were used from an external IP address.",
+    "description": "Credentials created exclusively for an EC2 instance using instance role api have been used from external IP address 198.51.100.7.",
+    "service": {
+      "eventLastSeen": "2026-12-30T02:55:00.000Z",
+      "count": 1
+    }
+  }
+}

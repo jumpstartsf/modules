@@ -147,6 +147,31 @@ other end: one account that receives metrics, alerts and findings from many
 organizations. Jumpstart runs it for you. You only need it to monitor several AWS
 organizations yourself.
 
+### Alert emails
+
+Root sign-ins to the management account, and everything the hub pages on, come as an email
+you can read:
+
+```
+Subject: Root sign-in: AWS management account
+
+Someone signed in to AWS as root.
+
+When:      Dec 30, 2026, 10:24 UTC
+Account:   AWS management account (123456789012)
+From:      203.0.113.10, Firefox on Windows
+MFA used:  Yes
+```
+
+An alarm's subject names the alarm and the account, so your mailbox keeps each alarm in a
+conversation of its own. Links open in the AWS console; sign in to that account first. The
+emails are plain text, and AWS adds an unsubscribe line to each.
+
+A small Step Functions workflow writes them
+([`aws-alert-emails`](../modules/aws-alert-emails/README.md)). If it can't, it sends what AWS
+sent, as it came, with the subject "AWS alert (raw)". The hub calls accounts by the names you
+give the module in `account_names`, and by their ID otherwise.
+
 ## Nightly report
 
 Every night your own CI writes a short report on Google and Cloudflare, with your

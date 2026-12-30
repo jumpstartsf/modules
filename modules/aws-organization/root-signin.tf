@@ -42,12 +42,16 @@ resource "aws_sns_topic_policy" "root_signin" {
     Version = "2012-10-17"
     Statement = [{
       Effect    = "Allow"
-      Principal = { Service = "events.amazonaws.com" }
+      Principal = { AWS = "arn:aws:iam::${local.root_signin_account}:root" }
       Action    = "sns:Publish"
       Resource  = aws_sns_topic.root_signin[0].arn
-      Condition = { ArnEquals = { "aws:SourceArn" = aws_cloudwatch_event_rule.root_signin[0].arn } }
+      # Only the workflow. Named this way, a role that was just made works too.
+      Condition = { ArnEquals = { "aws:PrincipalArn" = module.root_signin_email[0].role_arn } }
     }]
   })
+
+  # The rule used to publish here itself, so it switches to the workflow first.
+  depends_on = [aws_cloudwatch_event_target.root_signin_email]
 }
 
 # Each address confirms once by email.
@@ -70,21 +74,18 @@ resource "aws_cloudwatch_event_target" "root_signin_email" {
   count     = length(aws_cloudwatch_event_rule.root_signin)
   rule      = aws_cloudwatch_event_rule.root_signin[0].name
   target_id = "email"
-  arn       = aws_sns_topic.root_signin[0].arn
+  arn       = module.root_signin_email[0].target.arn
+  role_arn  = module.root_signin_email[0].target.role_arn
+}
 
-  input_transformer {
-    input_paths = {
-      account = "$.account"
-      time    = "$.detail.eventTime"
-      ip      = "$.detail.sourceIPAddress"
-      mfa     = "$.detail.additionalEventData.MFAUsed"
-    }
-    input_template = trimspace(<<-EOT
-      "Someone signed in to AWS account <account> as the root user at <time> (UTC) from <ip>. Multi-factor authentication used: <mfa>."
-      "If this was you, there is nothing to do. If not, sign in as root yourself, change the password and the security keys, and check what was done in CloudTrail."
-    EOT
-    )
-  }
+# Writes the subject and the text of the email.
+module "root_signin_email" {
+  count         = length(aws_sns_topic.root_signin)
+  source        = "../aws-alert-emails"
+  emails        = local.root_signin.email_workflow
+  topic_arn     = aws_sns_topic.root_signin[0].arn
+  account_names = { (local.root_signin_account) = "AWS management account" }
+  tags          = var.tags
 }
 
 resource "aws_cloudwatch_event_target" "root_signin_jumpstart" {

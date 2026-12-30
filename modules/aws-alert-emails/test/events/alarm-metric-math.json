@@ -1,0 +1,57 @@
+{
+  "version": "0",
+  "id": "11111111-2222-3333-4444-555555555555",
+  "account": "123456789012",
+  "region": "us-west-2",
+  "resources": [],
+  "detail-type": "CloudWatch Alarm State Change",
+  "source": "aws.cloudwatch",
+  "time": "2026-12-30T07:41:12Z",
+  "detail": {
+    "alarmName": "Total traffic/high",
+    "configuration": {
+      "metrics": [
+        {
+          "expression": "SUM(METRICS())",
+          "id": "e1",
+          "label": "Total",
+          "returnData": true
+        },
+        {
+          "id": "m1",
+          "metricStat": {
+            "metric": {
+              "namespace": "AWS/EC2",
+              "name": "NetworkIn",
+              "dimensions": {
+                "InstanceId": "i-1"
+              }
+            },
+            "period": 300,
+            "stat": "Average"
+          },
+          "returnData": false
+        },
+        {
+          "id": "m1",
+          "metricStat": {
+            "metric": {
+              "namespace": "AWS/EC2",
+              "name": "NetworkOut",
+              "dimensions": {
+                "InstanceId": "i-1"
+              }
+            },
+            "period": 300,
+            "stat": "Average"
+          },
+          "returnData": false
+        }
+      ]
+    },
+    "state": {
+      "value": "ALARM",
+      "reason": "Threshold Crossed: 1 out of the last 1 datapoints [99.50160229693434 (02/10/19 16:59:00)] was greater than the threshold (50.0) (minimum 1 datapoint for OK -> ALARM transition)."
+    }
+  }
+}
