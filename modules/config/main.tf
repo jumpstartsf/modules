@@ -1655,7 +1655,7 @@ locals {
 
   standing_protected_access = [
     for p in local.team_pairs : "${p.team} has ${p.role} in ${p.scope}"
-    if contains(local.protected_envs, p.scope) && p.role != "readonly"
+    if contains(local.protected_envs, p.scope) && p.role != "readonly" && !(p.role == "data" && contains(local.github.owners, p.team))
   ]
 
   # The management account controls every other one, so standing access there is

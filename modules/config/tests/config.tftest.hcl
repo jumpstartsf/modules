@@ -67,7 +67,14 @@ run "acme_example_is_valid" {
   }
   assert {
     condition     = !contains(output.aws.permission_sets["aws-prod-readonly-ps"].policies, "ReadOnlyAccess")
-    error_message = "Standing access to production shows no files, tables or logs."
+    error_message = "Read-only access to production shows no files, tables or logs."
+  }
+  assert {
+    condition = (
+      join(",", output.aws.groups["aws-prod-data"].members) == "lee@acme.com" && !contains(output.aws.groups["aws-prod-readonly"].members, "lee@acme.com")
+      && contains(output.aws.groups["aws-prod-readonly"].members, "ana@acme.com") && output.aws.permission_sets["aws-prod-data-ps"].deny_secrets
+    )
+    error_message = "Only the admin team always sees production's files, tables and logs, and never its secrets."
   }
   assert {
     condition = one([
@@ -688,6 +695,14 @@ run "rejects_standing_prod_admin" {
   command = plan
   variables {
     config_file = "tests/fixtures/standing-prod-admin.yaml"
+  }
+  expect_failures = [output.client]
+}
+
+run "rejects_standing_prod_data_outside_the_admin_team" {
+  command = plan
+  variables {
+    config_file = "tests/fixtures/standing-prod-data.yaml"
   }
   expect_failures = [output.client]
 }

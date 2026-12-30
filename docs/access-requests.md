@@ -36,13 +36,14 @@ latest commit that says `approve access`.
 
 | Role | Sees | In production |
 | --- | --- | --- |
-| `readonly` | Every setting, metric and alarm. No files, tables, logs or secrets | Always, for engineers, ops and admins |
-| `data` | Also files, tables and logs, which can hold customer data. No secrets | With a grant that an admin approves, for up to 7 days |
+| `readonly` | Every setting, metric and alarm. No files, tables, logs or secrets | Always, for engineers and ops |
+| `data` | Also files, tables and logs, which can hold customer data. No secrets | Always, for admins. Others with a grant that an admin approves, for up to 7 days |
 | `audit` | Settings, files and logs. No secrets. For the security account, where the audit logs are | No |
 | `view` | What `readonly` sees, and the bill | No |
 
 `developer` and `admin` can read everything in the accounts they are for. To let a team
-read more or less, change the role's `policies` under `aws.roles`.
+read more or less, change the role's `policies` under `aws.roles`. To make admins ask for a
+grant too, set `prod: readonly` for `admin` under `access`.
 
 ## Strict access
 

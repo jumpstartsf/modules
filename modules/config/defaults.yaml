@@ -47,9 +47,10 @@ identity:
 #               triage, write, maintain or admin
 #   cloudflare  a key of cloudflare.roles
 #   google      a list of identity.admin_roles
-# Protected environments only take readonly here, which shows settings and
-# metrics but no data. Reading files, tables or logs there (data) and admin are
-# given to one person at a time, with an end date, under grants.
+# In protected environments, readonly shows settings and metrics but no data.
+# data also shows files, tables and logs, and only an admin team (github.owners)
+# can have it here. Everyone else gets it, and everyone gets admin, one person at
+# a time, with an end date, under grants.
 access:
   engineers:
     aws: { dev: developer, prod: readonly }
@@ -60,7 +61,7 @@ access:
     github: maintain
     cloudflare: admin
   admin:
-    aws: { dev: admin, prod: readonly, shared: admin, security: admin }
+    aws: { dev: admin, prod: data, shared: admin, security: admin }
     github: admin
     cloudflare: admin
   billing:
@@ -150,7 +151,8 @@ aws:
     # Every setting, metric and alarm, but no files, tables, logs or secrets.
     readonly:  { display: ReadOnly,  policies: [SecurityAudit, job-function/ViewOnlyAccess], session: PT4H }
     # Also files, tables and logs, which can hold customer data. In a protected
-    # environment it takes a grant with an end date (docs/access-requests.md).
+    # environment admins always have it, and others need a grant with an end date
+    # (docs/access-requests.md).
     data:      { display: DataReader, policies: [ReadOnlyAccess], session: PT4H, deny_secrets: true }
     # Reads the logs in the security account.
     audit:     { display: Audit,     policies: [SecurityAudit, ReadOnlyAccess], session: PT4H, deny_secrets: true }
