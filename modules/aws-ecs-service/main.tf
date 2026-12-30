@@ -16,12 +16,13 @@ locals {
   # Terraform's apply role, the account's break-glass admins, the role the
   # organization reaches a new account with, and root, so nobody can lock
   # themselves out.
-  registry_admins = [for who in [
+  registry_admins = [for who in distinct([
     "role/aws-*-terraform-apply-role",
     "role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_aws-${local.s.env}-admin-ps_*",
+    "role/aws-reserved/sso.amazonaws.com/*AWSReservedSSO_${coalesce(try(local.s.admin_permission_set, null), "aws-${local.s.env}-admin-ps")}_*",
     "role/OrganizationAccountAccessRole",
     "root",
-  ] : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:${who}"]
+  ]) : "arn:aws:iam::${data.aws_caller_identity.current.account_id}:${who}"]
   shifted = local.s.deployment != "rolling" # blue-green or canary
   # Target groups that can carry live traffic.
   live_tg_suffixes = concat([aws_lb_target_group.this.arn_suffix], local.shifted ? [aws_lb_target_group.alt[0].arn_suffix] : [])

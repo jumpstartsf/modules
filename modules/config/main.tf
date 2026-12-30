@@ -55,8 +55,9 @@ locals {
   aws_settings = {
     account_email = try(local.c.aws.account_email, local.d.aws.account_email)
     # Set an account to null to remove it.
-    accounts = { for k, a in merge(local.d.aws.accounts, try(local.c.aws.accounts, {})) : k => a if a != null }
-    roles    = merge(local.d.aws.roles, try(local.c.aws.roles, {}))
+    accounts         = { for k, a in merge(local.d.aws.accounts, try(local.c.aws.accounts, {})) : k => a if a != null }
+    roles            = merge(local.d.aws.roles, try(local.c.aws.roles, {}))
+    friendly_sign_in = try(local.c.aws.friendly_sign_in, local.d.aws.friendly_sign_in)
   }
   root_signin_alert = merge(local.d.aws.root_signin_alert, try(local.c.aws.root_signin_alert, {}))
 
@@ -444,9 +445,27 @@ locals {
     if contains(local.scopes, p.scope) && contains(keys(local.aws_settings.roles), p.role)
   ]
 
-  # A permission set is named after its access group: aws-prod-readonly ->
-  # aws-prod-readonly-ps.
-  permission_sets = { for p in local.pairs : "aws-${p.scope}-${p.role}-ps" => {
+  # A permission set is named after its access group (aws-prod-readonly ->
+  # aws-prod-readonly-ps), or with aws.friendly_sign_in after what it is:
+  # Prod-View-Settings. The AWS sign-in page shows this name and nothing else. Admin
+  # that only a grant gives is Temporary-Admin.
+  friendly_sign_in = local.aws_settings.friendly_sign_in == true
+  friendly_names = { for p in concat(local.pairs, [{ scope = "sandbox", role = local.sandbox_in.role }]) : "${p.scope}/${p.role}" => join("-", concat(
+    [lookup(merge(local.scope_display, { mgmt = "Management", sandbox = "Sandbox" }), p.scope, p.scope)],
+    contains(local.break_glass_scopes, p.scope) && p.role == "admin" ? ["Temporary"] : [],
+    [replace(try(local.aws_settings.roles[p.role].display, p.role), "/[^\\w+=,.@-]+/", "-")],
+  )) if local.friendly_sign_in }
+  # A name two roles would share stays technical, and is refused below.
+  shared_names = distinct([for n in values(local.friendly_names) : n if length([for m in values(local.friendly_names) : m if lower(m) == lower(n)]) > 1])
+  sign_in_names = { for p in concat(local.pairs, [{ scope = "sandbox", role = local.sandbox_in.role }]) : "${p.scope}/${p.role}" => (
+    local.friendly_sign_in && !contains(local.shared_names, try(local.friendly_names["${p.scope}/${p.role}"], ""))
+    ? local.friendly_names["${p.scope}/${p.role}"] : "aws-${p.scope}-${p.role}-ps"
+  ) }
+
+  # monitoring_hub can name one either way.
+  technical_names = { for p in local.pairs : "aws-${p.scope}-${p.role}-ps" => local.sign_in_names["${p.scope}/${p.role}"] }
+
+  permission_sets = { for p in local.pairs : local.sign_in_names["${p.scope}/${p.role}"] => {
     scope       = p.scope
     role        = p.role
     group       = "aws-${p.scope}-${p.role}"
@@ -538,7 +557,7 @@ locals {
   }
   sandbox_owners = { for k, a in local.sandbox_accounts : k => a.owner if a.active }
   sandbox_permission_sets = length(local.sandbox_owners) == 0 || !contains(keys(local.aws_settings.roles), local.sandbox_in.role) ? {} : {
-    "aws-sandbox-${local.sandbox_in.role}-ps" = {
+    (local.sign_in_names["sandbox/${local.sandbox_in.role}"]) = {
       scope             = "sandbox"
       role              = local.sandbox_in.role
       group             = null # assigned person by person, each to their own account
@@ -685,15 +704,17 @@ locals {
   services = merge(concat([{}], [
     for name, s in local.services_in : {
       for env in try(s.envs, local.env_names) : "${env}/${name}" => {
-        name         = name
-        env          = env
-        type         = try(s.type, "ecs-service")
-        protected    = contains(local.protected_envs, env)
-        port         = try(s.env_overrides[env].port, s.port, local.gp_svc.port)
-        health_check = try(s.env_overrides[env].health_check, s.health_check, local.gp_svc.health_check)
-        cpu          = try(s.env_overrides[env].cpu, s.cpu, local.gp_svc.cpu)
-        memory       = try(s.env_overrides[env].memory, s.memory, local.gp_svc.memory)
-        architecture = try(s.env_overrides[env].architecture, s.architecture, local.gp_svc.architecture)
+        name      = name
+        env       = env
+        type      = try(s.type, "ecs-service")
+        protected = contains(local.protected_envs, env)
+        # Its admins may manage the image registry.
+        admin_permission_set = lookup(local.sign_in_names, "${env}/admin", null)
+        port                 = try(s.env_overrides[env].port, s.port, local.gp_svc.port)
+        health_check         = try(s.env_overrides[env].health_check, s.health_check, local.gp_svc.health_check)
+        cpu                  = try(s.env_overrides[env].cpu, s.cpu, local.gp_svc.cpu)
+        memory               = try(s.env_overrides[env].memory, s.memory, local.gp_svc.memory)
+        architecture         = try(s.env_overrides[env].architecture, s.architecture, local.gp_svc.architecture)
         log_retention = try(s.env_overrides[env].log_retention_days, s.log_retention_days, (
           contains(local.protected_envs, env) ? local.features.logs.app_retention_days : local.gp_svc.log_retention_days
         ))
@@ -978,7 +999,7 @@ locals {
     primary_region = local.client.regions.primary
     readers        = sort(distinct(local.monitoring_hub_in.readers))
     # Identity Center role names embed the permission set name.
-    reader_permission_sets = sort(distinct(local.monitoring_hub_in.reader_permission_sets))
+    reader_permission_sets = sort(distinct([for ps in local.monitoring_hub_in.reader_permission_sets : lookup(local.technical_names, ps, ps)]))
     clients                = { for k, c in local.monitoring_hub_in.clients : k => { org_id = c.org_id, external_id = c.external_id } }
     alert_emails           = local.monitoring_alert_emails
     org_ids                = sort(distinct([for c in local.monitoring_hub_in.clients : c.org_id]))
@@ -1021,7 +1042,7 @@ locals {
       ? [] : ["monitoring_hub.account must be a key under aws.accounts"],
       length(local.monitoring_hub_in.readers) + length(local.monitoring_hub_in.reader_permission_sets) > 0 ? [] : ["monitoring_hub needs reader_permission_sets or readers, or nobody can use the reader role"],
       [for r in local.monitoring_hub_in.readers : "monitoring_hub.readers: ${r} must be an IAM role ARN (wildcards allowed after role/), never an account root" if !can(regex("^arn:aws:iam::[0-9]{12}:role/.+$", r))],
-      [for ps in local.monitoring_hub_in.reader_permission_sets : "monitoring_hub.reader_permission_sets: ${ps} is not a permission set this config makes" if !contains(keys(local.permission_sets), ps)],
+      [for ps in local.monitoring_hub_in.reader_permission_sets : "monitoring_hub.reader_permission_sets: ${ps} is not a permission set this config makes" if !contains(keys(local.permission_sets), lookup(local.technical_names, ps, ps))],
       [for e in local.monitoring_alert_emails : "monitoring_hub.alert_emails: ${e} is not an email address" if !can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))],
       [for r in local.monitoring_hub_regions : "monitoring_hub.regions: ${r} must be in client.regions.allowed, or the region guardrail blocks the sink" if !contains(local.client.regions.allowed, r)],
       !local.monitoring_console_in.enabled ? [] : concat(

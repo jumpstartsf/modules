@@ -71,6 +71,40 @@ things first, so nothing is locked out:
    If you run a copy, list it under `ci.apply_workflows`.
 3. No open grant on those accounts lasts longer than a day.
 
+## Sign-in names
+
+The AWS access portal lists each choice by its permission set's name, and AWS has no
+separate display name. `friendly_sign_in` makes those names say what they are:
+
+```yaml
+aws:
+  friendly_sign_in: true
+```
+
+| Without | With |
+| --- | --- |
+| `aws-prod-readonly-ps` | `Prod-View-Settings` |
+| `aws-prod-data-ps` | `Prod-View-Data` |
+| `aws-prod-admin-ps` | `Prod-Temporary-Admin` |
+| `aws-dev-developer-ps` | `Dev-Developer` |
+| `aws-mgmt-view-ps` | `Management-View` |
+| `aws-mgmt-admin-ps` | `Management-Temporary-Admin` |
+
+The first part is the environment or account, and the rest is the role's `display` under
+`aws.roles`. AWS allows no spaces, and 32 characters at most. **Temporary admin** is the
+admin that only a grant gives. Google groups and grants keep their names.
+
+New setups start with it on. AWS can't rename a permission set, so turning it on later
+makes new ones and deletes the old:
+
+1. The apply stops at the deletions. Run `infra-apply` by hand with `allow_destroy`.
+2. Everyone signs in to AWS again.
+3. Command line profiles need the new name in `sso_role_name`, and saved links from the
+   portal need replacing.
+
+Turn it on when nobody is in the middle of work in AWS. CI signs in another way, so it
+keeps working throughout.
+
 ## The AWS management account
 
 This account controls all your others, so almost nobody should be in it. Put one or two

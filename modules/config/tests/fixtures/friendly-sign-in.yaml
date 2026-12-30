@@ -1,0 +1,30 @@
+# Friendly names on the AWS sign-in page. The hub and its reader are named the
+# technical way, which still works.
+client: { name: Test, prefix: test, domain: test.example }
+people:
+  - { email: a@test.example, given_name: A, family_name: One, teams: [admin, org-admins] }
+  - { email: e@test.example, given_name: E, family_name: Two, teams: [engineers], sandbox: true }
+github: { org: test, repos: { app: {} } }
+services:
+  api: { repo: app }
+features:
+  sandbox: { enabled: true }
+environments:
+  prod:    { cidr: 10.10.0.0/16, protected: true }
+  eu-prod: { cidr: 10.30.0.0/16, protected: true }
+  dev:     { cidr: 10.20.0.0/16 }
+aws:
+  friendly_sign_in: true
+  accounts:
+    security-monitoring: { scope: security, ou: Security, create: true }
+  roles:
+    support: { display: "Customer support", policies: [ReadOnlyAccess], session: PT1H }
+monitoring_hub:
+  enabled: true
+  account: security-monitoring
+  reader_permission_sets: [aws-security-admin-ps]
+  alert_emails: [a@test.example]
+access_policy:
+  - { system: "*", scope: "*", role: "*", approvers: [admin], max_days: 36500 }
+grants:
+  - { person: e@test.example, scope: dev, role: support, expires: "2099-01-01", ticket: T-1 }
