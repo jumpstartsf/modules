@@ -24,7 +24,7 @@ output "client" {
   }
   precondition {
     condition     = length(local.standing_protected_access) == 0
-    error_message = "Protected environments only take readonly in the access matrix; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
+    error_message = "Protected environments only take readonly in the access matrix, and data for the teams in github.owners; use a grant with an expiry instead: ${join("; ", local.standing_protected_access)}."
   }
   precondition {
     condition     = length(local.standing_mgmt_access) == 0
