@@ -4,7 +4,7 @@
 
 **Your company's AWS, GitHub, Google and Cloudflare setup, as one repo.**
 
-[Website](https://app.sundeepbath.com) · [Modules](https://github.com/jumpstartsf/modules) · [Guides](https://github.com/jumpstartsf/modules/blob/main/docs/README.md) · [Talk to us](https://app.sundeepbath.com/#talk)
+[Website](https://sundeepbath.com) · [Modules](https://github.com/jumpstartsf/modules) · [Guides](https://github.com/jumpstartsf/modules/blob/main/docs/README.md) · [Talk to us](https://sundeepbath.com/#talk)
 
 Press **Use this template** to get your own copy: your setup as code, a dev container, and sample
 services in Node, Python, Go and Rust, plus a web app for Cloudflare.
@@ -34,7 +34,7 @@ You need Docker, and no cloud account.
 
 ## Set up your cloud
 
-The easy way is with us: [say hello](https://app.sundeepbath.com/#talk), and Jumpstart's setup
+The easy way is with us: [say hello](https://sundeepbath.com/#talk), and Jumpstart's setup
 guide fills in this repo and connects each system with you.
 
 By hand, you need to know AWS, Terraform and GitHub Apps well:
