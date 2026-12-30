@@ -19,6 +19,7 @@ New here? Start with [golden paths](golden-paths.md) for what you can run, or
 | --- | --- |
 | [Access requests](access-requests.md) | Asking for, approving and ending temporary access |
 | [What Jumpstart can reach](monitoring.md) | Every connection to your systems, and how to turn it off |
+| [Your GitHub access app](github-access.md) | The one GitHub app you own, how to create it, and who can use its key |
 | [SOC 2](soc2.md) | Readiness, evidence and access reviews |
 | [SIEM](siem.md) | Security alerts, and what one person did |
 

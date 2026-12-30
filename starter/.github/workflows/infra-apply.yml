@@ -67,15 +67,14 @@ jobs:
       skip_envs: prod      # applied by releases only
       stacks: ${{ inputs.stacks || (needs.access.outputs.access_only == 'true' && needs.access.outputs.access_stacks) || '' }}
       allow_destroy: ${{ inputs.allow_destroy || false }}
+      # Changes GitHub through your GitHub access app (infra/foundation/github-access).
+      github_access: aws-mgmt-github-access
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     # The write keys: secrets of the infra environment, or of the repo on GitHub
     # Free. Pass each one by name on every plan. One that isn't arrives empty.
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      tf_github_app_id: ${{ secrets.TF_GITHUB_APP_ID }}
-      tf_github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
-      tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
 
   # Release tags only: the same commit must have applied cleanly on main first,

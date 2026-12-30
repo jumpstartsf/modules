@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Puts what github.com/jumpstartsf/starter holds into an empty folder:
-#   template/build.sh <folder> <modules release> <workflows release>
+#   template/build.sh <folder> <modules release> <workflows release> <github-access-app release>
 # That is starter/ with a README, Jumpstart's name filled in, exact releases in
 # place of v1, and the workflows in .github.off/, so that nothing runs in a new
 # copy before it is set up.
 set -euo pipefail
-usage="usage: template/build.sh <folder> <modules release> <workflows release>"
-out="${1:?$usage}" modules="${2:?$usage}" workflows="${3:?$usage}"
-for v in "$modules" "$workflows"; do
+usage="usage: template/build.sh <folder> <modules release> <workflows release> <github-access-app release>"
+out="${1:?$usage}" modules="${2:?$usage}" workflows="${3:?$usage}" access="${4:?$usage}"
+for v in "$modules" "$workflows" "$access"; do
   [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "$v isn't a release, like v1.2.3" >&2; exit 1; }
 done
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,8 @@ cp "$here/README.md" "$out/README.md"
 mv "$out/.github" "$out/.github.off"
 grep -rl JUMPSTART_OWNER "$out" | xargs sed -i 's/JUMPSTART_OWNER/jumpstartsf/g'
 # A copy runs the releases it names, until a pull request moves them.
-find "$out" -name '*.tf' -exec sed -i "s#\(jumpstartsf/modules\.git//[^?]*?ref=\)v1\"#\1$modules\"#" {} +
+find "$out" -name '*.tf' -exec sed -i -e "s#\(jumpstartsf/modules\.git//[^?]*?ref=\)v1\"#\1$modules\"#" \
+  -e "s#\(jumpstartsf/github-access-app\.git//[^?]*?ref=\)v1\"#\1$access\"#" {} +
 sed -i "s#\(uses: jumpstartsf/reusable-workflows/.*@\)v1\$#\1$workflows#" "$out"/.github.off/workflows/*.yml
 sed -i "/repository: jumpstartsf\/reusable-workflows$/{n;s/\(ref: \)v1\$/\1$workflows/}" "$out"/.github.off/workflows/*.yml
 # The dev container works before anything is filled in.

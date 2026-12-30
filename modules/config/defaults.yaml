@@ -110,7 +110,7 @@ environments:
 releases:
   source_env: null                 # null: the one environment that deploys from main
   keep_images: 100                 # images source_env's registries keep for releases to pick from
-  environment: release             # GitHub environment (main only) that holds the release app's key
+  environment: release             # GitHub environment (main only) that the release job runs in
 
 network:
   # vpc:  a separate network per environment, with no fixed cost. Containers
@@ -284,6 +284,10 @@ jumpstart:
   engineer_access: false
   # Teams that approve every grant to a Jumpstart engineer.
   engineer_approvers: [admin]
+  # Lets Jumpstart open pull requests in your repos through your GitHub access
+  # app, for managed upkeep (docs/updates.md). It can't merge, and gets no key or
+  # token. Needs monitoring.
+  open_pull_requests: false
 
 # Lets Jumpstart watch your AWS accounts, read-only (docs/monitoring.md).
 # Jumpstart sends the values. Turning it off removes the access.
@@ -650,8 +654,8 @@ github:
     block_force_push: true
     block_deletion: true
     required_checks: []
-  # Nobody can move or delete a release tag. Once release_app_id is set, only
-  # that app can create one, in the repos that make releases. Without it, and
+  # Nobody can move or delete a release tag. Once you have your GitHub access app,
+  # or release_app_id is set, only that app can create one. Without either, and
   # with strict on, only organization owners can, in the repos where a release
   # tag deploys something. bypass_app_ids
   # lists other apps that may create, move and delete them in every repo, and
@@ -660,7 +664,7 @@ github:
     patterns: ["v*"]
     restrict_creation: null        # null: as above. false lets anyone with write access release
     bypass_app_ids: []
-  release_app_id: null             # the GitHub App the release workflow tags with (its numeric app ID)
+  release_app_id: null             # null: your GitHub access app. Or an app of your own that tags releases
 
 cloudflare:
   plan: free                       # free | pro | business

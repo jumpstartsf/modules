@@ -68,6 +68,9 @@ Its tokens last an hour.
 
 ### Jumpstart-sf Write (optional)
 
+You may not need it: with `jumpstart.open_pull_requests: true`, Jumpstart opens the same pull requests
+[through your own GitHub access app](github-access.md#jumpstarts-pull-requests), and gets no token.
+
 It only opens pull requests. Install it if you want one of the features that need them:
 
 - [Managed upkeep](updates.md), which fixes vulnerable libraries and images and moves you to new

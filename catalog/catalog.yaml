@@ -80,7 +80,7 @@ modules:
       - GitHub Team is $4 a person and Enterprise $21. Free can't protect `main` in private repos ([GitHub plans](../docs/github-plans.md))
     needs:
       aws-organization: the account IDs each deployment environment uses
-    setup: ["A GitHub organization, and a GitHub App for Terraform. The setup guide makes the app"]
+    setup: ["A GitHub organization, and your [GitHub access app](../docs/github-access.md), $1 a month. The setup guide creates it with you"]
   cf-account:
     group: people
     status: In use
