@@ -37,13 +37,11 @@ jobs:
     with:
       environment: infra
       stacks: ${{ needs.access.outputs.access_stacks }}
+      github_access: aws-mgmt-github-access
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:   # as in infra-apply.yml
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      tf_github_app_id: ${{ secrets.TF_GITHUB_APP_ID }}
-      tf_github_app_installation_id: ${{ secrets.TF_GITHUB_APP_INSTALLATION_ID }}
-      tf_github_app_private_key: ${{ secrets.TF_GITHUB_APP_PRIVATE_KEY }}
       google_idp_client_secret: ${{ secrets.GOOGLE_IDP_CLIENT_SECRET }}
 
   drift:
@@ -59,14 +57,12 @@ jobs:
       aws_region: ${{ vars.AWS_REGION }}
       skip_envs: prod
       keep_changes: true   # drift-report reads them
+      github_access: aws-mgmt-github-access
       # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
       # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
       comment_on_pr: false
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
-      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
-      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
-      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
 
   # Prod runs the latest release, not main, so check it against that tag.
   latest-release:
@@ -106,12 +102,10 @@ jobs:
       only_envs: prod
       ref: ${{ needs.latest-release.outputs.tag }}
       keep_changes: true   # drift-report reads them
+      github_access: aws-mgmt-github-access
       comment_on_pr: false
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
-      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
-      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
-      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
 
   # Read-only, except for the issue. Fails when something was changed outside
   # Terraform. Settings: drift in infra/jumpstart.yaml.
@@ -123,14 +117,12 @@ jobs:
       id-token: write
       issues: write   # the issue
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/drift-report.yml@v1
-    # with:
-    #   gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
-    #   gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
+    with:
+      github_access: aws-mgmt-github-access
+      # gcp_workload_identity_provider: projects/<project number>/locations/global/workloadIdentityPools/github/providers/<repo>
+      # gcp_service_account: terraform@<project id>.iam.gserviceaccount.com
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
-      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
-      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
-      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}
 
   # Read-only. Writes nothing when jumpstart.mode is self-managed.
   report:

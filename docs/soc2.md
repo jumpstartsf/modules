@@ -189,8 +189,7 @@ access should go, remove it from `jumpstart.yaml` in its own pull request first.
 Nobody should sign off on their own access alone. If your admin team is one person, say so
 in the pull request, which records the exception.
 
-It uses the same GitHub App as `infra-access-cleanup.yml` (`ACCESS_AGENT_CLIENT_ID` and
-`ACCESS_AGENT_APP_KEY`, in the `access` environment).
+Your [GitHub access app](github-access.md) opens it, as it does for `infra-access-cleanup.yml`.
 
 ## GuardDuty
 

@@ -180,6 +180,7 @@ output "jumpstart" {
     mode               = local.jumpstart.mode
     engineer_access    = local.jumpstart.engineer_access
     engineer_approvers = local.jumpstart.engineer_approvers
+    open_pull_requests = local.jumpstart.open_pull_requests
     engineers          = local.jumpstart_engineers
     active_engineers   = sort([for e, p in local.active_people : e if p.jumpstart])
   }
@@ -223,7 +224,7 @@ output "releases" {
     source_env   = local.release_source
     tag_patterns = local.github.tag_ruleset.patterns
     keep_images  = local.releases_in.keep_images
-    app_id       = local.github.release_app_id
+    app_id       = local.release_app_id
     # The GitHub environment each release environment's infra applies from.
     infra_environments = local.ci.release_environments
   }

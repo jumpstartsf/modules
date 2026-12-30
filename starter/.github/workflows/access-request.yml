@@ -3,18 +3,12 @@
 # adds the grant to infra/jumpstart.yaml. The right people approve it, and
 # merging gives the access (Jumpstart's docs/access-requests.md).
 #
-# Runs only for issues the portal opened, and holds no cloud credentials.
+# Runs only for issues the portal opened. In AWS it can only ask your GitHub access
+# app (infra/foundation/github-access) to open a pull request, which that app can't
+# merge.
 #
-# Set up once:
-#   vars.ACCESS_PORTAL_BOT        the portal app's bot login, such as
-#                                 acme-access-portal[bot]
-#   vars.ACCESS_AGENT_CLIENT_ID   the client ID of a second GitHub App, which
-#                                 opens the pull request. It needs Contents,
-#                                 Pull requests and Issues read and write, on
-#                                 this repo only
-#   secrets.ACCESS_AGENT_APP_KEY  that app's private key, in the access
-#                                 environment, which only main can use. Never a
-#                                 repository secret, except on GitHub Free
+# Set up once: vars.ACCESS_PORTAL_BOT, the portal app's bot login, such as
+# acme-access-portal[bot].
 name: access request
 
 on:
@@ -22,7 +16,7 @@ on:
     types: [opened]   # the portal sets the label when it files the issue
 
 permissions:
-  contents: read      # everything that writes uses the app's token
+  contents: read
 
 concurrency:
   group: access-request-${{ github.event.issue.number }}
@@ -33,10 +27,13 @@ jobs:
     if: >-
       contains(github.event.issue.labels.*.name, 'access-request') &&
       github.event.issue.user.login == vars.ACCESS_PORTAL_BOT
+    permissions:
+      contents: read
+      id-token: write       # signs in to AWS, to ask your GitHub access app
+      pull-requests: read
+      issues: write         # answers on the issue
     uses: JUMPSTART_OWNER/reusable-workflows/.github/workflows/access-request.yml@v1
     with:
       environment: access   # set to "" on GitHub Free, which has no environments in private repos
-      app_client_id: ${{ vars.ACCESS_AGENT_CLIENT_ID }}
+      github_access: aws-mgmt-github-access
       portal_bot: ${{ vars.ACCESS_PORTAL_BOT }}
-    secrets:
-      access_agent_app_key: ${{ secrets.ACCESS_AGENT_APP_KEY }}

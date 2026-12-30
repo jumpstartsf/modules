@@ -6,7 +6,7 @@ depends on it:
 | In private repos | Free | Team | Enterprise |
 | --- | --- | --- | --- |
 | Changes reach `main` only through a pull request whose checks pass | no | yes | yes |
-| Only your release app creates release tags, and nobody moves one | no | yes | yes |
+| Only your GitHub access app creates release tags, and nobody moves one | no | yes | yes |
 | Secrets that only runs on `main` or a release tag can read | no | yes | yes |
 | Someone approves each deployment | no | no | yes |
 
@@ -38,14 +38,14 @@ while you change over.
    environments, and lets AWS trust them. Check two things first:
    - Pull requests now wait for every check in `ci.required_checks` and in each repo's
      `required_checks`, so each of those has to run on every pull request.
-   - If an app other than `release_app_id` makes release tags, add its ID to
+   - If an app other than your [GitHub access app](github-access.md) makes release tags, add its ID to
      `github.tag_ruleset.bypass_app_ids`, and install it on every repo in
      `github.repos`. GitHub refuses the rule for an app that isn't on the repo.
 3. **Switch over.** When that apply is green, open one pull request that removes
    `moving_from_free` and passes `infra` in every workflow job that passes
-   `environment: ""` (`infra-prod` in the release job, `access` in the access workflows,
-   where `ACCESS_AGENT_APP_KEY` goes). Check that `infra-apply.yml` and
-   `infra-nightly.yml` name the write keys the way the
+   `environment: ""` (`infra-prod` in the job that applies a release, `release` in the job that tags one, and
+   `access` in the access workflows). Check that `infra-apply.yml` and
+   `infra-nightly.yml` name the write key the way the
    [starter's](../starter/.github/workflows/infra-apply.yml) do, then merge it. If a job
    for `main` still passes `""`, its apply stops before AWS stops trusting it.
 4. **Delete the old keys.** That apply copies the

@@ -30,13 +30,12 @@ jobs:
     with:
       aws_account_id: ${{ vars.AWS_MGMT_ACCOUNT_ID }}
       aws_region: ${{ vars.AWS_REGION }}
+      # Reads GitHub through your GitHub access app (infra/foundation/github-access).
+      github_access: aws-mgmt-github-access
       # No Google sign-in: Google has no read-only one for the identity stack. It
       # is compared with what the last apply saw.
-    # Read-only credentials, as repository secrets. Pull requests never get
+    # A read-only credential, as a repository secret. Pull requests never get
     # write access. Name each one: secrets: inherit doesn't reach a workflow in
     # another org.
     secrets:
       cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN_READONLY }}
-      github_app_id: ${{ secrets.TF_GITHUB_APP_READONLY_ID }}
-      github_app_installation_id: ${{ secrets.TF_GITHUB_APP_READONLY_INSTALLATION_ID }}
-      github_app_private_key: ${{ secrets.TF_GITHUB_APP_READONLY_PRIVATE_KEY }}

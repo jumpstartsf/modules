@@ -171,7 +171,26 @@ locals {
     } if a.account_id != null }
     # The nightly drift check's settings.
     drift = local.drift
+    # The client's GitHub access app (github.com/jumpstartsf/github-access-app), and
+    # the jobs that may ask it to release or to open access pull requests.
+    github_access = {
+      name             = "aws-mgmt-github-access"
+      release_subjects = flatten([for name in local.tag_deploy_repos : local.main_job_subjects[name][local.releases_in.environment]])
+      access_subjects  = try(local.main_job_subjects[local.ci_settings.repo]["access"], [])
+      # Jumpstart's one role that may open pull requests, with jumpstart.open_pull_requests.
+      partners = local.jumpstart.open_pull_requests == true && local.monitoring != null ? [
+        { role_arn = local.monitoring.console_principal, external_id = local.monitoring.external_id }
+      ] : []
+    }
   }
+  # What a job of a repo signs in to AWS as, in an environment that deploys from
+  # main. On GitHub Free only public repos have those, so main itself too.
+  main_job_subjects = { for name in keys(local.github.repos) : name => { for env in [local.releases_in.environment, "access"] : env => [
+    for from in concat(
+      local.trust_environments || try(local.github.repos[name].visibility, "private") == "public" ? ["environment:${env}"] : [],
+      local.trust_refs ? ["ref:refs/heads/main"] : [],
+    ) : "${name == try(local.ci_settings.repo, null) ? local.ci_sub : "repo:${coalesce(local.github.org, "-")}/${name}"}:${from}"
+  ] } }
   # GitHub Free has no environments in private repos, so there the roles trust
   # main and the release tags themselves. During a move to a paid plan they
   # trust both (docs/github-plans.md).
@@ -823,6 +842,8 @@ locals {
   jumpstart_engineers = sort([for p in local.people : p.email if p.jumpstart])
   bad_jumpstart = concat(
     contains(["managed", "self-managed"], local.jumpstart.mode) ? [] : ["jumpstart.mode must be managed or self-managed"],
+    contains([true, false], local.jumpstart.open_pull_requests) ? [] : ["jumpstart.open_pull_requests must be true or false"],
+    local.jumpstart.open_pull_requests != true || (local.jumpstart.mode != "self-managed" && local.monitoring_in.enabled) ? [] : ["jumpstart.open_pull_requests needs monitoring, because it lets in the same Jumpstart account"],
     contains([true, false], local.jumpstart.engineer_access) ? [] : ["jumpstart.engineer_access must be true or false"],
     length(local.jumpstart.engineer_approvers) > 0 ? [] : ["jumpstart.engineer_approvers is empty, so nobody could approve an engineer's grant"],
     [for t in local.jumpstart.engineer_approvers : "jumpstart.engineer_approvers: unknown team ${t}" if !contains(keys(local.access), t)],
@@ -1117,6 +1138,11 @@ locals {
     for s in values(local.deployed) : s.repo == name && anytrue([for e in s.envs : contains(local.release_envs, e)])
   ])]
 
+  # The app that makes release tags. The GitHub access app is on every repo where
+  # one deploys something, a release app of the client's own on the first kind.
+  release_app_id    = local.github.release_app_id != null ? tonumber(local.github.release_app_id) : var.release_app_id
+  release_app_repos = local.github.release_app_id != null ? local.releasing_repos : local.tag_deploy_repos
+
   # The repos where a release tag deploys something.
   tag_deploy_repos = distinct(concat(local.releasing_repos, length(local.release_envs) > 0 && try(local.ci_settings.repo, null) != null ? [local.ci_settings.repo] : []))
 
@@ -1133,11 +1159,11 @@ locals {
     account_variables = { AWS_ACCOUNT_ID = local.mgmt_account }
   }
   # GitHub environments per repo. On the infra repo: infra, and infra-<env> for
-  # each environment that deploys from release tags, and access, for the key of
-  # the app that opens access pull requests. On a service's repo: each
-  # environment it deploys to, and release, for the release app's key. Each
-  # accepts main only, or release tags only. None on GitHub Free's private
-  # repos.
+  # each environment that deploys from release tags, and access, for the jobs
+  # that open access pull requests. On a service's repo: each
+  # environment it deploys to. Where a tag releases something: release, for the
+  # job that makes it. Each accepts main only, or release tags only. None on
+  # GitHub Free's private repos.
   github_environments = { for name, r in local.github.repos : name => (
     local.github.plan == "free" && try(r.visibility, "private") != "public" ? {} : merge(
       name == try(local.ci_settings.repo, null) ? merge(
@@ -1145,7 +1171,7 @@ locals {
         { for e, ge in local.ci.release_environments : ge => merge(local.infra_environment, { branches = [], tags = local.github.tag_ruleset.patterns }) },
         { access = { branches = ["main"], tags = [], variables = {}, account_variables = {} } },
       ) : {},
-      contains(local.releasing_repos, name) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
+      contains(local.tag_deploy_repos, name) ? { (local.releases_in.environment) = { branches = ["main"], tags = [], variables = {}, account_variables = {} } } : {},
       { for env in distinct(flatten([for s in values(local.deployed) : s.envs if s.repo == name])) : env => (
         local.deploys_from[env] == "release"
         ? {
@@ -1188,15 +1214,15 @@ locals {
     # Who can create its release tags: anyone who can push, the apps in
     # tag_app_ids, or organization owners.
     tag_creation = (
-      !coalesce(local.github.tag_ruleset.restrict_creation, local.github.release_app_id != null || (local.strict && contains(local.tag_deploy_repos, name))) ? "anyone"
-      : local.github.release_app_id != null || length(local.github.tag_ruleset.bypass_app_ids) > 0 ? "apps"
+      !coalesce(local.github.tag_ruleset.restrict_creation, local.release_app_id != null || (local.strict && contains(local.tag_deploy_repos, name))) ? "anyone"
+      : local.release_app_id != null || length(local.github.tag_ruleset.bypass_app_ids) > 0 ? "apps"
       : "owners"
     )
     # The apps that may create, move and delete its release tags. GitHub accepts
     # only apps that are installed on the repo.
     tag_app_ids = distinct(concat(
       [for id in local.github.tag_ruleset.bypass_app_ids : tonumber(id)],
-      local.github.release_app_id != null && contains(local.releasing_repos, name) ? [tonumber(local.github.release_app_id)] : [],
+      local.release_app_id != null && contains(local.release_app_repos, name) ? [local.release_app_id] : [],
     ))
     # Repository variables, for jobs outside any environment.
     variables = merge(

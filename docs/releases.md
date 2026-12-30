@@ -26,7 +26,7 @@ environments:
 releases:
   source_env: null      # where released images come from; null = the one env that deploys from main
   keep_images: 100      # images source_env keeps per service, so older releases can still be deployed
-  environment: release  # GitHub environment (main only) that holds the release app's key
+  environment: release  # GitHub environment (main only) that the release job runs in
 ```
 
 | | Deploys from main (dev) | Deploys from release tags (prod) |
@@ -148,8 +148,9 @@ A hotfix gives up only the second one: it goes to prod without running in dev.
 - Prod runs only images that dev ran, and only infrastructure code that applied
   cleanly to dev. Nobody but the pipeline can add an image to a service's registry, and
   only an account's admins can delete one.
-- Only the release app can create release tags, once `github.release_app_id` is set,
-  and nobody can move or delete one. Until then, only organization owners can, with
+- Only your [GitHub access app](github-access.md) can create release tags, and nobody can
+  move or delete one. The app tags only a commit of `main` or an approved hotfix. Until you
+  have it, only organization owners can create one, with
   [`strict`](access-requests.md#strict-access).
 - Prod's accounts trust only workflows running on a release tag. Admins can't bypass
   that. With `strict`, applying infrastructure there also takes Jumpstart's own apply
@@ -192,23 +193,18 @@ that prod's stacks need, the Cloudflare token, to `infra-prod`.
 
 For each repo that deploys services:
 
-1. Create a GitHub App for releases with **Contents: read and write**, install it on
-   that repo only, and generate a private key.
-2. Set `github.release_app_id` (the numeric app ID) in `jumpstart.yaml`, so only this
-   app can create release tags. Until then, organization owners create them by hand, or
-   without `strict` anyone with write access can, and the plan warns
-   `release_tags_guarded`.
-   Install the app first: GitHub refuses the rule for an app that isn't on the repo.
-   The app may tag only in repos that deploy a service from release tags or set
-   `auto_release`. If your infrastructure repo has neither, install the app on every
-   repo and add its ID to `github.tag_ruleset.bypass_app_ids` too.
-3. Add the variable `RELEASE_APP_CLIENT_ID` to the repo, and the secret
-   `RELEASE_APP_PRIVATE_KEY` to its `release` environment. Never make the key a
-   repository secret, which pull requests can read.
-4. Copy [`starter/release.yaml`](../starter/release.yaml) to the repo's root and
+1. Have your [GitHub access app](github-access.md), which makes the tags. The setup guide
+   creates it. No key goes into the repo.
+2. Copy [`starter/release.yaml`](../starter/release.yaml) to the repo's root and
    [`release.yml`](../starter/.github/workflows/release.yml) to its workflows.
-5. Apply the github stack. It creates the `dev`, `prod` and `release` environments and
-   their account variables.
+3. Apply the github stack. It creates the `dev`, `prod` and `release` environments and
+   their account variables, and lets only your access app create release tags. Until the app
+   exists, organization owners create them by hand, or without `strict` anyone with write
+   access can, and the plan warns `release_tags_guarded`.
+
+**With a release app of your own**, from before the access app: `github.release_app_id` still
+works and comes first. That app may tag only in repos that deploy a service from release tags or
+set `auto_release`. To change over, [move to the access app](github-access.md#moving-an-older-setup).
 
 **Adding hotfixes to an older setup.** Copy `release.yml` and `infra-apply.yml` from the
 starter again, and in each `deploy-<service>.yml` the `build`, `release` and `prod` jobs,

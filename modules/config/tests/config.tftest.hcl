@@ -517,6 +517,42 @@ run "release_app_guards_tags" {
   }
 }
 
+# The GitHub access app's ID is known only once the app exists, so the github
+# stack passes it in.
+run "github_access_app_guards_tags" {
+  command = plan
+  variables {
+    config_file    = "../../examples/acme/jumpstart.yaml"
+    release_app_id = 6789
+  }
+
+  assert {
+    condition     = output.github.repos["app"].tag_creation == "apps" && jsonencode(output.github.repos["app"].tag_app_ids) == "[6789]" && !output.github.release_tags_unguarded && output.releases.app_id == 6789
+    error_message = "Only the GitHub access app creates release tags, wherever one deploys something."
+  }
+  assert {
+    condition     = jsonencode(output.github.repos["app"].environments["release"].branches) == jsonencode(["main"])
+    error_message = "The job that releases has an environment that takes main only."
+  }
+  assert {
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], partners = [] })
+    error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
+  }
+}
+
+run "own_release_app_comes_first" {
+  command = plan
+  variables {
+    config_file    = "tests/fixtures/releases.yaml"
+    release_app_id = 6789
+  }
+
+  assert {
+    condition     = jsonencode(output.github.repos["web"].tag_app_ids) == "[12345]" && output.releases.app_id == 12345
+    error_message = "github.release_app_id wins over the GitHub access app."
+  }
+}
+
 run "immutable_oidc_subjects" {
   command = plan
   variables {
@@ -530,6 +566,10 @@ run "immutable_oidc_subjects" {
   assert {
     condition     = join(",", output.ci.apply_subjects) == "repo:test@111/app@222:ref:refs/heads/main,repo:test@111/app@222:ref:refs/tags/v*"
     error_message = "Apply trusts main and release tags under the ID-based subject."
+  }
+  assert {
+    condition     = output.ci.github_access.release_subjects == ["repo:test@111/app@222:ref:refs/heads/main"] && output.ci.github_access.access_subjects == ["repo:test@111/app@222:ref:refs/heads/main"]
+    error_message = "On GitHub Free, main itself asks the GitHub access app, under the ID-based subject."
   }
   assert {
     condition     = output.apps.services["prod/api"].deploy_subjects == ["repo:test@111/app@222:ref:refs/tags/v*"]
@@ -1232,6 +1272,10 @@ run "monitoring_in_every_region" {
     condition     = join(",", output.monitoring.regions) == "eu-west-1,us-west-2" && output.monitoring.primary_region == "us-west-2"
     error_message = "Alerts are forwarded from every allowed region; roles stay in the primary."
   }
+  assert {
+    condition     = jsonencode(output.ci.github_access.partners) == jsonencode([{ role_arn = output.monitoring.console_principal, external_id = "jumpstart-test-0001" }])
+    error_message = "jumpstart.open_pull_requests lets in the console's one role, with this client's external ID."
+  }
 }
 
 run "rejects_bad_region_sinks" {
@@ -1347,6 +1391,10 @@ run "self_managed_is_valid" {
   assert {
     condition     = output.jumpstart.mode == "self-managed" && output.monitoring == null && length(output.jumpstart.active_engineers) == 0
     error_message = "Self-managed gives Jumpstart nothing."
+  }
+  assert {
+    condition     = length(output.ci.github_access.partners) == 0
+    error_message = "Nobody from outside may open pull requests."
   }
 }
 
