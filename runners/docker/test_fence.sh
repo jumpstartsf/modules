@@ -19,11 +19,13 @@ ip link set fence-lan up
 ip netns exec fence-lan ip addr add 10.99.0.2/24 dev eth0
 ip netns exec fence-lan ip link set eth0 up
 ip netns exec fence-lan ip route add default via 10.99.0.1
-site=$(mktemp -d)
-ip netns exec fence-lan python3 -m http.server 8099 --bind 0.0.0.0 --directory "$site" >/dev/null 2>&1 &
+# Not python3 -m http.server: it looks up its own name first, which takes long without DNS.
+serve='import http.server as h, socketserver as s; s.TCPServer.allow_reuse_address = True; s.TCPServer(("", 8099), h.BaseHTTPRequestHandler).serve_forever()'
+ip netns exec fence-lan python3 -c "$serve" >/dev/null 2>&1 &
 device=$!
-python3 -m http.server 8099 --bind 0.0.0.0 --directory "$site" >/dev/null 2>&1 &
+python3 -c "$serve" >/dev/null 2>&1 &
 web=$!
+curl -sS -o /dev/null --retry 10 --retry-connrefused --retry-delay 1 http://10.99.0.2:8099 http://127.0.0.1:8099
 
 prepare() { # what the controller does before it starts jobs, without building the job image
   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock --entrypoint python3 "$image" -c "
