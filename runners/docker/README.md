@@ -35,8 +35,8 @@ merge.
 
 ## Set up
 
-You need [your GitHub access app](../../docs/github-access.md) first. It gives each machine a token that only
-adds and removes runners, so no GitHub key is on the machine.
+You need [your GitHub access app](../../docs/github-access.md) first. It adds and removes each machine's own
+runners, so no GitHub key is on the machine.
 
 1. **Prepare each machine.** Install Docker: Docker Desktop on Windows (WSL 2) or a Mac, set to start when you
    sign in, or Docker Engine on Linux. Then run these two, in PowerShell or a Mac or Linux shell. Give the
@@ -87,6 +87,22 @@ automatic sleeping when the display is off, or on a laptop the same under Batter
 Apple silicon Macs run arm64 containers and most PCs x64, so jobs in a shared pool must work on
 both. Jumpstart's own `check` jobs do. If you deploy what a job builds, keep it off a mixed pool.
 
+## Your local network
+
+Jobs reach the internet, and nothing else: not the machine itself, not other devices on its network, and not
+your VPN or Tailscale. The controller sets the firewall rules for that before the first job, and again every hour. On
+Windows and Macs they are inside Docker Desktop, so nothing changes for your other programs or containers.
+
+Where it can't set them, it starts no job and its log says why. Then, or when a job needs something on your network,
+such as a proxy or a package mirror, let that machine's jobs reach it:
+
+```yaml
+machines:
+  desktop: { os: windows, max: 3, certificate: MIIB..., local_network: true }
+```
+
+Merge, and start the machine again with its new `run` command.
+
 ## Day to day
 
 | To | Run |
@@ -96,7 +112,7 @@ both. Jumpstart's own `check` jobs do. If you deploy what a job builds, keep it 
 | See what it does | `docker logs -f jumpstart-runner-controller` |
 | Update it, or change its limits | its `build` command, `docker stop jumpstart-runner-controller`, `docker rm jumpstart-runner-controller`, then its `run` command |
 | Remove it | `docker stop` and `docker rm` it, `docker rmi jumpstart-runner jumpstart-runner-controller`, then delete its `.jumpstart-runners` folder and its line under `machines` |
-| Shut out a lost machine | delete its line under `machines` and merge. Within the hour it can do nothing. Then remove its runners in your organization's Settings > Actions > Runners |
+| Shut out a lost machine | delete its line under `machines` and merge. Within 15 minutes of that apply it can add no runner. Then remove its runners in your organization's Settings > Actions > Runners |
 
 It starts again with Docker unless you paused it, and rebuilds the job image every two weeks to
 stay up to date.
@@ -113,6 +129,18 @@ To change over, machine by machine:
 3. After the last machine, remove `github_app_id` and `github_app_installation_id`, delete
    `.jumpstart-runners/runner-app.pem` on each, and delete the app in your organization's
    Settings > GitHub Apps.
+
+## Moving to `add_runner`
+
+In setups from before modules v1.57, each machine gets a token that adds and removes any runner of your
+organization. With `add_runner` a machine gets no such token, and can only add its own runners, for its pools' labels.
+To change over:
+
+1. On each machine, run its `build` command.
+2. In `infra/foundation/github-access/main.tf`, take over `for_machines` from the
+   [starter](../../starter/infra/foundation/github-access/main.tf), and merge.
+3. Once that is applied, `docker stop jumpstart-runner-controller`, `docker rm jumpstart-runner-controller`, and run
+   each machine's new `run` command. Until you do, its jobs run on GitHub's runners.
 
 ## Limits
 
@@ -153,10 +181,10 @@ it again.
 - Each container runs one job, then is deleted.
 - Jobs can read the volume they share but never write to it, so no job can change what
   another one runs.
-- A job has no root, no Docker, and none of the machine's files, and can't reach other jobs. It
-  can reach the internet and your local network, as any program on the machine can.
+- A job has no root, no Docker, and none of the machine's files, and can't reach other jobs or
+  [your local network](#your-local-network).
 - Containers separate jobs less strictly than virtual machines do, so only run repos here whose
   contributors you trust.
 - The controller can control Docker, and so the machine. It never runs a job. Its key signs in to
-  AWS as a role that can only ask for a runner token, and is no use to a job, which never sees it.
+  AWS as a role that can only add and remove this machine's runners, for its pools' labels. A job never sees it.
 - Keep the machine's own updates on.

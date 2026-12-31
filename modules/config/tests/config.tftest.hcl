@@ -542,7 +542,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, portal = {}, siem_role = null })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, machine_labels = {}, portal = {}, siem_role = null })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1560,6 +1560,10 @@ run "runners_on_one_pc" {
   assert {
     condition     = output.runners.onprem.machines.mac.key == "docker run --rm -v \"$HOME/.jumpstart-runners:/config\" --entrypoint python3 jumpstart-runner-controller /app/machine.py new /config mac" && keys(output.ci.github_access.machines) == ["mac"]
     error_message = "A machine makes its own key, and AWS trusts the certificates in the file."
+  }
+  assert {
+    condition     = jsonencode(output.ci.github_access.machine_labels) == jsonencode({ mac = ["jumpstart-pc"] }) && !strcontains(output.runners.onprem.machines.mac.run, "--local-network")
+    error_message = "A machine only runs jobs for its pools' labels, and they can't reach its network unless the file says so."
   }
 }
 

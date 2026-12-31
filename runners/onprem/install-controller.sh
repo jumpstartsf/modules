@@ -18,8 +18,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 mkdir -p "$home"
 chmod 700 "$home"
+# How this Mac signs in: the same file, by checksum, as in the Docker controller.
+read -r sum url < <(sed -n 's/^ADD --checksum=sha256:\([0-9a-f]*\) \(https:[^ ]*\) .*/\1 \2/p' "$here/../docker/controller.Dockerfile")
+curl -fsSLo "$home/machine.py.new" "$url"
+echo "$sum  $home/machine.py.new" | shasum -a 256 -c - >/dev/null || { echo "$url isn't the file this script expects." >&2; exit 1; }
+mv "$home/machine.py.new" "$home/machine.py"
+python3 "$home/machine.py" helper >/dev/null
 if [ -z "$key" ]; then
-  certificate=$(python3 "$here/machine.py" new "$home" orchard)
+  certificate=$(python3 "$home/machine.py" new "$home" orchard)
   if [ -z "$config" ] || ! grep -q '"access": *"' "$config"; then
     echo "In infra/jumpstart.yaml, under ci.runners.onprem, set:"
     echo "  controller_certificate: $certificate"
@@ -35,7 +41,7 @@ orchard_bin=$(command -v orchard)
 mkdir -p "$HOME/Library/LaunchAgents"
 install -m 600 "$config" "$home/config.json"
 [ -z "$key" ] || install -m 600 "$key" "$home/app.pem"
-install -m 755 "$here/bridge.py" "$here/machine.py" "$home/"
+install -m 755 "$here/bridge.py" "$home/"
 
 # The admin token is created once and kept in the login keychain.
 if ! admin=$(security find-generic-password -s jumpstart-orchard-admin -w 2>/dev/null); then

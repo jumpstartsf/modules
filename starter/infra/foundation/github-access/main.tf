@@ -58,9 +58,12 @@ locals {
   # jobs that wait too long for your machines to move to GitHub's runners.
   for_jumpstart = { for name in ["read_activity", "move_waiting_jobs"] : name => { partners = module.config.ci.github_access.readers } if length(module.config.ci.github_access.readers) > 0 }
 
-  # Only with machines of your own that run CI jobs (ci.runners.onprem). Each gets its
-  # runners' tokens, and nothing else, by signing in with its certificate.
-  for_machines = { for name, f in { manage_runners = { machines = module.config.ci.github_access.machines } } : name => f if length(f.machines) > 0 }
+  # Only with machines of your own that run CI jobs (ci.runners.onprem). Each adds its
+  # own runners, for its pools' labels, and gets no token that changes anything.
+  for_machines = { for name, f in { add_runner = {
+    machines = module.config.ci.github_access.machines
+    labels   = module.config.ci.github_access.machine_labels
+  } } : name => f if length(f.machines) > 0 }
 }
 
 module "access" {

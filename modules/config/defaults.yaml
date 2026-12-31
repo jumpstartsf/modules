@@ -615,11 +615,12 @@ ci:
       # idle machines wait for jobs, and max caps the pool.
       pools: {}
       # The machines behind the docker pools: name -> { os: windows | macos |
-      # linux, certificate, idle, max, pools }. The github stack's
-      # runner_machines output has the commands to set each one up. Its key
-      # command prints the certificate, which isn't a secret: with it the
+      # linux, certificate, idle, max, pools, local_network }. The github
+      # stack's runner_machines output has the commands to set each one up. Its
+      # key command prints the certificate, which isn't a secret: with it the
       # machine signs in to your GitHub access app, and can only add and remove
-      # runners there.
+      # its own runners there. local_network: true lets its jobs reach the
+      # machine and the network it is on, which they can't otherwise.
       machines: {}
       # The Orchard controller, for example https://orchard.lan:6120. Not
       # needed when every pool uses docker.

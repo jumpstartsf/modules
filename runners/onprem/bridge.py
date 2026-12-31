@@ -22,9 +22,10 @@ Orchard's settings come from the ci-runners stack (terraform output -json
 onprem_bridge). A Docker machine gets its own as flags: modules/config writes
 its whole command from ci.runners.onprem.machines.
 
-Its GitHub tokens come from your GitHub access app (docs/github-access.md). The
-machine signs in to that with a key of its own, which machine.py makes here and which
-can do nothing else. Settings from before that name a runner GitHub App instead, and
+Its runners come from your GitHub access app (docs/github-access.md). The machine
+signs in to that with a key of its own, which can do nothing else. machine.py makes
+the key here. It is the app's own program (github-access-app's clients/machine.py),
+and controller.Dockerfile and install-controller.sh put it next to this file. Settings from before that name a runner GitHub App instead, and
 GITHUB_APP_KEY_FILE is that app's private key (.pem).
 
 Orchard's secrets come from the environment, never the settings:
@@ -42,6 +43,7 @@ import os
 import re
 import secrets
 import signal
+import socket
 import ssl
 import subprocess
 import sys
@@ -50,8 +52,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-
-import machine as access
 
 PREFIX = "jumpstart-"
 POLL = {"orchard": 15, "docker": 5}   # seconds between passes
@@ -71,6 +71,10 @@ USED = re.compile(r"""/(?:
   | _work/\.jumpstart/terraform-(?P<terraform>\d+\.\d+\.\d+)
 )$""", re.M | re.X)
 KEPT_MAX = {"provider": 40, "action": 60, "node": 5, "terraform": 5}   # of each, the last used in a day
+# Where jobs can't go: private networks, Tailscale's and other shared addresses, the machine
+# itself, and link-local, where clouds keep a machine's own credentials.
+LOCAL = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16",
+         "224.0.0.0/3")
 KEEPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache.py")
 # Links Node to where setup-node looks first. After 30 days a job downloads it
 # again, so a workflow that asks for "22" doesn't stay on an old release.
@@ -117,12 +121,22 @@ class RunnerApp:
         return github_call("POST", f"/app/installations/{self.installation_id}/access_tokens", self._jwt())
 
 
+def signed_in_machine(folder, line):
+    """This machine's sign-in to the GitHub access app. line is what --access takes."""
+    import machine   # only here, as setups with a RunnerApp don't need it
+    return machine.Machine(folder, line)
+
+
 class GitHub:
-    """The org's runners. source gives the tokens: this machine's sign-in, or a RunnerApp."""
+    """The org's runners. source gives the tokens: this machine's sign-in, or a RunnerApp.
+
+    A machine with the access app's add_runner gets no token that changes anything:
+    the app adds and removes its runners. Its line names it, in <function>:machine-<name>."""
 
     def __init__(self, org, source):
         self.org, self.source = org, source
         self._token, self._expires = None, 0
+        self.asks = getattr(source, "alias", "").startswith("machine-")
 
     def _call(self, method, path, body=None):
         return github_call(method, path, self.token(), body)
@@ -147,6 +161,8 @@ class GitHub:
             page += 1
 
     def jit_config(self, name, label):
+        if self.asks:
+            return self.source.call({"name": name, "label": label})["config"]
         out = self._call("POST", f"/orgs/{self.org}/actions/runners/generate-jitconfig", {
             "name": name, "runner_group_id": 1, "labels": [label], "work_folder": "_work",
         })
@@ -154,6 +170,8 @@ class GitHub:
 
     def delete_runner(self, runner_id):
         """False if GitHub refuses because the runner is on a job."""
+        if self.asks:
+            return self.source.call({"remove": runner_id})["removed"]
         try:
             self._call("DELETE", f"/orgs/{self.org}/actions/runners/{runner_id}")
         except urllib.error.HTTPError as e:
@@ -206,6 +224,7 @@ class Docker:
     A job's container gets no Docker socket, no folder of the machine, no
     root and no capabilities. Containers can't reach each other. What they
     share is a volume of public tools (../docker/cache.py), which they can only read.
+    They reach the internet, and nothing on the machine's own network (fence).
     """
 
     LABEL = "dev.jumpstart.runner"
@@ -214,13 +233,14 @@ class Docker:
     VOLUME = "jumpstart-cache"
     CACHE = "/opt/jumpstart-cache"
 
-    def __init__(self, image_dir, machine=None, run=subprocess.run, keeper=KEEPER):
+    def __init__(self, image_dir, machine=None, run=subprocess.run, keeper=KEEPER, local_network=False):
         self.image_dir, self.machine, self._run, self.keeper = image_dir, machine, run, keeper
+        self.local_network, self._next_fence = local_network, 0
         self._next_build = 0
         self._used, self._kept, self._next_keep, self._retry_keep = {}, set(), 0, 0   # what jobs share
 
-    def _docker(self, *args, env=None, timeout=120):
-        r = self._run(["docker", *args], capture_output=True, text=True, timeout=timeout,
+    def _docker(self, *args, env=None, timeout=120, asks=None):
+        r = self._run(["docker", *args], capture_output=True, text=True, timeout=timeout, input=asks,
                       env=None if env is None else {**os.environ, **env})
         if r.returncode:
             raise OSError(f"docker {args[0]} {args[1] if len(args) > 1 else ''}: {r.stderr.strip()[-500:]}")
@@ -235,11 +255,14 @@ class Docker:
             if not engine:
                 raise OSError("docker info gave no engine ID")
             self.machine = hashlib.sha256(engine.encode()).hexdigest()[:6]
+        if now >= self._next_fence:
+            if self.NETWORK not in self._docker("network", "ls", "--format", "{{.Name}}").split():
+                self._docker("network", "create", "--label", self.LABEL,
+                             "-o", "com.docker.network.bridge.enable_icc=false", self.NETWORK)
+            self.fence()
+            self._next_fence = now + 3600
         if now < self._next_build:
             return
-        if self.NETWORK not in self._docker("network", "ls", "--format", "{{.Name}}").split():
-            self._docker("network", "create", "--label", self.LABEL,
-                         "-o", "com.docker.network.bridge.enable_icc=false", self.NETWORK)
         built = None
         if self._docker("images", "-q", self.IMAGE).strip():
             built = age_of(self._docker("image", "inspect", "-f", "{{.Created}}", self.IMAGE).strip(), now)
@@ -255,6 +278,34 @@ class Docker:
                 raise
             log(f"keeping the old job image, trying again tomorrow: {e}")
             self._next_build = now + 86400
+
+    def fence(self):
+        """Keeps jobs off the machine's own network. Without it no job starts: this raises.
+
+        The rules belong in the network of Docker's host, which on Windows and Macs is Docker
+        Desktop's virtual machine. So a container of this program's own image sets them there."""
+        image = self._docker("inspect", "-f", "{{.Image}}", socket.gethostname()).strip()
+        helper = ("run", "--rm", "-i", "--cap-drop", "ALL", "--security-opt", "no-new-privileges")
+        nft = (*helper, "--network", "host", "--cap-add", "NET_ADMIN", "--entrypoint", "nft", image, "-f", "-")
+        if self.local_network:
+            try:
+                self._docker(*nft, asks="table inet jumpstart-runners\ndelete table inet jumpstart-runners\n")
+            except OSError:
+                pass   # a machine that can't have the rules has none to take away
+            return
+        net = json.loads(self._docker("network", "inspect", self.NETWORK))[0]
+        bridge = (net.get("Options") or {}).get("com.docker.network.bridge.name") or "br-" + net["Id"][:12]
+        # Docker answers a job's lookups, and asks these on the job's behalf.
+        resolv = self._docker(*helper, "--network", self.NETWORK, "--entrypoint", "cat", image, "/etc/resolv.conf")
+        listed = re.search(r"^# ExtServers: \[(.*)\]", resolv, re.M)
+        if not listed:
+            raise OSError("no job starts, because Docker doesn't say which nameservers it uses: update it")
+        nameservers = [n for n in listed[1].split() if re.fullmatch(r"\d+(\.\d+){3}", n)]
+        try:
+            self._docker(*nft, asks=fence_rules(bridge, nameservers))
+        except OSError as e:
+            raise OSError(f"no job starts, because they can't be kept off this machine's network "
+                          f"(README.md, Your local network): {e}") from None
 
     def keep(self, now=None):
         """Starts a container that adds what jobs used since the last time, when some of it is new or once a day."""
@@ -315,6 +366,30 @@ class Docker:
     def delete_vm(self, name):
         self._note(name)
         self._docker("rm", "-f", "-v", name)
+
+
+def fence_rules(bridge, nameservers):
+    """nftables rules for what comes from the job network's bridge: the internet, and lookups at
+    the machine's own nameservers. Before Docker's own rules, and in a table of our own."""
+    lookups = "".join(f"\n    ip daddr {n} meta l4proto {{ tcp, udp }} th dport 53 accept" for n in nameservers)
+    return f"""table inet jumpstart-runners
+delete table inet jumpstart-runners
+table inet jumpstart-runners {{
+  chain forward {{
+    type filter hook forward priority -10; policy accept;
+    iifname != "{bridge}" accept
+    ct state established,related accept{lookups}
+    meta nfproto ipv6 reject
+    ip daddr {{ {", ".join(LOCAL)} }} reject
+  }}
+  chain input {{
+    type filter hook input priority -10; policy accept;
+    iifname != "{bridge}" accept
+    ct state established,related accept{lookups}
+    reject
+  }}
+}}
+"""
 
 
 def startup_script(os_name):
@@ -406,7 +481,7 @@ def settings(args):
     if not (args.host == "docker" and args.org and (args.access or (args.app and args.installation))):
         sys.exit("Give --config, or for --host docker: --org, --access and --pool.")
     return {"github_org": args.org, "access": args.access, "github_app_id": args.app, "github_app_installation_id": args.installation,
-            "machine": args.machine, "pools": dict(args.pool)}
+            "machine": args.machine, "local_network": args.local_network, "pools": dict(args.pool)}
 
 
 def reconcile(pools, host, github, others=(), now=None, rand=secrets.token_hex):
@@ -506,6 +581,8 @@ def main(argv=None):
     ap.add_argument("--machine", help="docker: this machine's name, shown in its runners' names (default: from Docker's own ID)")
     ap.add_argument("--pool", type=docker_pool, action="append", default=[], metavar="NAME:cpu=2,memory_mb=3072,idle=1,max=2",
                     help="docker: a pool this machine serves; repeat for more")
+    ap.add_argument("--local-network", action="store_true",
+                    help="docker: let jobs reach this machine and its network, which they can't otherwise")
     ap.add_argument("--once", action="store_true", help="one pass, then exit")
     args = ap.parse_args(argv)
     cfg = settings(args)
@@ -518,10 +595,10 @@ def main(argv=None):
     if machine and not MACHINE.fullmatch(machine):
         sys.exit(f"machine {machine!r}: up to 20 lowercase letters, digits or dashes, starting with a letter.")
     env = os.environ
-    github = GitHub(cfg["github_org"], access.Machine(args.keys, cfg["access"]) if cfg.get("access") else
+    github = GitHub(cfg["github_org"], signed_in_machine(args.keys, cfg["access"]) if cfg.get("access") else
                     RunnerApp(cfg["github_app_id"], cfg["github_app_installation_id"], env["GITHUB_APP_KEY_FILE"]))
     if args.host == "docker":
-        host = Docker(args.image_dir, machine)
+        host = Docker(args.image_dir, machine, local_network=cfg.get("local_network", False))
         signal.signal(signal.SIGTERM, on_sigterm)
     else:
         host = Orchard(cfg["orchard_url"], env["ORCHARD_SERVICE_ACCOUNT_NAME"],
