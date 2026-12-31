@@ -872,6 +872,9 @@ locals {
     account = local.log_account
     name    = "archive" # aws-security-archive-logs-<account id>-s3
     trail   = "aws-mgmt-org-trail"
+    # The trail also records who calls these functions of the management account, by the
+    # start of their names. Lambda leaves calls out of it otherwise.
+    record_calls = try(local.github.org, null) == null ? null : "${local.github_access_name}-"
     # The SOC 2 evidence locker (soc2.tf), in the same account, or null.
     evidence = local.evidence
     # The SIEM (siem.tf), in the same account, or null.

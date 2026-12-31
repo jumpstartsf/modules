@@ -897,7 +897,7 @@ run "startup_is_the_default" {
     error_message = "Only free sets a budget by default."
   }
   assert {
-    condition     = output.logs.retention_days == 365 && output.logs.lock_mode == "GOVERNANCE" && output.logs.account == "security-audit" && output.logs.org_trail
+    condition     = output.logs.retention_days == 365 && output.logs.lock_mode == "GOVERNANCE" && output.logs.account == "security-audit" && output.logs.org_trail && output.logs.record_calls == "aws-mgmt-github-access-"
     error_message = "Startup keeps a year of org logs from the org trail under a governance lock in security-audit."
   }
   assert {

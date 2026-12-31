@@ -351,6 +351,25 @@ resource "aws_cloudtrail" "org" {
     }
   }
 
+  dynamic "advanced_event_selector" {
+    for_each = try(var.logs.record_calls, null) == null ? [] : [var.logs.record_calls]
+    content {
+      name = "Who calls the GitHub access functions"
+      field_selector {
+        field  = "eventCategory"
+        equals = ["Data"]
+      }
+      field_selector {
+        field  = "resources.type"
+        equals = ["AWS::Lambda::Function"]
+      }
+      field_selector {
+        field       = "resources.ARN"
+        starts_with = ["arn:aws:lambda:${data.aws_region.current.region}:${data.aws_caller_identity.mgmt.account_id}:function:${advanced_event_selector.value}"]
+      }
+    }
+  }
+
   depends_on = [aws_s3_bucket_policy.archive, aws_s3_bucket_object_lock_configuration.archive]
 }
 
