@@ -25,7 +25,7 @@ ip netns exec fence-lan python3 -c "$serve" >/dev/null 2>&1 &
 device=$!
 python3 -c "$serve" >/dev/null 2>&1 &
 web=$!
-curl -sS -o /dev/null --retry 10 --retry-connrefused --retry-delay 1 http://10.99.0.2:8099 http://127.0.0.1:8099
+for server in 10.99.0.2 127.0.0.1; do curl -s -o /dev/null --retry 10 --retry-connrefused --retry-delay 1 "http://$server:8099"; done
 
 prepare() { # what the controller does before it starts jobs, without building the job image
   docker run --rm -v /var/run/docker.sock:/var/run/docker.sock --entrypoint python3 "$image" -c "
