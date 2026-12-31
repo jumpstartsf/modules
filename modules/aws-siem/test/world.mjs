@@ -1,6 +1,5 @@
 // A made-up client, Acme, and in-memory stand-ins for everything app.mjs
 // reaches: enough to run each function whole.
-import { generateKeyPairSync } from "node:crypto";
 
 export const expected = {
   client: "Acme Corp",
@@ -17,10 +16,6 @@ export const expected = {
 };
 
 export const NOW = Date.parse("2026-12-22T12:00:00Z");
-const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-export const key = privateKey.export({ type: "pkcs1", format: "pem" });
-export { publicKey };
-
 export function world({ secrets = {}, routes = {}, ...over } = {}) {
   const w = { t: NOW, table: new Map(), objects: new Map(), sent: [], calls: [] };
   const id = (i) => `${i.pk}\n${i.sk}`;
@@ -40,7 +35,8 @@ export function world({ secrets = {}, routes = {}, ...over } = {}) {
       read: async (b, k) => structuredClone(w.objects.get(k)),
       write: async (source, kind, records, at) => { w.objects.set(`siem/${source}/${at}-${w.objects.size}.json.gz`, { source, kind, records }); },
     },
-    secrets: { get: async (n) => secrets[n] ?? null },
+    secrets: { get: async (n) => secrets[n] ?? null, put: async (n, v) => { secrets[n] = v; } },
+    access: { ask: async () => { throw new Error("nobody lets it in"); } },
     bus: { send: async (d) => { w.sent.push(d); } },
     fetch: async (url, init = {}) => {
       const path = `${init.method ?? "GET"} ${url}`;

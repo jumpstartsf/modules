@@ -11,8 +11,9 @@
 #                                   year
 #
 # Jumpstart's app signs in as aws-security-jumpstart-siem-search-role, which
-# can only search. Credentials for GitHub, Google and Cloudflare are stored by
-# the scripts in setup/, never by Terraform.
+# can only search. Credentials for Google and Cloudflare are stored by the scripts in
+# setup/, never by Terraform. GitHub needs none: the client's GitHub access app gives
+# the collector a token that can only read.
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
@@ -49,7 +50,10 @@ locals {
     collect = [
       local.statements.table_read, local.statements.table_write, local.statements.send,
       { Effect = "Allow", Action = ["s3:PutObject"], Resource = [for s in ["github", "google", "cloudflare"] : "${var.archive_bucket.arn}/${var.siem.prefix}${s}/*"] },
-      { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for s in ["github", "google", "cloudflare"] : "${local.parameter_arn}/${s}"] },
+      { Effect = "Allow", Action = ["ssm:GetParameter"], Resource = [for s in ["github-webhook", "google", "cloudflare"] : "${local.parameter_arn}/${s}"] },
+      # The secret GitHub signs its webhooks with, which the collector makes itself.
+      { Effect = "Allow", Action = ["ssm:PutParameter"], Resource = ["${local.parameter_arn}/github-webhook"] },
+      { Effect = "Allow", Action = ["sts:AssumeRole"], Resource = [var.github_access.role] },
     ]
     detect = [local.statements.table_read, local.statements.table_write, local.statements.send, local.statements.archive_read]
     # Faces the internet, so it can read only the webhook secret.
@@ -177,7 +181,7 @@ resource "aws_lambda_function" "this" {
   tags             = var.tags
 
   environment {
-    variables = merge(local.environment, { WEBHOOK_URL = aws_lambda_function_url.webhook.function_url })
+    variables = merge(local.environment, { WEBHOOK_URL = aws_lambda_function_url.webhook.function_url }, each.key == "collect" ? { GITHUB_ACCESS = jsonencode(var.github_access) } : {})
   }
 
   depends_on = [aws_iam_role_policy.this]

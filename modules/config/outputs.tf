@@ -188,6 +188,7 @@ output "jumpstart" {
     mode               = local.jumpstart.mode
     engineer_access    = local.jumpstart.engineer_access
     engineer_approvers = local.jumpstart.engineer_approvers
+    read_github        = local.jumpstart_reads_github
     open_pull_requests = local.jumpstart.open_pull_requests
     engineers          = local.jumpstart_engineers
     active_engineers   = sort([for e, p in local.active_people : e if p.jumpstart])

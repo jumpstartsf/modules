@@ -542,7 +542,7 @@ run "github_access_app_guards_tags" {
     error_message = "The job that releases has an environment that takes main only."
   }
   assert {
-    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], partners = [] })
+    condition     = jsonencode(output.ci.github_access) == jsonencode({ name = "aws-mgmt-github-access", release_subjects = ["repo:acme/app:environment:release"], access_subjects = ["repo:acme/app:environment:access"], readers = [], partners = [], machines = {}, portal = {}, siem_role = null })
     error_message = "Only the release and access environments' jobs may ask the app to release and to open access pull requests."
   }
 }
@@ -1153,6 +1153,10 @@ run "cloudflare_saml_sign_in" {
   }
 
   assert {
+    condition     = keys(output.ci.github_access.portal) == ["access-portal"] && length(output.ci.github_access.machines) == 0
+    error_message = "The access portal's certificate is its own, and no runner's."
+  }
+  assert {
     condition     = output.cloudflare.sign_in == "saml"
     error_message = "google_saml signs Access in through SAML."
   }
@@ -1324,6 +1328,19 @@ run "monitoring_in_every_region" {
     condition     = jsonencode(output.ci.github_access.partners) == jsonencode([{ role_arn = output.monitoring.console_principal, external_id = "jumpstart-test-0001" }])
     error_message = "jumpstart.open_pull_requests lets in the console's one role, with this client's external ID."
   }
+  assert {
+    condition     = jsonencode(output.ci.github_access.readers) == jsonencode(output.ci.github_access.partners) && output.jumpstart.read_github
+    error_message = "Opening pull requests takes reading."
+  }
+}
+
+run "jumpstart_only_reads_github" {
+  command = plan
+  variables { config_file = "tests/fixtures/monitoring-reads-github.yaml" }
+  assert {
+    condition     = length(output.ci.github_access.partners) == 0 && jsonencode(output.ci.github_access.readers) == jsonencode([{ role_arn = output.monitoring.console_principal, external_id = "jumpstart-test-0001" }])
+    error_message = "jumpstart.read_github lets the console's one role read, and open nothing."
+  }
 }
 
 run "rejects_bad_region_sinks" {
@@ -1441,8 +1458,8 @@ run "self_managed_is_valid" {
     error_message = "Self-managed gives Jumpstart nothing."
   }
   assert {
-    condition     = length(output.ci.github_access.partners) == 0
-    error_message = "Nobody from outside may open pull requests."
+    condition     = length(output.ci.github_access.partners) == 0 && length(output.ci.github_access.readers) == 0
+    error_message = "Nobody from outside may read GitHub or open pull requests."
   }
 }
 
@@ -1537,8 +1554,12 @@ run "runners_on_one_pc" {
     error_message = "Each machine gets the whole command that starts its controller. The app builds the same one (runCommand in its src/monitor/runners.ts)."
   }
   assert {
-    condition     = endswith(output.runners.onprem.machines.mac.run, "--machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")
-    error_message = "A machine's own max wins over the pool's, and idle never goes over it."
+    condition     = endswith(output.runners.onprem.machines.mac.run, " --org acme --access \"<access>\" --machine mac --pool \"pc:cpu=2,memory_mb=3072,idle=1,max=1\"")
+    error_message = "A machine's own max wins over the pool's, and idle never goes over it. One with a certificate signs in to the GitHub access app."
+  }
+  assert {
+    condition     = output.runners.onprem.machines.mac.key == "docker run --rm -v \"$HOME/.jumpstart-runners:/config\" --entrypoint python3 jumpstart-runner-controller /app/machine.py new /config mac" && keys(output.ci.github_access.machines) == ["mac"]
+    error_message = "A machine makes its own key, and AWS trusts the certificates in the file."
   }
 }
 
@@ -1967,6 +1988,13 @@ run "siem_on" {
     config_file = "tests/fixtures/siem.yaml"
   }
 
+  assert {
+    condition = (
+      output.ci.github_access.siem_role == output.logs.siem.collector_role
+      && jsonencode(output.logs.siem.github_access) == jsonencode({ functions = { read_security = "aws-mgmt-github-access-read-security-fn", set_webhook = "aws-mgmt-github-access-set-webhook-fn" }, role = "aws-mgmt-github-access-siem-role" })
+    )
+    error_message = "The SIEM and the GitHub access app name the same role and functions."
+  }
   assert {
     condition     = output.logs.account == "security-audit" && output.logs.siem.table == "aws-security-siem-activity-ddb"
     error_message = "The SIEM sits with the log archive."

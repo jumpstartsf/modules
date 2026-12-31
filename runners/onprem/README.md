@@ -24,13 +24,14 @@ GitHub  <-- outbound only --  bridge  -- your LAN -->  Orchard controller
    `hybrid` and fill in `ci.runners.onprem`: `orchard_url`, the pools, and which
    [job classes](../../docs/runners.md#job-classes) run on which pool. The starter file has a
    commented example. Classes you don't list stay on GitHub's runners.
-2. **Runner GitHub App.** It needs one permission, organization self-hosted runners (write).
-   Jumpstart's express install offers to make it. Put its app ID and installation ID in the
-   config and keep its private key.
-3. **Apply** `infra/foundation/ci-runners`, then save the bridge's settings:
+2. **The controller's key.** On one Mac that is always on, run
+   `./install-controller.sh <controller Mac>.local`. It makes the Mac's own key, which stays there, and prints
+   a certificate. Set it as `controller_certificate` in the config. With it the Mac gets runner tokens from
+   [your GitHub access app](../../docs/github-access.md), and nothing else.
+3. **Apply** `infra/foundation/github-access`, then `infra/foundation/ci-runners`, and save the bridge's settings:
    `terraform output -json onprem_bridge > jumpstart-runners.json`.
-4. **Controller**, on one Mac that is always on:
-   `./install-controller.sh <controller Mac>.local jumpstart-runners.json runner-app.pem`.
+4. **Controller**, on the same Mac:
+   `./install-controller.sh <controller Mac>.local jumpstart-runners.json`.
    Use the Mac's name on your network (System Settings > General > Sharing > Local hostname), the
    same as in `orchard_url`. It asks you once to confirm the controller's certificate fingerprint.
 5. **Workers**, on every machine that runs jobs, including the controller Mac if you like. On the
@@ -64,7 +65,8 @@ Images that don't include the GitHub runner download it when they start.
 - Each virtual machine runs one job, then is deleted.
 - Public repos never run here, so a stranger's pull request can't run code on your machines. Leave
   "Allow public repositories" off on your organization's default runner group.
-- The bridge holds the runner app's key and can only start and remove virtual machines. The
+- The bridge's key can only get tokens that add and remove runners, and on Orchard it can only start and
+  remove virtual machines. The
   controller's admin token stays in the controller Mac's keychain.
 - Give Orchard's `compute:read` role only to the bridge: it can see runners' single-use settings.
 

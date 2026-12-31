@@ -7,8 +7,8 @@
 # app (infra/foundation/github-access) to open a pull request, which that app can't
 # merge.
 #
-# Set up once: vars.ACCESS_PORTAL_BOT, the portal app's bot login, such as
-# acme-access-portal[bot].
+# Set up once: vars.ACCESS_PORTAL_BOT, that app's bot login, such as
+# acme-jumpstart[bot]. The portal files requests through it.
 name: access request
 
 on:

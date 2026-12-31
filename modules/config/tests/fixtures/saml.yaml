@@ -7,7 +7,7 @@ github: { org: test, plan: team }
 cloudflare:
   account_id: abc123
   team: testco
-  access_portal: { host: access.test.example }
+  access_portal: { host: access.test.example, certificate: MIIBfjCCASWgAwIBAgIUEdgtD3jqZibRPAjPLQ6y2uISaz4wCgYIKoZIzj0EAwIwHDEaMBgGA1UEAwwRZGVza3RvcCBhdXRob3JpdHkwHhcNMjYxMjMwMTExMDQ4WhcNMzYxMjI3MTExMDQ4WjAcMRowGAYDVQQDDBFkZXNrdG9wIGF1dGhvcml0eTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABE6MxmJt7e1UBGrjjRQlk2e9tkS1ab6cHGLFTsbxjdGwA9xUaMeb9hEAifikuEqyyMlRtGd+ovK37dFWhkH88xyjRTBDMBIGA1UdEwEB/wQIMAYBAf8CAQAwDgYDVR0PAQH/BAQDAgIEMB0GA1UdDgQWBBTdVvfXvnxpymneeGOlJ+dVFTJW7DAKBggqhkjOPQQDAgNHADBEAiAcChQ6ozjdLYOJUKGpRcveUsfy3skb7NgoMZ0kpf/RXAIgGlmPcHh1FYxL501yHPrIIWHi0Y1ABszlp4VhQyNS+lE= }
   google_saml:
     sso_url: https://accounts.google.com/o/saml2/idp?idpid=C0abc
     entity_id: https://accounts.google.com/o/saml2?idpid=C0abc

@@ -292,9 +292,14 @@ jumpstart:
   engineer_access: false
   # Teams that approve every grant to a Jumpstart engineer.
   engineer_approvers: [admin]
-  # Lets Jumpstart open pull requests in your repos through your GitHub access
-  # app, for managed upkeep (docs/updates.md). It can't merge, and gets no key or
-  # token. Needs monitoring.
+  # Lets Jumpstart read your GitHub through your GitHub access app: code, workflow
+  # runs, pull requests, runners and billing (docs/monitoring.md). It can change
+  # nothing, but moves CI jobs that wait too long for your own machines. Needs
+  # monitoring.
+  read_github: false
+  # Lets Jumpstart open pull requests in your repos the same way, for managed
+  # upkeep (docs/updates.md). It can't merge, and gets no key and no token that
+  # can write. It reads your GitHub for this, so it turns read_github on too.
   open_pull_requests: false
 
 # Lets Jumpstart watch your AWS accounts, read-only (docs/monitoring.md).
@@ -610,17 +615,22 @@ ci:
       # idle machines wait for jobs, and max caps the pool.
       pools: {}
       # The machines behind the docker pools: name -> { os: windows | macos |
-      # linux, idle, max, pools }. The github stack's runner_machines output
-      # has the commands to set each one up.
+      # linux, certificate, idle, max, pools }. The github stack's
+      # runner_machines output has the commands to set each one up. Its key
+      # command prints the certificate, which isn't a secret: with it the
+      # machine signs in to your GitHub access app, and can only add and remove
+      # runners there.
       machines: {}
       # The Orchard controller, for example https://orchard.lan:6120. Not
       # needed when every pool uses docker.
       orchard_url: null
+      # The same for the Orchard controller. install-controller.sh prints it.
+      controller_certificate: null
       # The tunnel that publishes the controller as orchard.<domain>, for ops
       # and admin. null: the only tunnel, if there is one.
       tunnel: null
-      # Your runner GitHub App's ID and installation ID. Its key stays on your
-      # machine.
+      # Only for a setup from before certificates: the ID and installation ID of
+      # a GitHub App for runners, whose key is on your machines.
       github_app_id: null
       github_app_installation_id: null
       # Set true once your machines show an idle runner. Until then their jobs
@@ -697,7 +707,8 @@ cloudflare:
   # session: 24h }
   access_apps: {}
   # Where people ask for access. Open to everyone in people.
-  access_portal: { host: null, session: 24h }
+  # certificate: what the page signs in to your GitHub access app with (docs/access-requests.md).
+  access_portal: { host: null, session: 24h, certificate: null }
   # Super administrators of the Cloudflare account, managed by hand. List at
   # least two.
   super_admins: []

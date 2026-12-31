@@ -79,8 +79,7 @@ ci:
   #     connected: false      # true once the AWS Connector for GitHub is approved
   #   onprem:                 # github-onprem or hybrid with your own machines
   #     orchard_url: https://<controller Mac>.local:6120   # its address on your network
-  #     github_app_id: <runner app ID>
-  #     github_app_installation_id: <installation ID>
+  #     controller_certificate: <what install-controller.sh prints>
   #     connected: false      # true once each pool shows an idle runner on GitHub
   #     pools:                # runtime tart runs on Mac workers; vetu on Linux workers
   #       linux: { os: linux, runtime: tart, image: ghcr.io/cirruslabs/ubuntu-runner-arm64:latest, idle: 1, max: 4 }
@@ -88,7 +87,7 @@ ci:
   #     classes: { plan: linux, build: mac }
   #   # Or Windows, Mac or Linux machines with Docker, no Orchard (Jumpstart's runners/docker):
   #   #   pools: { pc: { runtime: docker } }
-  #   #   machines: { desktop: { os: windows }, mac: { os: macos, max: 3 } }
+  #   #   machines: { desktop: { os: windows, certificate: <what its key command prints> } }
   #   #   classes: { check: pc, plan: pc }
 
 github:
@@ -116,7 +115,7 @@ cloudflare:
       <certificate from Google>
   # Or an OAuth client instead (secret in TF_VAR_google_idp_client_secret):
   # google_idp_client_id: <OAuth client ID>.apps.googleusercontent.com
-  access_portal: { host: access.<client domain> }
+  access_portal: { host: access.<client domain> }   # add certificate: when you set the page up
 
 # What each of these costs a month and needs first: Jumpstart's
 # docs/golden-paths.md.
@@ -164,6 +163,7 @@ cloudflare:
 # jumpstart:
 #   mode: managed             # or self-managed
 #   engineer_access: false    # true: you can grant a Jumpstart engineer temporary access
+#   read_github: false        # true: Jumpstart reads runs, pull requests and code, through your GitHub access app
 #   open_pull_requests: false # true: Jumpstart opens upkeep pull requests, through your GitHub access app
 
 # Monitoring by Jumpstart: read-only access and alerts from every account

@@ -8,6 +8,11 @@ variable "archive_bucket" {
   type        = object({ id = string, arn = string })
 }
 
+variable "github_access" {
+  description = "The client's GitHub access app, in the management account: the role to call it with, and its functions' live aliases, by ARN."
+  type        = object({ role = string, functions = map(string) })
+}
+
 variable "tags" {
   description = "Default tags, from module.config.tags."
   type        = map(string)

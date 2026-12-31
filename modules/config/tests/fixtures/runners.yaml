@@ -48,8 +48,7 @@ ci:
     codebuild: { connected: true }
     onprem:
       orchard_url: https://orchard.lan:6120
-      github_app_id: 123
-      github_app_installation_id: 456
+      controller_certificate: MIIBfjCCASWgAwIBAgIUEdgtD3jqZibRPAjPLQ6y2uISaz4wCgYIKoZIzj0EAwIwHDEaMBgGA1UEAwwRZGVza3RvcCBhdXRob3JpdHkwHhcNMjYxMjMwMTExMDQ4WhcNMzYxMjI3MTExMDQ4WjAcMRowGAYDVQQDDBFkZXNrdG9wIGF1dGhvcml0eTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABE6MxmJt7e1UBGrjjRQlk2e9tkS1ab6cHGLFTsbxjdGwA9xUaMeb9hEAifikuEqyyMlRtGd+ovK37dFWhkH88xyjRTBDMBIGA1UdEwEB/wQIMAYBAf8CAQAwDgYDVR0PAQH/BAQDAgIEMB0GA1UdDgQWBBTdVvfXvnxpymneeGOlJ+dVFTJW7DAKBggqhkjOPQQDAgNHADBEAiAcChQ6ozjdLYOJUKGpRcveUsfy3skb7NgoMZ0kpf/RXAIgGlmPcHh1FYxL501yHPrIIWHi0Y1ABszlp4VhQyNS+lE=
       connected: true
       classes: { terraform: linux, build: mac }
       pools:

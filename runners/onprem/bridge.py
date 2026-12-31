@@ -20,14 +20,18 @@ No webhooks and no inbound port: the bridge only polls.
 
 Orchard's settings come from the ci-runners stack (terraform output -json
 onprem_bridge). A Docker machine gets its own as flags: modules/config writes
-its whole command from ci.runners.onprem.machines. Secrets come from the
-environment, never the settings:
-  GITHUB_APP_KEY_FILE   the runner GitHub App's private key (.pem)
-and for Orchard:
+its whole command from ci.runners.onprem.machines.
+
+Its GitHub tokens come from your GitHub access app (docs/github-access.md). The
+machine signs in to that with a key of its own, which machine.py makes here and which
+can do nothing else. Settings from before that name a runner GitHub App instead, and
+GITHUB_APP_KEY_FILE is that app's private key (.pem).
+
+Orchard's secrets come from the environment, never the settings:
   ORCHARD_SERVICE_ACCOUNT_NAME, ORCHARD_SERVICE_ACCOUNT_TOKEN
       an Orchard service account with compute:read and compute:write
   ORCHARD_CA_FILE   the controller's certificate (controller.crt in its data dir)
-Standard library only, plus the openssl command to sign the app's JWT.
+Standard library only, plus the openssl command to sign in with the key.
 """
 
 import argparse
@@ -46,6 +50,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+
+import machine as access
 
 PREFIX = "jumpstart-"
 POLL = {"orchard": 15, "docker": 5}   # seconds between passes
@@ -81,12 +87,22 @@ def b64url(data):
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
 
-class GitHub:
-    """Org runners through the client's own runner GitHub App."""
+def github_call(method, path, token, body=None):
+    req = urllib.request.Request(GITHUB_API + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode())
+    req.add_header("Accept", "application/vnd.github+json")
+    req.add_header("X-GitHub-Api-Version", "2022-11-28")
+    req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
 
-    def __init__(self, org, app_id, installation_id, key_file):
-        self.org, self.app_id, self.installation_id, self.key_file = org, str(app_id), str(installation_id), key_file
-        self._token, self._expires = None, 0
+
+class RunnerApp:
+    """Tokens from a GitHub App that only has runners, as setups from before the GitHub access app use."""
+
+    def __init__(self, app_id, installation_id, key_file):
+        self.app_id, self.installation_id, self.key_file = str(app_id), str(installation_id), key_file
 
     def _jwt(self):
         now = int(time.time())
@@ -97,19 +113,23 @@ class GitHub:
                              input=signed, capture_output=True, check=True).stdout
         return f"{head}.{body}.{b64url(sig)}"
 
-    def _call(self, method, path, body=None, token=None):
-        req = urllib.request.Request(GITHUB_API + path, method=method,
-                                     data=None if body is None else json.dumps(body).encode())
-        req.add_header("Accept", "application/vnd.github+json")
-        req.add_header("X-GitHub-Api-Version", "2022-11-28")
-        req.add_header("Authorization", f"Bearer {token or self.token()}")
-        with urllib.request.urlopen(req, timeout=30) as r:
-            raw = r.read()
-            return json.loads(raw) if raw else None
+    def token(self):
+        return github_call("POST", f"/app/installations/{self.installation_id}/access_tokens", self._jwt())
+
+
+class GitHub:
+    """The org's runners. source gives the tokens: this machine's sign-in, or a RunnerApp."""
+
+    def __init__(self, org, source):
+        self.org, self.source = org, source
+        self._token, self._expires = None, 0
+
+    def _call(self, method, path, body=None):
+        return github_call(method, path, self.token(), body)
 
     def token(self):
         if not self._token or time.time() > self._expires - 300:
-            out = self._call("POST", f"/app/installations/{self.installation_id}/access_tokens", token=self._jwt())
+            out = self.source.token()
             self._token = out["token"]
             self._expires = datetime.fromisoformat(out["expires_at"].replace("Z", "+00:00")).timestamp()
         return self._token
@@ -383,9 +403,9 @@ def settings(args):
     if args.config:
         with open(args.config, encoding="utf-8-sig") as f:   # PowerShell writes a byte order mark
             return json.load(f)
-    if not (args.host == "docker" and args.org and args.app and args.installation):
-        sys.exit("Give --config, or for --host docker: --org, --app, --installation and --pool.")
-    return {"github_org": args.org, "github_app_id": args.app, "github_app_installation_id": args.installation,
+    if not (args.host == "docker" and args.org and (args.access or (args.app and args.installation))):
+        sys.exit("Give --config, or for --host docker: --org, --access and --pool.")
+    return {"github_org": args.org, "access": args.access, "github_app_id": args.app, "github_app_installation_id": args.installation,
             "machine": args.machine, "pools": dict(args.pool)}
 
 
@@ -478,8 +498,11 @@ def main(argv=None):
     ap.add_argument("--image-dir", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "runner"),
                     help="docker: the folder with the job image's Dockerfile")
     ap.add_argument("--org", help="docker: the GitHub org")
-    ap.add_argument("--app", type=int, help="docker: the runner GitHub App's ID")
-    ap.add_argument("--installation", type=int, help="docker: its installation ID on the org")
+    ap.add_argument("--access", help="docker: this machine's line of the GitHub access app, from the runner_machines output")
+    ap.add_argument("--keys", default=os.path.expanduser("~/.jumpstart-runners"),
+                    help="the folder with this machine's key (default: ~/.jumpstart-runners)")
+    ap.add_argument("--app", type=int, help="docker, instead of --access: a runner GitHub App's ID")
+    ap.add_argument("--installation", type=int, help="docker, with --app: its installation ID on the org")
     ap.add_argument("--machine", help="docker: this machine's name, shown in its runners' names (default: from Docker's own ID)")
     ap.add_argument("--pool", type=docker_pool, action="append", default=[], metavar="NAME:cpu=2,memory_mb=3072,idle=1,max=2",
                     help="docker: a pool this machine serves; repeat for more")
@@ -495,8 +518,8 @@ def main(argv=None):
     if machine and not MACHINE.fullmatch(machine):
         sys.exit(f"machine {machine!r}: up to 20 lowercase letters, digits or dashes, starting with a letter.")
     env = os.environ
-    github = GitHub(cfg["github_org"], cfg["github_app_id"], cfg["github_app_installation_id"],
-                    env["GITHUB_APP_KEY_FILE"])
+    github = GitHub(cfg["github_org"], access.Machine(args.keys, cfg["access"]) if cfg.get("access") else
+                    RunnerApp(cfg["github_app_id"], cfg["github_app_installation_id"], env["GITHUB_APP_KEY_FILE"]))
     if args.host == "docker":
         host = Docker(args.image_dir, machine)
         signal.signal(signal.SIGTERM, on_sigterm)

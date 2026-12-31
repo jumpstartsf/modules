@@ -1,26 +1,41 @@
 #!/usr/bin/env bash
 # Sets up the Orchard controller and Jumpstart's runner bridge on one always-on
 # Mac (runners/onprem/README.md). Run it as the admin user that will own them:
-#   ./install-controller.sh <controller hostname> <bridge config .json> <runner app key .pem>
-# The config is `terraform output -json onprem_bridge` from
-# infra/foundation/ci-runners.
+#   ./install-controller.sh <controller hostname> <bridge config .json>
+# The first run makes this Mac's key and prints its certificate, for
+# ci.runners.onprem.controller_certificate in jumpstart.yaml. Once that is applied, save
+# the config with `terraform output -json onprem_bridge` in infra/foundation/ci-runners,
+# and run it again.
+#
+# A setup from before certificates passes its GitHub App's key (.pem) as a third argument.
 set -euo pipefail
 
 host=${1:?controller hostname, e.g. orchard.example.com}
-config=${2:?bridge config json}
-key=${3:?runner GitHub App private key}
+config=${2:-}
+key=${3:-}
 home=$HOME/.jumpstart-runners
 here=$(cd "$(dirname "$0")" && pwd)
+
+mkdir -p "$home"
+chmod 700 "$home"
+if [ -z "$key" ]; then
+  certificate=$(python3 "$here/machine.py" new "$home" orchard)
+  if [ -z "$config" ] || ! grep -q '"access": *"' "$config"; then
+    echo "In infra/jumpstart.yaml, under ci.runners.onprem, set:"
+    echo "  controller_certificate: $certificate"
+    echo "Merge it, save the bridge's config again, and run this again with it."
+    exit
+  fi
+fi
 
 command -v brew >/dev/null || { echo "Install Homebrew first: https://brew.sh" >&2; exit 1; }
 brew list orchard >/dev/null 2>&1 || brew install openai/tools/orchard
 orchard_bin=$(command -v orchard)
 
-mkdir -p "$home" "$HOME/Library/LaunchAgents"
-chmod 700 "$home"
+mkdir -p "$HOME/Library/LaunchAgents"
 install -m 600 "$config" "$home/config.json"
-install -m 600 "$key" "$home/app.pem"
-install -m 755 "$here/bridge.py" "$home/bridge.py"
+[ -z "$key" ] || install -m 600 "$key" "$home/app.pem"
+install -m 755 "$here/bridge.py" "$here/machine.py" "$home/"
 
 # The admin token is created once and kept in the login keychain.
 if ! admin=$(security find-generic-password -s jumpstart-orchard-admin -w 2>/dev/null); then

@@ -6,6 +6,6 @@ updates:
     schedule:
       interval: weekly
     # Jumpstart opens its own pull request each week for its workflows and
-    # modules. Without Jumpstart-sf Write on this repo, delete these two lines.
+    # modules. Without jumpstart.open_pull_requests, delete these two lines.
     ignore:
       - dependency-name: "jumpstartsf/*"

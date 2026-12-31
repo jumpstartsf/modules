@@ -175,15 +175,22 @@ locals {
     # The client's GitHub access app (github.com/jumpstartsf/github-access-app), and
     # the jobs that may ask it to release or to open access pull requests.
     github_access = {
-      name             = "aws-mgmt-github-access"
+      name             = local.github_access_name
       release_subjects = flatten([for name in local.tag_deploy_repos : local.main_job_subjects[name][local.releases_in.environment]])
       access_subjects  = try(local.main_job_subjects[local.ci_settings.repo]["access"], [])
-      # Jumpstart's one role that may open pull requests, with jumpstart.open_pull_requests.
-      partners = local.jumpstart.open_pull_requests == true && local.monitoring != null ? [
-        { role_arn = local.monitoring.console_principal, external_id = local.monitoring.external_id }
-      ] : []
+      # Jumpstart's one role: where it may read GitHub (jumpstart.read_github), and where it
+      # may open pull requests (jumpstart.open_pull_requests), which takes reading.
+      readers  = local.jumpstart_reads_github ? local.jumpstart_role : []
+      partners = local.jumpstart.open_pull_requests == true ? local.jumpstart_role : []
+      # Your own machines that run CI jobs: name -> certificate.
+      machines = local.runner_certificates
+      # The access portal's server: name -> certificate.
+      portal = { for name, c in { access-portal = try(tostring(local.cloudflare.access_portal.certificate), null) } : name => c if c != null }
+      # The SIEM's collector: a role in the logs account (docs/siem.md).
+      siem_role = local.siem_on && local.github.org != null ? local.siem_collector_role : null
     }
   }
+  github_access_name = "aws-mgmt-github-access"
   # What a job of a repo signs in to AWS as, in an environment that deploys from
   # main. On GitHub Free only public repos have those, so main itself too.
   main_job_subjects = { for name in keys(local.github.repos) : name => { for env in [local.releases_in.environment, "access"] : env => [
@@ -245,7 +252,8 @@ locals {
   } }
   # The machines behind the docker pools.
   onprem_machines = { for name, m in local.runners_in.onprem.machines : name => {
-    os = try(tostring(m.os), "linux")
+    os          = try(tostring(m.os), "linux")
+    certificate = try(tostring(m.certificate), null)
     pools = { for p in try(tolist(m.pools), [for n, p in local.onprem_pools : n if p.runtime == "docker"]) : p => {
       cpu       = try(local.onprem_pools[p].cpu, null)
       memory_mb = try(local.onprem_pools[p].memory_mb, null)
@@ -253,15 +261,26 @@ locals {
       max       = try(tonumber(m.max), local.onprem_pools[p].max, null)
     } }
   } }
+  # The machines that sign in to the GitHub access app for their runners' tokens.
+  runner_certificates = { for name, c in merge(
+    { for name, m in local.onprem_machines : name => m.certificate },
+    { orchard = local.runners_in.onprem.controller_certificate },
+  ) : name => c if c != null && local.runners_onprem }
+  # Settings from before that name a GitHub App of their own instead.
+  runner_app = local.runners_in.onprem.github_app_id != null && local.runners_in.onprem.github_app_installation_id != null
   # The commands to run on each machine (runners/docker/README.md). They work
-  # in PowerShell and in a Mac or Linux shell.
+  # in PowerShell and in a Mac or Linux shell. The github stack puts the machine's
+  # line in place of <access>, which AWS makes when the certificate is applied.
   runner_controller = "jumpstart-runner-controller"
   runner_machines = { for name, m in local.onprem_machines : name => merge(m, {
     build = "docker build --pull -t ${local.runner_controller} -f docker/controller.Dockerfile https://github.com/jumpstartsf/modules.git#v1:runners"
+    key   = "docker run --rm -v \"$HOME/.jumpstart-runners:/config\" --entrypoint python3 ${local.runner_controller} /app/machine.py new /config ${name}"
     run = join(" ", concat(
       ["docker run -d --name ${local.runner_controller} --restart unless-stopped --stop-timeout 60",
         "-v /var/run/docker.sock:/var/run/docker.sock -v \"$HOME/.jumpstart-runners:/config:ro\" ${local.runner_controller}",
-      "--org ${coalesce(local.github.org, "-")} --app ${coalesce(local.runners_in.onprem.github_app_id, 0)} --installation ${coalesce(local.runners_in.onprem.github_app_installation_id, 0)} --machine ${name}"],
+        "--org ${coalesce(local.github.org, "-")}",
+        m.certificate == null && local.runner_app ? "--app ${local.runners_in.onprem.github_app_id} --installation ${local.runners_in.onprem.github_app_installation_id}" : "--access \"<access>\"",
+      "--machine ${name}"],
       [for p, s in m.pools : "--pool \"${p}:cpu=${coalesce(s.cpu, 0)},memory_mb=${coalesce(s.memory_mb, 0)},idle=${s.idle},max=${coalesce(s.max, 0)}\""],
     ))
   }) }
@@ -295,6 +314,7 @@ locals {
       github_app_id              = local.runners_in.onprem.github_app_id
       github_app_installation_id = local.runners_in.onprem.github_app_installation_id
       pools                      = local.onprem_pools
+      controller_certificate     = local.runners_in.onprem.controller_certificate
       machines                   = local.runner_machines
     } : null
   }
@@ -860,12 +880,17 @@ locals {
 
   # ---- Jumpstart's access (docs/monitoring.md) -------------------------------
 
-  jumpstart           = merge(local.d.jumpstart, try(local.c.jumpstart, {}))
-  jumpstart_engineers = sort([for p in local.people : p.email if p.jumpstart])
+  jumpstart = merge(local.d.jumpstart, try(local.c.jumpstart, {}))
+  jumpstart_role = local.monitoring == null ? [] : [
+    { role_arn = local.monitoring.console_principal, external_id = local.monitoring.external_id }
+  ]
+  jumpstart_reads_github = anytrue([local.jumpstart.read_github == true, local.jumpstart.open_pull_requests == true])
+  jumpstart_engineers    = sort([for p in local.people : p.email if p.jumpstart])
   bad_jumpstart = concat(
     contains(["managed", "self-managed"], local.jumpstart.mode) ? [] : ["jumpstart.mode must be managed or self-managed"],
     contains([true, false], local.jumpstart.open_pull_requests) ? [] : ["jumpstart.open_pull_requests must be true or false"],
-    local.jumpstart.open_pull_requests != true || (local.jumpstart.mode != "self-managed" && local.monitoring_in.enabled) ? [] : ["jumpstart.open_pull_requests needs monitoring, because it lets in the same Jumpstart account"],
+    contains([true, false], local.jumpstart.read_github) ? [] : ["jumpstart.read_github must be true or false"],
+    [for k in ["read_github", "open_pull_requests"] : "jumpstart.${k} needs monitoring, because it lets in the same Jumpstart account" if local.jumpstart[k] == true && !(local.jumpstart.mode != "self-managed" && local.monitoring_in.enabled)],
     contains([true, false], local.jumpstart.engineer_access) ? [] : ["jumpstart.engineer_access must be true or false"],
     length(local.jumpstart.engineer_approvers) > 0 ? [] : ["jumpstart.engineer_approvers is empty, so nobody could approve an engineer's grant"],
     [for t in local.jumpstart.engineer_approvers : "jumpstart.engineer_approvers: unknown team ${t}" if !contains(keys(local.access), t)],
@@ -1780,9 +1805,15 @@ locals {
     [for c, p in local.runners_in.onprem.classes : "ci.runners.onprem.classes.${c}: no pool ${p} under onprem.pools" if p != null && !contains(keys(local.onprem_pools), coalesce(p, "-"))],
     [for c, p in local.runners_in.onprem.classes : "ci.runners.onprem.classes.${c}: a docker pool has no Docker inside its jobs, so it can't run the ${c} class" if contains(["docker", "build"], c) && try(local.onprem_pools[p].runtime, null) == "docker"],
     local.runners_codebuild && local.github.org == null ? ["ci.runners.package hybrid needs github.org"] : [],
-    local.runners_onprem && length(local.runners_in.onprem.classes) > 0 && (
-      local.runners_in.onprem.github_app_id == null || local.runners_in.onprem.github_app_installation_id == null
-    ) ? ["ci.runners.onprem needs github_app_id and github_app_installation_id"] : [],
+    (local.runners_in.onprem.github_app_id == null) == (local.runners_in.onprem.github_app_installation_id == null) ? [] : ["ci.runners.onprem needs both github_app_id and github_app_installation_id, or neither"],
+    length(local.runner_labels_onprem) > 0 && !local.runner_app ? concat(
+      [for name, m in local.onprem_machines : "ci.runners.onprem.machines.${name} needs a certificate before connected: true. Run its key command on it, and paste what it prints" if m.certificate == null],
+      local.runners_in.onprem.controller_certificate == null && length([for c, p in local.runners_in.onprem.classes : c if p != null && contains(local.orchard_pools, coalesce(p, "-"))]) > 0
+      ? ["ci.runners.onprem needs controller_certificate before connected: true. install-controller.sh prints it on the controller Mac"] : [],
+    ) : [],
+    [for name, c in local.runner_certificates : "ci.runners.onprem: the certificate of ${name} must be the one line that starts with MII, as its key command printed it" if !(length(c) >= 200 && length(c) <= 4000 && can(regex("^MII[A-Za-z0-9+/]+={0,2}$", c)))],
+    contains(keys(local.onprem_machines), "access-portal") ? ["ci.runners.onprem.machines.access-portal: that name is the access portal's. Pick another"] : [],
+    contains(keys(local.onprem_machines), "orchard") && local.runners_in.onprem.controller_certificate != null ? ["ci.runners.onprem.machines.orchard: that name is the Orchard controller's. Pick another"] : [],
     local.runners_onprem && local.runners_in.onprem.orchard_url == null && length([for c, p in local.runners_in.onprem.classes : c if p != null && contains(local.orchard_pools, coalesce(p, "-"))]) > 0
     ? ["ci.runners.onprem needs orchard_url for its tart and vetu pools"] : [],
     local.runners_in.onprem.orchard_url == null || startswith(coalesce(local.runners_in.onprem.orchard_url, "-"), "https://") ? [] : ["ci.runners.onprem.orchard_url must start with https://"],
@@ -1813,6 +1844,7 @@ locals {
     ? [] : ["google_saml.sso_url must be the https:// SSO URL Google shows"],
     local.cloudflare.google_saml == null || local.cloudflare.team != null ? [] : ["google_saml needs cloudflare.team, the Zero Trust team name"],
     local.cloudflare.team == null || can(regex("^[a-z0-9][a-z0-9-]*$", coalesce(local.cloudflare.team, "-"))) ? [] : ["team must be the team name alone, such as acme, not a URL"],
+    [for c in values(local.ci.github_access.portal) : "access_portal.certificate must be the one line that starts with MII, as machine.py printed it" if !(length(c) >= 200 && length(c) <= 4000 && can(regex("^MII[A-Za-z0-9+/]+={0,2}$", c)))],
   )
 
   bad_sites = flatten([

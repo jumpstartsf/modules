@@ -37,12 +37,38 @@ provider "aws" {
   }
 }
 
+# The SIEM add-on runs in the account that keeps your logs. Until aws-org has made that
+# account, there is nothing to let in.
+data "aws_organizations_organization" "this" {
+  count = module.config.ci.github_access.siem_role == null ? 0 : 1
+}
+
+locals {
+  # With features.security.siem: its collector gets a token that reads who is in your
+  # organization, its apps and its branch rules, without code, and has your app's webhook
+  # sent to it.
+  log_accounts = [for a in try(data.aws_organizations_organization.this[0].non_master_accounts, []) : a.id if a.email == module.config.aws.accounts[module.config.logs.account].email]
+  for_siem     = { for name in ["read_security", "set_webhook"] : name => { accounts = [for id in local.log_accounts : "arn:aws:iam::${id}:role/${module.config.ci.github_access.siem_role}"] } if length(local.log_accounts) > 0 }
+
+  # With cloudflare.access_portal: the page where people ask for access files their requests
+  # through this. It gets no token, and signs in with its certificate.
+  for_portal = { for name, f in { request_access = { machines = module.config.ci.github_access.portal } } : name => f if length(f.machines) > 0 }
+
+  # With jumpstart.read_github: Jumpstart gets a token that can only read, and asks for
+  # jobs that wait too long for your machines to move to GitHub's runners.
+  for_jumpstart = { for name in ["read_activity", "move_waiting_jobs"] : name => { partners = module.config.ci.github_access.readers } if length(module.config.ci.github_access.readers) > 0 }
+
+  # Only with machines of your own that run CI jobs (ci.runners.onprem). Each gets its
+  # runners' tokens, and nothing else, by signing in with its certificate.
+  for_machines = { for name, f in { manage_runners = { machines = module.config.ci.github_access.machines } } : name => f if length(f.machines) > 0 }
+}
+
 module "access" {
   source = "git::https://github.com/JUMPSTART_OWNER/github-access-app.git//module?ref=v1"
 
   name   = module.config.ci.github_access.name
   github = { org = module.config.github.org }
-  functions = {
+  functions = merge({
     # Terraform's plans read GitHub, and its applies on main change it.
     read_settings   = { callers = [module.config.ci.plan_role] }
     change_settings = { callers = [module.config.ci.apply_role] }
@@ -54,7 +80,7 @@ module "access" {
     }
     # The release workflow of each repo where a tag releases something.
     tag_release = { jobs = module.config.ci.github_access.release_subjects }
-  }
+  }, local.for_jumpstart, local.for_machines, local.for_siem, local.for_portal)
 }
 
 output "setup_url" {
@@ -70,6 +96,16 @@ output "app_id" {
 output "functions" {
   description = "What to call for each function."
   value       = module.access.functions
+}
+
+output "machines" {
+  description = "What each of your own machines passes to --access. Not a secret: it works only with the machine's key."
+  value       = module.access.machines
+}
+
+output "portal" {
+  description = "The access portal's ACCESS_APP setting. Not a secret: it works only with the portal's key."
+  value       = try(module.access.machines["access-portal"], null)
 }
 
 output "partner_role" {

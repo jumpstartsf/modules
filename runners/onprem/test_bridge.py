@@ -21,6 +21,7 @@ import zipfile
 from datetime import datetime, timezone
 
 import bridge
+import machine as access
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "docker"))
 import cache
@@ -487,18 +488,48 @@ class DockerFlags(unittest.TestCase):
             self.assertRaises(argparse.ArgumentTypeError, bridge.docker_pool, bad)
 
     def test_flags_make_the_same_settings_as_a_config_file(self):
-        args = argparse.Namespace(config=None, host="docker", org="acme", app=1, installation=2, machine="mac",
+        args = argparse.Namespace(config=None, host="docker", org="acme", access="a,b,c,d,e", app=None, installation=None, machine="mac",
                                   pool=[bridge.docker_pool("pc:idle=1,max=2")])
         cfg = bridge.settings(args)
-        self.assertEqual((cfg["github_org"], cfg["github_app_id"], cfg["github_app_installation_id"], cfg["machine"]), ("acme", 1, 2, "mac"))
+        self.assertEqual((cfg["github_org"], cfg["access"], cfg["machine"]), ("acme", "a,b,c,d,e", "mac"))
         self.assertEqual(bridge.pools_for(cfg, "docker")[0]["pc"]["label"], "jumpstart-pc")
-        args.org = None
-        self.assertRaises(SystemExit, bridge.settings, args)
+        args.access, args.app, args.installation = None, 1, 2   # as commands from before the access app have it
+        self.assertEqual((bridge.settings(args)["github_app_id"], bridge.settings(args)["github_app_installation_id"]), (1, 2))
+        for missing in ("app", "org"):
+            setattr(args, missing, None)
+            self.assertRaises(SystemExit, bridge.settings, args)
+
+
+class Tokens(unittest.TestCase):
+    def test_a_token_is_used_until_shortly_before_it_runs_out(self):
+        asked = []
+
+        class Source:
+            def token(self):
+                asked.append(1)
+                left = 3600 if len(asked) == 1 else 200
+                return {"token": f"ghs_{len(asked)}", "expires_at": datetime.fromtimestamp(time.time() + left, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        g = bridge.GitHub("acme", Source())
+        self.assertEqual([g.token(), g.token()], ["ghs_1", "ghs_1"])
+        g._expires = 0
+        self.assertEqual([g.token(), g.token()], ["ghs_2", "ghs_3"])
+
+    def test_signs_in_with_what_the_settings_name(self):
+        made = []
+        with unittest.mock.patch.object(bridge, "GitHub", lambda org, source: made.append(source)), \
+                unittest.mock.patch.object(bridge, "reconcile", lambda *a: []), \
+                unittest.mock.patch.object(bridge.Docker, "prepare"), unittest.mock.patch.object(bridge.Docker, "keep"), \
+                unittest.mock.patch.dict(os.environ, {"GITHUB_APP_KEY_FILE": "/app.pem"}), unittest.mock.patch.object(bridge.signal, "signal"):
+            common = ["--host", "docker", "--org", "acme", "--pool", "pc", "--once"]
+            self.assertEqual(bridge.main([*common, "--access", "us-west-2,anchor,profile,role,fn", "--keys", "/config"]), 0)
+            self.assertEqual(bridge.main([*common, "--app", "1", "--installation", "2"]), 0)
+        self.assertEqual((type(made[0]), made[0].folder, made[0].function), (access.Machine, "/config", "fn"))
+        self.assertEqual((type(made[1]), made[1].key_file), (bridge.RunnerApp, "/app.pem"))
 
 
 class GitHubErrors(unittest.TestCase):
     def test_delete_runner(self):
-        g = bridge.GitHub("acme", 1, 2, "key")
+        g = bridge.GitHub("acme", None)
         for code, want in ((422, False), (404, True)):
             def call(*a, code=code, **kw):
                 raise urllib.error.HTTPError("u", code, "m", {}, io.BytesIO())

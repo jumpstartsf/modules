@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac, createVerify } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { collect, detect, search, webhook } from "../src/app.mjs";
-import { appJwt } from "../src/github.mjs";
+import { access } from "../src/access.mjs";
 import { sign } from "../src/google.mjs";
-import { expected, key, NOW, publicKey, trail, world } from "./world.mjs";
+import { expected, NOW, trail, world } from "./world.mjs";
 
 const noTrail = { ...expected, aws: { ...expected.aws, trail: false } };
 const MIN = 60_000;
@@ -13,16 +13,12 @@ const MIN = 60_000;
 
 function org(over = {}) {
   return {
-    admins: ["leechen"], outside: [], apps: ["acme-terraform"], repos: [["web", true], ["api", true]], rules: { "acme/web": ["main"], "acme/api": ["main"] }, hook: "https://old.example/", ...over,
+    admins: ["leechen"], outside: [], apps: ["acme-jumpstart"], repos: [["web", true], ["api", true]], rules: { "acme/web": ["main"], "acme/api": ["main"] }, hook: { url: "https://old.example/" }, asked: [], delivered: null, ...over,
   };
 }
 function githubRoutes(o) {
   const api = "https://api.github.com";
   return {
-    [`GET ${api}/orgs/acme/installation`]: { id: 77 },
-    [`POST ${api}/app/installations/77/access_tokens`]: { token: "ghs_x" },
-    [`GET ${api}/app/hook/config`]: () => ({ url: o.hook }),
-    [`PATCH ${api}/app/hook/config`]: (u, i) => { o.hook = JSON.parse(i.body).url; return {}; },
     [`GET ${api}/orgs/acme/members?role=admin`]: () => o.admins.map((login) => ({ login })),
     [`GET ${api}/orgs/acme/outside_collaborators`]: () => o.outside.map((login) => ({ login })),
     [`GET ${api}/orgs/acme/installations?`]: () => ({ installations: o.apps.map((app_slug) => ({ app_slug })) }),
@@ -30,7 +26,18 @@ function githubRoutes(o) {
     ...Object.fromEntries(o.repos.map(([n]) => [`GET ${api}/repos/acme/${n}/rulesets`, () => (o.rules[`acme/${n}`] ?? []).map((name) => ({ name, enforcement: "active" }))])),
   };
 }
-const githubWorld = (o) => world({ expected: noTrail, secrets: { github: { app_id: 5, private_key: key }, "github-webhook": { secret: "s3cret" } }, routes: githubRoutes(o) });
+/** The client's GitHub access app, as github-access-app's set_webhook and read_security answer. */
+const accessApp = (o) => ({
+  ask: async (name, what = {}) => {
+    o.asked.push(name);
+    if (o.refuses) throw new Error(o.refuses);
+    if (name === "read_security") return { token: "ghs_x" };
+    const changed = what.replace === true || o.hook.url !== what.url;
+    if (changed) o.hook = { url: what.url, secret: what.secret };
+    return { url: what.url, changed, last_delivery: o.delivered, app: "acme-jumpstart" };
+  },
+});
+const githubWorld = (o, secrets = { "github-webhook": { secret: "s3cret" } }) => world({ expected: noTrail, secrets, access: accessApp(o), routes: githubRoutes(o) });
 const tick = async (w) => { await collect(w.deps); await w.deliver(detect); w.t += 5 * MIN; };
 
 test("GitHub: the first reading is the baseline, except an owner nobody named", async () => {
@@ -38,7 +45,7 @@ test("GitHub: the first reading is the baseline, except an owner nobody named", 
   await tick(w);
   assert.deepEqual(w.sent.map((a) => a.title), ["mallory is a GitHub owner, and jumpstart.yaml doesn't say so"]);
   assert.equal(w.sent[0].account, "222222222222");
-  assert.equal(o.hook, w.deps.webhookUrl, "the app's webhook points here");
+  assert.deepEqual(o.hook, { url: w.deps.webhookUrl, secret: "s3cret" }, "the app's webhook points here");
   await tick(w); await tick(w);
   assert.equal(w.sent.length, 1, "said once");
   o.admins = ["leechen"];
@@ -87,9 +94,47 @@ test("GitHub: Terraform's own change never alerts, from the webhook or the readi
   const o = org(), w = githubWorld(o);
   await tick(w); await tick(w);
   o.repos[1][1] = false;
-  await deliver(w, "repository", publicized("acme-terraform[bot]"));
+  await deliver(w, "repository", publicized("acme-jumpstart[bot]"));
   await tick(w); await tick(w); await tick(w);
   assert.equal(w.sent.length, 0);
+  o.repos[0][1] = false;
+  await deliver(w, "repository", { ...publicized("other-app[bot]"), repository: { name: "web", full_name: "acme/web" } });
+  await w.deliver(detect);
+  assert.equal(w.sent.length, 1, "another app's change does");
+});
+
+test("GitHub: it makes the webhook's secret itself, and keeps it only once GitHub has it", async () => {
+  const o = org({ refuses: "GitHub is down" }), secrets = {}, w = githubWorld(o, secrets);
+  await tick(w);
+  assert.deepEqual(secrets, {});
+  assert.equal((await w.deps.store.get("#state", "github")).error, "GitHub is down");
+  delete o.refuses;
+  await tick(w);
+  assert.match(secrets["github-webhook"].secret, /^[0-9a-f]{64}$/);
+  assert.equal(o.hook.secret, secrets["github-webhook"].secret);
+  assert.equal((await deliver(w, "ping", {}, o.hook.secret)).statusCode, 200);
+  // Then it looks once an hour, and leaves the secret alone.
+  o.asked = [];
+  for (let i = 0; i < 13; i++) await tick(w);
+  assert.equal(o.asked.filter((f) => f === "set_webhook").length, 1);
+  assert.equal(o.hook.secret, secrets["github-webhook"].secret);
+  const heard = async () => (await search(w.deps, { op: "status", requested_by: "lee@acme.com" })).sources.find((x) => x.id === "github").webhooks;
+  assert.equal(await heard(), false);
+  o.delivered = "2026-12-22T13:00:00Z";
+  for (let i = 0; i < 12; i++) await tick(w);
+  o.delivered = null; // GitHub forgets a delivery after three days
+  for (let i = 0; i < 12; i++) await tick(w);
+  assert.equal(await heard(), true);
+});
+
+test("the GitHub access app: signs in with its role, and says what is wrong", async () => {
+  const at = { role: "arn:role", functions: { read_security: "arn:fn" } }, no = (name) => async () => { throw Object.assign(new Error("not authorized"), { name }); };
+  const ok = { signIn: async (role) => `as ${role}`, invoke: async (...a) => ({ got: a }) };
+  assert.deepEqual(await access(at, ok).ask("read_security"), { got: ["as arn:role", "arn:fn", {}] });
+  for (const over of [{ signIn: no("AccessDenied") }, { invoke: no("AccessDeniedException") }, { invoke: no("ResourceNotFoundException") }]) await assert.rejects(access(at, { ...ok, ...over }).ask("read_security"), /doesn't let the SIEM in yet/);
+  await assert.rejects(access(null, ok).ask("read_security"), /doesn't let the SIEM in yet/);
+  await assert.rejects(access(at, { ...ok, invoke: async () => ({ refused: "no such thing" }) }).ask("read_security"), /refused: no such thing/);
+  await assert.rejects(access(at, { ...ok, invoke: no("TimeoutError") }).ask("read_security"), /failed: not authorized/);
 });
 
 test("the webhook keeps nothing that GitHub didn't sign", async () => {
@@ -100,13 +145,6 @@ test("the webhook keeps nothing that GitHub didn't sign", async () => {
   assert.equal((await webhook(world().deps, { ...post, headers: { "x-hub-signature-256": `sha256=${"0".repeat(64)}` }, body: "{}" })).statusCode, 401, "not connected yet");
   assert.equal(w.objects.size, 0);
   assert.equal((await deliver(w, "ping", {})).statusCode, 200);
-});
-
-test("the GitHub App token is a valid RS256 JWT", () => {
-  const [h, p, s] = appJwt({ app_id: 5, private_key: key }, NOW).split(".");
-  assert.ok(createVerify("RSA-SHA256").update(`${h}.${p}`).verify(publicKey, s, "base64url"));
-  const claims = JSON.parse(Buffer.from(p, "base64url"));
-  assert.ok(claims.exp - claims.iat <= 600 && claims.iss === "5");
 });
 
 // ---- Google and Cloudflare ----------------------------------------------------------
@@ -176,7 +214,7 @@ test("a source that was never connected, or never worked, doesn't alert", async 
   for (let i = 0; i < 20; i++) await tick(w);
   assert.equal(w.sent.length, 0);
   const s = await search(w.deps, { op: "status", requested_by: "ana@acme.com" });
-  assert.deepEqual(s.sources.map((x) => [x.id, x.connected, !!x.error]), [["aws", false, false], ["github", false, false], ["google", false, false], ["cloudflare", false, true]]);
+  assert.deepEqual(s.sources.map((x) => [x.id, x.connected, !!x.error]), [["aws", false, false], ["github", false, true], ["google", false, false], ["cloudflare", false, true]]);
 });
 
 test("CloudTrail going silent alerts after three hours", async () => {

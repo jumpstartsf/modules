@@ -1,12 +1,12 @@
 # Every 6 hours, looks for High and Critical vulnerabilities in the libraries of
 # main's lock files and works out the update that fixes them. If Jumpstart looks
 # after this repo, it opens the pull request within 5 minutes, labeled
-# "High Priority" and "Security", through the Jumpstart-sf Write app. Its alert in
+# "High Priority" and "Security", through your GitHub access app. Its alert in
 # the app stays until you merge it. If not, the run's summary lists the updates.
 #
 # It only reads the repo. A build of main that finds a new one does the same right
 # away. Copy this file to any other repo that has a lock file. To stop these pull
-# requests, remove the Jumpstart-sf Write app from the repo.
+# requests, set jumpstart.open_pull_requests to false in jumpstart.yaml.
 name: security fix
 
 on:
