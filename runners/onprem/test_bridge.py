@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 import urllib.error
@@ -21,7 +22,6 @@ import zipfile
 from datetime import datetime, timezone
 
 import bridge
-import machine as access
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "docker"))
 import cache
@@ -196,8 +196,10 @@ class FakeEngine:
         self.engine_id, self.diff = engine_id, ""
         self.containers = {c["Name"].lstrip("/"): c for c in containers}
         self.image_age, self.build_fails, self.calls, self.envs = image_age, build_fails, [], []
+        self.asked, self.nft_fails = [], False
+        self.resolv = "nameserver 127.0.0.11\n# ExtServers: [192.168.65.7 host(127.0.0.53)]\n"
 
-    def __call__(self, argv, env=None, **kw):
+    def __call__(self, argv, env=None, input=None, **kw):
         args = argv[1:]
         self.calls.append(args)
         self.envs.append(env)
@@ -206,6 +208,15 @@ class FakeEngine:
             out = "\n".join(self.containers)
         elif args[0] == "info":
             out = self.engine_id
+        elif args[:2] == ["inspect", "-f"]:
+            out = "sha256:controller\n"
+        elif args[:2] == ["network", "inspect"]:
+            out = json.dumps([{"Id": "0123456789abcdef", "Options": {}}])
+        elif "cat" in args and args[0] == "run":
+            out = self.resolv
+        elif "nft" in args:
+            self.asked.append(input)
+            code = int(self.nft_fails)
         elif args[0] == "inspect":
             out = json.dumps([self.containers[n] for n in args[1:]])
         elif args[0] == "images":
@@ -363,6 +374,36 @@ class DockerHost(unittest.TestCase):
                 self.assertEqual(out.stdout, "started\n")
                 self.assertEqual([p.name for p in (home / "_work/_tool/node").iterdir()], ["22.24.0"])
 
+    def test_jobs_are_kept_off_the_machines_network(self):
+        host, engine = self.host()
+        host.prepare(now=NOW)
+        host.prepare(now=NOW + 60)
+        [rules] = engine.asked
+        for line in ('iifname != "br-0123456789ab" accept', "ip daddr 192.168.65.7 meta l4proto { tcp, udp } th dport 53 accept", "192.168.0.0/16"):
+            self.assertIn(line, rules)
+        self.assertNotIn("127.0.0.53", rules)   # Docker asks that one itself
+        nft = next(c for c in engine.calls if "nft" in c)
+        self.assertIn("--network host --cap-add NET_ADMIN --entrypoint nft sha256:controller", " ".join(nft))
+        host.prepare(now=NOW + 3601)            # in case something took the rules away
+        self.assertEqual(engine.asked, [rules, rules])
+
+    def test_no_job_starts_where_that_fails(self):
+        host, engine = self.host()
+        engine.nft_fails = True
+        with self.assertRaisesRegex(OSError, "Your local network"):
+            host.prepare(now=NOW)
+        self.assertRaises(OSError, host.prepare, now=NOW + 5)
+        host, engine = self.host()
+        engine.resolv = "nameserver 127.0.0.11\n"
+        self.assertRaisesRegex(OSError, "nameservers", host.prepare, now=NOW)
+        self.assertEqual(engine.asked, [])
+
+    def test_a_machine_can_let_jobs_reach_its_network(self):
+        host, engine = self.host()
+        host.local_network, engine.nft_fails = True, True   # nothing to take away
+        host.prepare(now=NOW)
+        self.assertEqual(engine.asked, ["table inet jumpstart-runners\ndelete table inet jumpstart-runners\n"])
+
     def test_image_is_built_when_missing_or_old(self):
         for age, builds in ((None, 1), (3600, 0), (bridge.IMAGE_AGE + 60, 1)):
             host, engine = self.host(image_age=age)
@@ -488,7 +529,7 @@ class DockerFlags(unittest.TestCase):
             self.assertRaises(argparse.ArgumentTypeError, bridge.docker_pool, bad)
 
     def test_flags_make_the_same_settings_as_a_config_file(self):
-        args = argparse.Namespace(config=None, host="docker", org="acme", access="a,b,c,d,e", app=None, installation=None, machine="mac",
+        args = argparse.Namespace(config=None, host="docker", org="acme", access="a,b,c,d,e", app=None, installation=None, machine="mac", local_network=False,
                                   pool=[bridge.docker_pool("pc:idle=1,max=2")])
         cfg = bridge.settings(args)
         self.assertEqual((cfg["github_org"], cfg["access"], cfg["machine"]), ("acme", "a,b,c,d,e", "mac"))
@@ -516,15 +557,32 @@ class Tokens(unittest.TestCase):
 
     def test_signs_in_with_what_the_settings_name(self):
         made = []
-        with unittest.mock.patch.object(bridge, "GitHub", lambda org, source: made.append(source)), \
+        machine = types.SimpleNamespace(Machine=lambda folder, line: (folder, line))
+        with unittest.mock.patch.dict(sys.modules, {"machine": machine}), \
+                unittest.mock.patch.object(bridge, "GitHub", lambda org, source: made.append(source)), \
                 unittest.mock.patch.object(bridge, "reconcile", lambda *a: []), \
                 unittest.mock.patch.object(bridge.Docker, "prepare"), unittest.mock.patch.object(bridge.Docker, "keep"), \
                 unittest.mock.patch.dict(os.environ, {"GITHUB_APP_KEY_FILE": "/app.pem"}), unittest.mock.patch.object(bridge.signal, "signal"):
             common = ["--host", "docker", "--org", "acme", "--pool", "pc", "--once"]
             self.assertEqual(bridge.main([*common, "--access", "us-west-2,anchor,profile,role,fn", "--keys", "/config"]), 0)
             self.assertEqual(bridge.main([*common, "--app", "1", "--installation", "2"]), 0)
-        self.assertEqual((type(made[0]), made[0].folder, made[0].function), (access.Machine, "/config", "fn"))
+        self.assertEqual(made[0], ("/config", "us-west-2,anchor,profile,role,fn"))
         self.assertEqual((type(made[1]), made[1].key_file), (bridge.RunnerApp, "/app.pem"))
+
+
+    def test_with_add_runner_the_app_adds_and_removes_the_runners(self):
+        asked = []
+
+        class Machine:
+            alias = "machine-desktop"
+
+            def call(self, request):
+                asked.append(request)
+                return {"removed": False} if "remove" in request else {"name": request["name"], "id": 7, "config": "jit"}
+        g = bridge.GitHub("acme", Machine())
+        g._call = None   # no call to GitHub with a token
+        self.assertEqual((g.jit_config("jumpstart-pc.desktop-00000000", "jumpstart-pc"), g.delete_runner(7)), ("jit", False))
+        self.assertEqual(asked, [{"name": "jumpstart-pc.desktop-00000000", "label": "jumpstart-pc"}, {"remove": 7}])
 
 
 class GitHubErrors(unittest.TestCase):

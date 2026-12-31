@@ -48,6 +48,23 @@ jobs:
         python3 -m unittest discover -s catalog
         python3 catalog/build.py --check
 
+  # The runner controller's image, and that jobs it starts can't reach the machine's network.
+  controller:
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.tested != 'true' }}
+    name: Runner controller
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: docker build -t jumpstart-runner-controller -f docker/controller.Dockerfile runners
+      - run: sudo runners/docker/test_fence.sh jumpstart-runner-controller
+      # The sign-in helper starts in this image, and so does the bridge.
+      - run: |
+          docker run --rm --entrypoint /app/aws_signing_helper jumpstart-runner-controller version
+          docker run --rm jumpstart-runner-controller --help >/dev/null
+
   # Commits scanned for secrets with this repo's .gitleaks.toml (base branch).
   secrets:
     uses: jumpstartsf/reusable-workflows/.github/workflows/secret-scan.yml@v1.45.0

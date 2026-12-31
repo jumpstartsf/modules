@@ -184,6 +184,10 @@ locals {
       partners = local.jumpstart.open_pull_requests == true ? local.jumpstart_role : []
       # Your own machines that run CI jobs: name -> certificate.
       machines = local.runner_certificates
+      # The labels of the jobs each may run.
+      machine_labels = { for name in keys(local.runner_certificates) : name => sort([
+        for p in try(keys(local.onprem_machines[name].pools), local.orchard_pools) : "jumpstart-${p}"
+      ]) }
       # The access portal's server: name -> certificate.
       portal = { for name, c in { access-portal = try(tostring(local.cloudflare.access_portal.certificate), null) } : name => c if c != null }
       # The SIEM's collector: a role in the logs account (docs/siem.md).
@@ -254,6 +258,8 @@ locals {
   onprem_machines = { for name, m in local.runners_in.onprem.machines : name => {
     os          = try(tostring(m.os), "linux")
     certificate = try(tostring(m.certificate), null)
+    # Whether its jobs may reach the network it is on.
+    local_network = try(tobool(m.local_network), false)
     pools = { for p in try(tolist(m.pools), [for n, p in local.onprem_pools : n if p.runtime == "docker"]) : p => {
       cpu       = try(local.onprem_pools[p].cpu, null)
       memory_mb = try(local.onprem_pools[p].memory_mb, null)
@@ -280,7 +286,7 @@ locals {
         "-v /var/run/docker.sock:/var/run/docker.sock -v \"$HOME/.jumpstart-runners:/config:ro\" ${local.runner_controller}",
         "--org ${coalesce(local.github.org, "-")}",
         m.certificate == null && local.runner_app ? "--app ${local.runners_in.onprem.github_app_id} --installation ${local.runners_in.onprem.github_app_installation_id}" : "--access \"<access>\"",
-      "--machine ${name}"],
+      "--machine ${name}"], m.local_network ? ["--local-network"] : [],
       [for p, s in m.pools : "--pool \"${p}:cpu=${coalesce(s.cpu, 0)},memory_mb=${coalesce(s.memory_mb, 0)},idle=${s.idle},max=${coalesce(s.max, 0)}\""],
     ))
   }) }

@@ -26,7 +26,7 @@ GitHub  <-- outbound only --  bridge  -- your LAN -->  Orchard controller
    commented example. Classes you don't list stay on GitHub's runners.
 2. **The controller's key.** On one Mac that is always on, run
    `./install-controller.sh <controller Mac>.local`. It makes the Mac's own key, which stays there, and prints
-   a certificate. Set it as `controller_certificate` in the config. With it the Mac gets runner tokens from
+   a certificate. Set it as `controller_certificate` in the config. With it the Mac adds and removes its own runners through
    [your GitHub access app](../../docs/github-access.md), and nothing else.
 3. **Apply** `infra/foundation/github-access`, then `infra/foundation/ci-runners`, and save the bridge's settings:
    `terraform output -json onprem_bridge > jumpstart-runners.json`.
@@ -65,9 +65,9 @@ Images that don't include the GitHub runner download it when they start.
 - Each virtual machine runs one job, then is deleted.
 - Public repos never run here, so a stranger's pull request can't run code on your machines. Leave
   "Allow public repositories" off on your organization's default runner group.
-- The bridge's key can only get tokens that add and remove runners, and on Orchard it can only start and
-  remove virtual machines. The
-  controller's admin token stays in the controller Mac's keychain.
+- The bridge's key can only add and remove its own runners, for your pools' labels. On Orchard it can only
+  start and remove virtual machines. The controller's admin token stays in the controller Mac's keychain.
+- Jobs can reach your network, as the virtual machines are on it. In Docker they can't.
 - Give Orchard's `compute:read` role only to the bridge: it can see runners' single-use settings.
 
 ## Caching
