@@ -467,7 +467,7 @@ locals {
 
   # A permission set is named after its access group (aws-prod-readonly ->
   # aws-prod-readonly-ps), or with aws.friendly_sign_in after what it is:
-  # Prod-View-Settings. The AWS sign-in page shows this name and nothing else. Admin
+  # Prod-RO. The AWS sign-in page shows this name and nothing else. Admin
   # that only a grant gives is Temporary-Admin.
   friendly_sign_in = local.aws_settings.friendly_sign_in == true
   friendly_names = { for p in concat(local.pairs, [{ scope = "sandbox", role = local.sandbox_in.role }]) : "${p.scope}/${p.role}" => join("-", concat(
@@ -475,7 +475,8 @@ locals {
     contains(local.break_glass_scopes, p.scope) && p.role == "admin" ? ["Temporary"] : [],
     [replace(try(local.aws_settings.roles[p.role].display, p.role), "/[^\\w+=,.@-]+/", "-")],
   )) if local.friendly_sign_in }
-  # A name two roles would share stays technical, and is refused below.
+  # A name two roles would share stays technical, and is refused below. In the
+  # management account that is readonly beside view, which sees the same.
   shared_names = distinct([for n in values(local.friendly_names) : n if length([for m in values(local.friendly_names) : m if lower(m) == lower(n)]) > 1])
   sign_in_names = { for p in concat(local.pairs, [{ scope = "sandbox", role = local.sandbox_in.role }]) : "${p.scope}/${p.role}" => (
     local.friendly_sign_in && !contains(local.shared_names, try(local.friendly_names["${p.scope}/${p.role}"], ""))

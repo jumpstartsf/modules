@@ -66,6 +66,8 @@ release.
   regions. About 60 kinds: networks, servers, databases, storage, queues,
   functions, secrets, keys, alarms, and IAM users, roles, policies and what is
   attached to them. Also accounts that aren't in your organization's code.
+  In IAM Identity Center: groups, permission sets, people added by hand to one of
+  Jumpstart's groups, and accounts given to someone by hand.
 - **GitHub:** repositories, teams, members, outside collaborators, deploy keys
   and branch rules.
 - **Cloudflare:** domains and their DNS records, Pages, Workers, storage, tunnels,

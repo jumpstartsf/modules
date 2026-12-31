@@ -64,7 +64,7 @@ output "client" {
   }
   precondition {
     condition     = length(local.shared_names) == 0
-    error_message = "With aws.friendly_sign_in, every AWS sign-in name must be different. Change a role's display name under aws.roles: ${join(", ", local.shared_names)}."
+    error_message = "With aws.friendly_sign_in, every AWS sign-in name must be different. Use only one of the roles, or change a role's display name under aws.roles: ${join("; ", [for n in local.shared_names : "${n} is ${join(" and ", [for k, v in local.friendly_names : k if lower(v) == lower(n)])}"])}."
   }
   precondition {
     condition     = contains([true, false], local.aws_settings.friendly_sign_in)
