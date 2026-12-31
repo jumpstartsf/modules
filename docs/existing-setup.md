@@ -118,7 +118,7 @@ pays for.
   or with a write-only argument such as `secret_string_wo`.
 - **Use a new repo for the infrastructure code**, such as `infra`. The repos
   under `github.repos` get Jumpstart's rulesets, so list the others when their
-  teams are ready.
+  teams are ready. [Adding a repo](repos.md) says which ones need it.
 - **Your workloads stay where they are.** Jumpstart's environments are new
   accounts unless you name one of yours, as above.
 - **The audit log covers every account.** From the startup scale up, one

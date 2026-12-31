@@ -27,6 +27,9 @@ your GitHub access app](github-access.md#jumpstart):
 Fixes for vulnerabilities in your own libraries and container images come as separate pull requests,
 within minutes of the build that finds one. [Dev setup](dev-setup.md#ci) explains those.
 
+It covers the repos your app is installed on, up to 10. They [don't have to be in
+`jumpstart.yaml`](repos.md).
+
 A repo on `v1`, which takes every new release by itself, gets the exact release with its first update.
 
 ## By yourself

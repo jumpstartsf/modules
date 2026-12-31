@@ -28,6 +28,7 @@ New here? Start with [golden paths](golden-paths.md) for what you can run, or
 | Guide | What it covers |
 | --- | --- |
 | [Bringing an existing setup](existing-setup.md) | Starting with accounts you already have, and seeing what would change first |
+| [Adding a repo](repos.md) | When a repo has to be in `jumpstart.yaml`, and how to add it |
 | [New releases](updates.md) | How updates to the modules and workflows reach your repo |
 | [Drift](drift.md) | A nightly check for changes made by hand |
 | [GitHub plans](github-plans.md) | What Free, Team and Enterprise enforce, and moving up from Free |

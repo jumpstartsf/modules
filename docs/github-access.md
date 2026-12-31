@@ -58,7 +58,7 @@ jumpstart:
 
 Each lets one role in Jumpstart's account call those functions, with your external ID, and nothing else. It never
 gets your key. Set one to `false` and that access is gone on the next apply. `read_github` works for every repo your app is
-installed on.
+installed on, and so does upkeep. [Adding a repo](repos.md) says when a new one also has to be in `jumpstart.yaml`.
 
 ## When something goes wrong
 
