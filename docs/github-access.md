@@ -66,7 +66,10 @@ installed on, and so does upkeep. [Adding a repo](repos.md) says when a new one 
   uninstalled, or lost a permission.
 - **Nothing changed, but it stopped working.** Each function is checked every hour, and
   `aws-mgmt-github-access-<function>-errors-alarm` goes off when the check fails.
-- **Replacing the key**, or a key you think leaked: [the steps](https://github.com/jumpstartsf/github-access-app#when-something-goes-wrong).
+- **Replacing the key**, or a key you think leaked: [the steps](https://github.com/jumpstartsf/github-access-app/blob/main/docs/looking-after-it.md#replace-the-key).
+- **You want to know who asked for a token.** Every call is in your CloudTrail logs: the time, the function, and the role and
+  job that called it. They are in the `aws-security-archive-logs-` bucket of the account that keeps your logs, under `CloudTrail`.
+  Look for `eventName` `Invoke` in the management account.
 - **GitHub is down for CI and you have to change it by hand.** Sign in to the management account, and give the
   `github` stack a token of an organization owner in `GITHUB_TOKEN`.
 
