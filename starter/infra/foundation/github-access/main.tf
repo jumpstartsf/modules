@@ -71,6 +71,8 @@ module "access" {
 
   name   = module.config.ci.github_access.name
   github = { org = module.config.github.org }
+  # An alarm goes off when anyone but Terraform's applies changes the functions or the key.
+  deployers = [module.config.ci.apply_role]
   functions = merge({
     # Terraform's plans read GitHub, and its applies on main change it.
     read_settings   = { callers = [module.config.ci.plan_role] }

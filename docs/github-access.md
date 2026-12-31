@@ -18,7 +18,8 @@ Small functions in front of the key give each job only its part:
 | `read_security`, `set_webhook` | The [SIEM](siem.md), when you turn it on | The first gives a token that reads who is in your organization, its apps and its branch rules, for an hour. The second sends it your app's webhook. No code |
 | `tag_release` | Jobs in the `release` environment | Tags a commit of `main`, or an approved hotfix. Gives no token |
 
-The code is public: [github-access-app](https://github.com/jumpstartsf/github-access-app). It costs $1 a month, for the key.
+The code is public: [github-access-app](https://github.com/jumpstartsf/github-access-app). It costs $1 a month
+for the key, and up to $0.40 for the alarm on changes made by hand.
 
 ## Creating the app
 
@@ -66,6 +67,10 @@ installed on, and so does upkeep. [Adding a repo](repos.md) says when a new one 
   uninstalled, or lost a permission.
 - **Nothing changed, but it stopped working.** Each function is checked every hour, and
   `aws-mgmt-github-access-<function>-errors-alarm` goes off when the check fails.
+- **`aws-mgmt-github-access-changed-by-hand-alarm` went off.** Someone changed the functions, the key or their roles
+  without Terraform. The log `/aws/events/aws-mgmt-github-access-changes` in the management account says who and what. If nobody
+  on your team did it, [stop the app](https://github.com/jumpstartsf/github-access-app/blob/main/docs/looking-after-it.md#stop-everything)
+  first. If your stack is older than this alarm, add `deployers = [module.config.ci.apply_role]` to its `module "access"`.
 - **Replacing the key**, or a key you think leaked: [the steps](https://github.com/jumpstartsf/github-access-app/blob/main/docs/looking-after-it.md#replace-the-key).
 - **You want to know who asked for a token.** Every call is in your CloudTrail logs: the time, the function, and the role and
   job that called it. They are in the `aws-security-archive-logs-` bucket of the account that keeps your logs, under `CloudTrail`.
